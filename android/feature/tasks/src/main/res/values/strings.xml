@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tasks screen -->
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_clear_finished">Clear finished</string>
+    <string name="tasks_section_extractions">Extractions</string>
+    <string name="tasks_section_operations">File operations</string>
+    <string name="tasks_empty_title">Nothing running</string>
+    <string name="tasks_empty_body">Extractions, tests and file operations show up here while they run and after they finish.</string>
+    <string name="tasks_none_extractions">No extractions right now.</string>
+    <string name="tasks_none_operations">No file operations right now.</string>
+    <string name="tasks_loading">Loading tasks</string>
+    <string name="tasks_engine_unavailable_title">The extraction engine could not be loaded</string>
+    <string name="tasks_engine_unavailable_body">Extractions cannot start or continue on this device until HatchZip is reinstalled from the Play Store. Their progress is kept, and file operations still work.</string>
+    <string name="tasks_engine_unavailable_details">Details: %1$s</string>
+
+    <!-- What a task is -->
+    <string name="tasks_kind_extract">Extract</string>
+    <string name="tasks_kind_test">Test</string>
+    <string name="tasks_kind_restore">Restore</string>
+
+    <!-- What a task is doing -->
+    <string name="tasks_phase_queued">Queued</string>
+    <string name="tasks_phase_checking">Checking disk space</string>
+    <string name="tasks_phase_reading">Reading archive, %1$d%%</string>
+    <string name="tasks_phase_verifying">Checking every file</string>
+    <string name="tasks_phase_extracting">Extracting</string>
+    <string name="tasks_phase_testing">Testing</string>
+    <string name="tasks_phase_restoring">Restoring</string>
+    <string name="tasks_phase_pausing">Pausing after the current files</string>
+    <string name="tasks_phase_paused">Paused</string>
+    <string name="tasks_phase_interrupted">Interrupted</string>
+    <string name="tasks_phase_extracted">Extracted</string>
+    <string name="tasks_phase_tested_plain">Tested</string>
+    <plurals name="tasks_phase_tested">
+        <item quantity="one">Tested %1$d entry</item>
+        <item quantity="other">Tested %1$d entries</item>
+    </plurals>
+    <string name="tasks_phase_restored">Restored</string>
+    <string name="tasks_phase_no_space">Not enough space</string>
+    <string name="tasks_phase_failed">Failed</string>
+    <string name="tasks_phase_cancelled">Cancelled</string>
+
+    <!-- Task details -->
+    <string name="tasks_progress_of">%1$s of %2$s</string>
+    <string name="tasks_speed_left">%1$s, %2$s left</string>
+    <string name="tasks_archive_left">Archive: %1$s left</string>
+    <string name="tasks_output">Output folder: %1$s</string>
+    <string name="tasks_paused_text">The progress is saved. Continue at any time, even after a restart.</string>
+    <string name="tasks_interrupted_text">HatchZip was closed while this ran. The progress is saved, so Continue picks up where it stopped.</string>
+    <string name="tasks_no_space_numbers">Needs %1$s. %2$s is free, and %3$s is kept free.</string>
+    <string name="tasks_no_space_short">%1$s more is needed.</string>
+    <string name="tasks_no_space_help">Nothing was changed. Free some space on this storage, then tap Continue.</string>
+    <string name="tasks_failed_unknown">Something went wrong.</string>
+    <string name="tasks_failed_kept">The progress is kept. Continue picks up where it stopped.</string>
+    <string name="tasks_failed_not_kept">No progress was kept, so Retry starts from the beginning.</string>
+    <string name="tasks_extracted_text">All files are out.</string>
+    <string name="tasks_extracted_in_place_text">All files are out, and the archive is gone.</string>
+    <plurals name="tasks_restored_entries">
+        <item quantity="one">%1$d entry is back in the archive. Files extracted before stay in the output folder.</item>
+        <item quantity="other">%1$d entries are back in the archive. Files extracted before stay in the output folder.</item>
+    </plurals>
+    <string name="tasks_restored_kept">The archive was never changed, so only the saved progress was discarded. Files extracted before stay in the output folder.</string>
+    <plurals name="tasks_restored_set_aside">
+        <item quantity="one">%1$d replaced file remains in %2$s, since the file extracted at its path is no longer in the archive.</item>
+        <item quantity="other">%1$d replaced files remain in %2$s, since the files extracted at their paths are no longer in the archive.</item>
+    </plurals>
+
+    <!-- Task actions -->
+    <string name="tasks_action_pause">Pause</string>
+    <string name="tasks_action_unqueue">Remove from queue</string>
+    <string name="tasks_action_continue">Continue</string>
+    <string name="tasks_action_retry">Retry</string>
+    <string name="tasks_action_restore">Restore archive</string>
+    <string name="tasks_action_open_folder">Open folder</string>
+    <string name="tasks_action_open_archive">Open archive</string>
+    <string name="tasks_action_dismiss">Dismiss</string>
+
+    <string name="tasks_restore_title">Restore %1$s?</string>
+    <string name="tasks_restore_text">This turns the half-extracted archive back into a normal one, so it can be opened, moved or extracted again later. Files extracted so far stay in the output folder. It needs very little free space.</string>
+    <string name="tasks_restore_text_kept">The archive was never changed, so this only discards the saved progress. Files extracted so far stay in the output folder.</string>
+    <string name="tasks_restore_confirm">Restore</string>
+    <string name="tasks_restore_started">Restoring %1$s</string>
+    <string name="tasks_cancel">Cancel</string>
+
+    <!-- File operations -->
+    <string name="tasks_op_queued">Queued</string>
+    <string name="tasks_op_running">In progress</string>
+    <string name="tasks_op_waiting">Waiting for your choice</string>
+    <string name="tasks_op_done">Done</string>
+    <string name="tasks_op_failed">Finished with problems</string>
+    <string name="tasks_op_cancelled">Cancelled</string>
+    <plurals name="tasks_op_items">
+        <item quantity="one">%1$d of %2$d item</item>
+        <item quantity="other">%1$d of %2$d items</item>
+    </plurals>
+    <string name="tasks_op_current">Now: %1$s</string>
+    <plurals name="tasks_op_skipped">
+        <item quantity="one">%1$d skipped</item>
+        <item quantity="other">%1$d skipped</item>
+    </plurals>
+    <plurals name="tasks_op_show_errors">
+        <item quantity="one">Show %1$d problem</item>
+        <item quantity="other">Show %1$d problems</item>
+    </plurals>
+    <string name="tasks_op_hide_errors">Hide problems</string>
+    <plurals name="tasks_op_more_errors">
+        <item quantity="one">And %1$d more</item>
+        <item quantity="other">And %1$d more</item>
+    </plurals>
+    <string name="tasks_op_cancel">Cancel</string>
+    <string name="tasks_op_show">Show</string>
+    <string name="tasks_op_dismiss">Dismiss</string>
+
+    <!-- Password prompt -->
+    <string name="tasks_password_title">Password for %1$s</string>
+    <string name="tasks_password_text">This archive is encrypted. Enter its password to go on.</string>
+    <string name="tasks_password_label">Password</string>
+    <string name="tasks_password_wrong">That password is not right. Try again.</string>
+    <string name="tasks_password_show">Show password</string>
+    <string name="tasks_password_hide">Hide password</string>
+    <string name="tasks_ok">OK</string>
+
+    <!-- Replace prompt -->
+    <plurals name="tasks_replace_title">
+        <item quantity="one">%1$d file already exists in %2$s</item>
+        <item quantity="other">%1$d files already exist in %2$s</item>
+    </plurals>
+    <string name="tasks_replace_text">Choose what happens to the files already there. Nothing is changed until you continue, and Cancel stops the extraction without changing anything.</string>
+    <string name="tasks_replace_removes_archive">The archive is removed as it is extracted. Files you keep are not extracted, so the archive\'s copy of them goes away with the archive.</string>
+    <string name="tasks_replace_all_replace">Replace them</string>
+    <string name="tasks_replace_all_replace_text">The archive\'s copies take their place.</string>
+    <string name="tasks_replace_all_keep">Keep the existing files</string>
+    <string name="tasks_replace_all_keep_text">The archive\'s copies of these files are not extracted.</string>
+    <string name="tasks_replace_all_both">Keep both</string>
+    <string name="tasks_replace_all_both_text">The archive\'s copies are extracted under a new name, like \"report (2).pdf\".</string>
+    <string name="tasks_replace_each">Choose for each file</string>
+    <string name="tasks_replace_each_text">Replace, keep or keep both, file by file.</string>
+    <string name="tasks_replace_choice_replace">Replace</string>
+    <string name="tasks_replace_choice_keep">Keep</string>
+    <string name="tasks_replace_choice_both">Keep both</string>
+    <string name="tasks_replace_confirm">Continue</string>
+    <string name="tasks_replace_close">Cancel the extraction</string>
+
+    <!-- Conflict prompt for file operations -->
+    <string name="tasks_conflict_title">%1$s already exists</string>
+    <string name="tasks_conflict_text">Something with this name is already in %1$s.</string>
+    <string name="tasks_conflict_existing">Already there</string>
+    <string name="tasks_conflict_incoming">Being added</string>
+    <string name="tasks_conflict_folder">Folder</string>
+    <string name="tasks_conflict_detail">%1$s, modified %2$s</string>
+    <string name="tasks_conflict_replace">Replace</string>
+    <string name="tasks_conflict_merge">Merge</string>
+    <string name="tasks_conflict_skip">Skip</string>
+    <string name="tasks_conflict_both">Keep both</string>
+    <string name="tasks_conflict_apply_all">Do this for all remaining conflicts</string>
+    <string name="tasks_conflict_cancel">Cancel</string>
+</resources>

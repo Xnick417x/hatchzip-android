@@ -563,6 +563,8 @@ fn utf16_raw(password: &str) -> Vec<u8> {
     wide(&rar_password(password))
         .iter()
         .flat_map(|&c| {
+            // `wchar_t` is signed on Linux and unsigned on ARM Android.
+            #[allow(clippy::unnecessary_cast)]
             let c = c as u32;
             [c as u8, (c >> 8) as u8]
         })
@@ -1859,6 +1861,9 @@ fn wide(s: &str) -> Vec<native::WCHAR> {
     }
 }
 
+// `wchar_t` is signed on Linux and unsigned on ARM Android, so the casts to
+// `u32` are needed on one and no-ops on the other.
+#[allow(clippy::unnecessary_cast)]
 fn wide_to_string(w: &[native::WCHAR]) -> String {
     let end = w.iter().position(|&c| c == 0).unwrap_or(w.len());
     if std::mem::size_of::<native::WCHAR>() == 2 {

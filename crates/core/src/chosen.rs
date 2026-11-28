@@ -7,6 +7,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -18,12 +19,25 @@ struct Record {
     output: PathBuf,
 }
 
+/// Set by a front end whose system has no per-user state folder that the
+/// variables below name, such as an Android app, which passes its own files
+/// folder.
+static STATE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// See [`crate::session::set_state_dir`].
+pub(crate) fn set_dir(dir: PathBuf) {
+    let _ = STATE_DIR.set(dir);
+}
+
 /// `%LOCALAPPDATA%\HatchZip`, `~/Library/Application Support/HatchZip`, or
 /// `$XDG_STATE_HOME/hatchzip`, which defaults to `~/.local/state/hatchzip`.
 fn dir() -> Option<PathBuf> {
     // The test suites keep their records away from the person running them.
     if cfg!(test) {
         return Some(std::env::temp_dir().join("hatchzip-test-outputs"));
+    }
+    if let Some(d) = STATE_DIR.get() {
+        return Some(d.join("outputs"));
     }
     if cfg!(debug_assertions)
         && let Some(d) = std::env::var_os("HATCHZIP_STATE_DIR")

@@ -1,0 +1,205 @@
+name: android
+
+on:
+  push:
+    branches: [android, main]
+    paths:
+      - 'android/**'
+      - 'crates/core/**'
+      - 'crates/driver/**'
+      - 'crates/android/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'crates/core/**'
+      - 'crates/driver/**'
+      - 'crates/android/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'rust-toolchain.toml'
+      - '.cargo/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+    inputs:
+      run_emulator_tests:
+        description: 'Run instrumented tests on Android emulators'
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+  ANDROID_NDK_VERSION: '29.0.14206865'
+  CARGO_NDK_VERSION: '4.1.2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build, lint, unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: android-rust-v1
+          cache-on-failure: true
+
+      - name: Resolve Android SDK path
+        id: paths
+        shell: bash
+        run: echo "android_home=${ANDROID_HOME}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cargo-ndk binary
+        id: cargo-ndk-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cargo-ndk*
+          key: cargo-ndk-${{ env.CARGO_NDK_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Cache Android NDK and SDK platform
+        id: sdk-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.paths.outputs.android_home }}/ndk/29.0.14206865
+            ${{ steps.paths.outputs.android_home }}/platforms/android-37
+            ${{ steps.paths.outputs.android_home }}/build-tools/36.0.0
+          key: android-sdk-37-bt36-ndk-${{ env.ANDROID_NDK_VERSION }}-${{ runner.os }}
+
+      - name: Cache Robolectric Maven jars
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: robolectric-m2-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-m2-
+
+      - name: Rust targets, cargo-ndk, and Android NDK
+        shell: bash
+        run: |
+          set -eu
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          if [[ "${{ steps.cargo-ndk-cache.outputs.cache-hit }}" != "true" && ! -x "$HOME/.cargo/bin/cargo-ndk" ]]; then
+            cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked
+          fi
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+          if [[ ! -d "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" ]]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" > /dev/null
+          fi
+
+      - name: Rust host tests (driver & android bridge)
+        run: cargo test -p hatchzip-driver -p hatchzip-android --features hatchzip-android/rar --locked
+
+      - name: clippy for Android
+        run: |
+          for t in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            cargo ndk -t "$t" -P 30 clippy -p hatchzip-core -p hatchzip-driver -p hatchzip-android --all-targets --features hatchzip-android/rar --locked -- -D warnings
+          done
+
+      - name: build, lint, test, and release bundle (full flavor)
+        working-directory: android
+        run: ./gradlew --no-configuration-cache --build-cache assembleFullDebug lintFullDebug testFullDebugUnitTest assembleFullRelease bundleFullRelease -Phatchzip.rar=true
+
+      - name: native libraries are 16 KB aligned
+        shell: bash
+        run: |
+          set -o pipefail
+          apk=$(ls android/app/build/outputs/apk/full/debug/*.apk | head -1)
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" | tail -3
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for so in android/core/engine/build/rust/jniLibs/{arm64-v8a,x86_64}/libhatchzip_android.so; do
+            "$readelf" -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
+          done
+
+      - name: release APK (FOSS / F-Droid flavor, no UnRAR)
+        working-directory: android
+        run: ./gradlew --no-configuration-cache --build-cache assembleFossRelease -Phatchzip.rar=false
+
+      - name: verify FOSS APK excludes UnRAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          if strings android/core/engine/build/rust/jniLibs/arm64-v8a/libhatchzip_android.so | grep -q "RAROpenArchive"; then
+            echo "ERROR: UnRAR symbol found in FOSS build!"
+            exit 1
+          fi
+          echo "Verified: FOSS build has zero UnRAR symbols."
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-artifacts
+          path: |
+            android/**/build/reports/
+            android/app/build/outputs/apk/full/debug/*.apk
+            android/app/build/outputs/apk/full/release/*.apk
+            android/app/build/outputs/apk/foss/release/*.apk
+          retention-days: 7
+
+  device:
+    name: device tests (API ${{ matrix.api }})
+    if: github.event_name == 'workflow_dispatch' && inputs.run_emulator_tests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          shared-key: android-device-v1
+          cache-on-failure: true
+      - name: Cache cargo-ndk binary
+        id: cargo-ndk-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/cargo-ndk*
+          key: cargo-ndk-${{ env.CARGO_NDK_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - run: |
+          rustup target add x86_64-linux-android
+          if [[ "${{ steps.cargo-ndk-cache.outputs.cache-hit }}" != "true" && ! -x "$HOME/.cargo/bin/cargo-ndk" ]]; then
+            cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked
+          fi
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: android
+          script: ./gradlew --no-configuration-cache --build-cache connectedFullDebugAndroidTest -Phatchzip.abis=x86_64 -Phatchzip.rar=true

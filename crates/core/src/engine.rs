@@ -324,6 +324,14 @@ pub struct Punch {
     pub overlap: u64,
 }
 
+// Normalizes an archive entry path to forward-slash segments matching Tree::new.
+fn normalize_entry_path(raw: &str) -> String {
+    raw.split(['/', '\\'])
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 impl Job {
     /// `password` is only needed for encrypted archives. A missing one shows
     /// up as [`archive::PasswordNeeded`], from here or from
@@ -365,6 +373,228 @@ impl Job {
             );
         }
         Self::build(storage, opened, top)
+    }
+
+    // Extracts a single file entry to dest_file without modifying the archive.
+    pub fn extract_entry(&self, entry_path: &str, dest_file: &Path) -> Result<()> {
+        let wanted = normalize_entry_path(entry_path);
+        if wanted.is_empty() {
+            bail!("invalid entry path");
+        }
+        if let Some(parent) = dest_file.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut tmp_os = dest_file.as_os_str().to_os_string();
+        tmp_os.push(".hatchzip-tmp");
+        let tmp = PathBuf::from(tmp_os);
+        let res = (|| -> Result<()> {
+            if let Some(solid) = self.format.solid() {
+                let mut walker = solid.walk(None)?;
+                let mut out: Option<io::BufWriter<File>> = None;
+                let mut found = false;
+                loop {
+                    match walker.next(64 * 1024)? {
+                        Event::Entry { item, .. } => {
+                            if item.kind == Kind::File && normalize_entry_path(&item.path.to_string_lossy()) == wanted {
+                                out = Some(io::BufWriter::new(File::create(&tmp)?));
+                                found = true;
+                            }
+                        }
+                        Event::Data(chunk) => {
+                            if let Some(w) = out.as_mut() {
+                                w.write_all(chunk)?;
+                            }
+                        }
+                        Event::FileEnd => {
+                            if let Some(mut w) = out.take() {
+                                w.flush()?;
+                                return Ok(());
+                            }
+                        }
+                        Event::Point => {}
+                        Event::End => break,
+                    }
+                }
+                if !found {
+                    bail!("entry not found in archive");
+                }
+                return Ok(());
+            }
+            let unit = self
+                .units
+                .iter()
+                .find(|u| {
+                    u.items
+                        .iter()
+                        .any(|i| i.kind == Kind::File && normalize_entry_path(&i.path.to_string_lossy()) == wanted)
+                })
+                .ok_or_else(|| anyhow!("entry not found in archive"))?;
+            struct SingleSink<'a> {
+                wanted: &'a str,
+                dest: &'a Path,
+                found: bool,
+            }
+            impl Sink for SingleSink<'_> {
+                fn item(&mut self, item: &Item, data: &mut dyn Read) -> Result<()> {
+                    if !self.found
+                        && item.kind == Kind::File
+                        && normalize_entry_path(&item.path.to_string_lossy()) == self.wanted
+                    {
+                        let mut out = io::BufWriter::new(File::create(self.dest)?);
+                        io::copy(data, &mut out)?;
+                        out.flush()?;
+                        self.found = true;
+                    } else {
+                        io::copy(data, &mut io::sink())?;
+                    }
+                    Ok(())
+                }
+            }
+            let mut worker = self.format.worker(1)?;
+            let mut sink = SingleSink {
+                wanted: &wanted,
+                dest: &tmp,
+                found: false,
+            };
+            worker.extract(unit, &mut sink)?;
+            if !sink.found {
+                bail!("entry not found in archive");
+            }
+            Ok(())
+        })();
+        if let Err(e) = res {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+        fs::rename(&tmp, dest_file)?;
+        Ok(())
+    }
+
+    // Extracts every file and subfolder under folder_path into dest_dir without modifying the archive.
+    pub fn extract_folder(&self, folder_path: &str, dest_dir: &Path) -> Result<u64> {
+        let prefix = normalize_entry_path(folder_path);
+        if prefix.is_empty() {
+            bail!("invalid folder path");
+        }
+        let prefix_slash = format!("{prefix}/");
+        fs::create_dir_all(dest_dir)?;
+        let mut extracted = 0u64;
+
+        let safe_target = |rel: &str| -> Result<PathBuf> {
+            let mut out = dest_dir.to_path_buf();
+            for part in rel.split('/').filter(|p| !p.is_empty() && *p != ".") {
+                if part == ".." {
+                    bail!("unsafe path inside archive: {rel}");
+                }
+                out.push(part);
+            }
+            Ok(out)
+        };
+
+        if let Some(solid) = self.format.solid() {
+            let mut walker = solid.walk(None)?;
+            let mut out: Option<io::BufWriter<File>> = None;
+            loop {
+                match walker.next(64 * 1024)? {
+                    Event::Entry { item, .. } => {
+                        let norm = normalize_entry_path(&item.path.to_string_lossy());
+                        if let Some(rel) = norm.strip_prefix(&prefix_slash) {
+                            let target = safe_target(rel)?;
+                            match item.kind {
+                                Kind::Dir => {
+                                    fs::create_dir_all(&target)?;
+                                }
+                                Kind::File => {
+                                    if let Some(parent) = target.parent() {
+                                        fs::create_dir_all(parent)?;
+                                    }
+                                    out = Some(io::BufWriter::new(File::create(&target)?));
+                                    extracted += 1;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Event::Data(chunk) => {
+                        if let Some(w) = out.as_mut() {
+                            w.write_all(chunk)?;
+                        }
+                    }
+                    Event::FileEnd => {
+                        if let Some(mut w) = out.take() {
+                            w.flush()?;
+                        }
+                    }
+                    Event::Point => {}
+                    Event::End => break,
+                }
+            }
+            return Ok(extracted);
+        }
+
+        let matching: Vec<&Unit> = self
+            .units
+            .iter()
+            .rev()
+            .filter(|u| {
+                u.items.iter().any(|i| {
+                    let norm = normalize_entry_path(&i.path.to_string_lossy());
+                    norm == prefix || norm.starts_with(&prefix_slash)
+                })
+            })
+            .collect();
+
+        struct FolderSink<'a> {
+            prefix_slash: &'a str,
+            dest_dir: &'a Path,
+            extracted: u64,
+        }
+        impl Sink for FolderSink<'_> {
+            fn item(&mut self, item: &Item, data: &mut dyn Read) -> Result<()> {
+                let norm = normalize_entry_path(&item.path.to_string_lossy());
+                if let Some(rel) = norm.strip_prefix(self.prefix_slash) {
+                    let mut target = self.dest_dir.to_path_buf();
+                    for part in rel.split('/').filter(|p| !p.is_empty() && *p != ".") {
+                        if part == ".." {
+                            bail!("unsafe path inside archive: {rel}");
+                        }
+                        target.push(part);
+                    }
+                    match item.kind {
+                        Kind::Dir => {
+                            fs::create_dir_all(&target)?;
+                            io::copy(data, &mut io::sink())?;
+                        }
+                        Kind::File => {
+                            if let Some(parent) = target.parent() {
+                                fs::create_dir_all(parent)?;
+                            }
+                            let mut out = io::BufWriter::new(File::create(&target)?);
+                            io::copy(data, &mut out)?;
+                            out.flush()?;
+                            self.extracted += 1;
+                        }
+                        _ => {
+                            io::copy(data, &mut io::sink())?;
+                        }
+                    }
+                } else {
+                    io::copy(data, &mut io::sink())?;
+                }
+                Ok(())
+            }
+        }
+
+        let mut worker = self.format.worker(1)?;
+        let mut sink = FolderSink {
+            prefix_slash: &prefix_slash,
+            dest_dir,
+            extracted: 0,
+        };
+        for unit in matching {
+            worker.extract(unit, &mut sink)?;
+        }
+        Ok(sink.extracted)
     }
 
     /// Reopens an archive a previous run already started on. A read-only

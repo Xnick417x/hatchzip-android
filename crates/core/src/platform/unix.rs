@@ -15,6 +15,7 @@ pub fn same_filesystem(a: &Path, b: &Path) -> bool {
 
 /// Opens the archive for writing and makes sure no other HatchZip run has it.
 /// The lock is advisory, so it never gets in the way of our own readers.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn open_exclusive(path: &Path) -> io::Result<File> {
     let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     match file.try_lock() {
@@ -152,6 +153,7 @@ pub fn apply_mode(file: &File, mode: Option<u32>) -> io::Result<()> {
     }
 }
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     match fs::symlink_metadata(link) {
         Ok(_) => fs::remove_file(link)?,

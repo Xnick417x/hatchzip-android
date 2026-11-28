@@ -4,10 +4,17 @@
 #[cfg(unix)]
 mod unix;
 
-#[cfg(target_os = "linux")]
+// Android is Linux underneath, so it shares the Linux code and changes only
+// how a batch is made durable; see android.rs.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+pub use android::*;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -19,7 +26,12 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    windows
+)))]
 compile_error!("HatchZip has no platform module for this system yet; add one in src/platform/");
 
 /// The overlap is what the next punch steps back to free the block the last

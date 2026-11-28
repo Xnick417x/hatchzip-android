@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Top bar -->
+    <string name="archive_back">Back</string>
+    <string name="archive_close">Close</string>
+    <string name="archive_search">Search in the archive</string>
+    <string name="archive_search_close">Close search</string>
+    <string name="archive_search_hint">Search in this archive</string>
+    <string name="archive_search_clear">Clear search</string>
+
+    <!-- Opening -->
+    <string name="archive_opening">Opening</string>
+    <string name="archive_reading">Reading archive %1$s</string>
+    <string name="archive_password_title">Password needed</string>
+    <string name="archive_password_body">%1$s is protected with a password.</string>
+    <string name="archive_password_label">Password</string>
+    <string name="archive_password_wrong">Wrong password</string>
+    <string name="archive_password_show">Show password</string>
+    <string name="archive_password_hide">Hide password</string>
+    <string name="archive_password_open">Open</string>
+    <string name="archive_cancel">Cancel</string>
+    <string name="archive_failed_title">This archive can\'t be opened</string>
+    <string name="archive_failed_unsupported">This archive\'s format is not supported.</string>
+    <string name="archive_failed_rar">Opening RAR archives needs a build of HatchZip with RAR support, and this build doesn\'t have it.</string>
+    <string name="archive_failed_damaged">The archive is damaged. Nothing was changed.</string>
+    <string name="archive_retry">Try again</string>
+    <string name="archive_unavailable_title">The extraction engine isn\'t available</string>
+    <string name="archive_unavailable_body">HatchZip couldn\'t load its extraction engine on this device, so archives can\'t be opened or extracted. Reinstalling the app from the Play Store usually fixes this.</string>
+    <string name="archive_unavailable_detail">Details: %1$s</string>
+
+    <!-- Header -->
+    <plurals name="archive_format_parts">
+        <item quantity="one">%1$s, %2$d part</item>
+        <item quantity="other">%1$s, %2$d parts</item>
+    </plurals>
+    <string name="archive_header_size">%1$s archive</string>
+    <string name="archive_header_total">%1$s unpacked</string>
+    <plurals name="archive_header_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="archive_encrypted">Encrypted</string>
+
+    <!-- Contents -->
+    <string name="archive_contents_left">Still in the archive</string>
+    <string name="archive_folder_empty">This folder is empty</string>
+    <string name="archive_nothing_left">Nothing is left in the archive</string>
+    <string name="archive_nothing_left_body">Every file is already extracted.</string>
+    <string name="archive_list_error">This folder can\'t be shown</string>
+    <string name="archive_link">Link</string>
+    <plurals name="archive_folder_files">
+        <item quantity="one">%1$d file, %2$s</item>
+        <item quantity="other">%1$d files, %2$s</item>
+    </plurals>
+    <string name="archive_search_none">No matches</string>
+    <string name="archive_search_none_body">Nothing in this archive has \"%1$s\" in its name.</string>
+    <string name="archive_search_error">The search failed</string>
+    <string name="archive_searching">Searching</string>
+    <plurals name="archive_search_count">
+        <item quantity="one">%d match</item>
+        <item quantity="other">%d matches</item>
+    </plurals>
+    <string name="archive_search_in">In %1$s</string>
+    <string name="archive_search_top">At the top of the archive</string>
+    <string name="archive_internal_storage">Internal storage</string>
+
+    <!-- Extract panel -->
+    <string name="archive_extract_to">Extract to</string>
+    <string name="archive_dest_here">Next to the archive</string>
+    <string name="archive_dest_here_result">Creates %1$s</string>
+    <string name="archive_dest_new">In a new folder %1$s</string>
+    <string name="archive_dest_choose">Choose a folder…</string>
+    <string name="archive_dest_choose_hint">The files go straight into the folder you pick.</string>
+    <string name="archive_dest_change">Change</string>
+    <string name="archive_dest_change_description">Choose another folder</string>
+    <string name="archive_pick_title">Extract to</string>
+    <string name="archive_pick_confirm">Use this folder</string>
+    <string name="archive_options">Options</string>
+    <string name="archive_keep">Keep the archive</string>
+    <string name="archive_keep_on">The archive stays as it is, so there must be room for everything in it, as with a normal extractor.</string>
+    <string name="archive_keep_off">The archive shrinks as files come out. When it finishes, only the extracted files are left. You can pause and continue at any time.</string>
+    <string name="archive_keep_forced">This archive can\'t be extracted in place, so it is kept: %1$s</string>
+    <string name="archive_verify">Check every file first</string>
+    <string name="archive_verify_body">Reads the whole archive and checks every file before anything is removed. This takes longer.</string>
+
+    <!-- Space verdict -->
+    <string name="archive_plan_fits">There is enough space</string>
+    <string name="archive_plan_no_fit">Not enough space</string>
+    <string name="archive_plan_checking">Checking the space…</string>
+    <string name="archive_plan_error">The space couldn\'t be checked</string>
+    <string name="archive_plan_error_body">%1$s The space is checked again before anything changes.</string>
+    <string name="archive_plan_retry">Check again</string>
+    <string name="archive_plan_numbers">Needs %1$s free. %2$s free now, %3$s free when done.</string>
+    <string name="archive_plan_keep_free">Always leaves at least %1$s free.</string>
+    <string name="archive_note_other_volume">The destination is on another storage volume, so the space the archive gives back can\'t be reused for its files.</string>
+    <string name="archive_note_solid">Part of this archive is one solid block, which can only be freed once all of it is out.</string>
+    <string name="archive_note_solid_keep">Free up more space, or keep the archive, which fits.</string>
+    <string name="archive_note_solid_more">Free up more space to extract it.</string>
+    <string name="archive_note_kept_whole">This storage can\'t free space inside a file (FAT32 or exFAT), so the archive stays whole until the extraction is done.</string>
+    <plurals name="archive_note_existing">
+        <item quantity="one">%d file is already where the archive extracts to. You will be asked what to do with it before anything changes.</item>
+        <item quantity="other">%d files are already where the archive extracts to. You will be asked what to do with them before anything changes.</item>
+    </plurals>
+    <string name="archive_offer_keep">Keep the archive instead</string>
+    <string name="archive_offer_in_place">Extract in place instead</string>
+
+    <!-- Buttons and reasons -->
+    <string name="archive_extract">Extract</string>
+    <string name="archive_test">Test</string>
+    <string name="archive_continue">Continue</string>
+    <string name="archive_restore">Restore archive</string>
+    <string name="archive_finish">Finish</string>
+    <string name="archive_block_access">Allow access to your files first.</string>
+    <string name="archive_block_starting">Starting…</string>
+    <string name="archive_block_folder">Choose a folder first.</string>
+    <string name="archive_block_planning">Checking the space…</string>
+    <string name="archive_block_space">There isn\'t enough free space.</string>
+    <string name="archive_block_refused">This extraction can\'t run as it is set up.</string>
+
+    <!-- Half extracted -->
+    <string name="archive_resume_title">Half extracted</string>
+    <string name="archive_resume_left">%1$s of %2$s still to extract</string>
+    <string name="archive_resume_going">Going to %1$s</string>
+    <string name="archive_resume_kept">The archive is kept whole.</string>
+    <string name="archive_resume_in_place">The archive shrinks as files come out.</string>
+    <string name="archive_restore_title">Restore the archive?</string>
+    <string name="archive_restore_body">This stops the extraction for good and turns what is left into a whole archive again. Files already extracted stay where they are.</string>
+    <string name="archive_restore_confirm">Restore</string>
+    <string name="archive_orphan_title">Almost done</string>
+    <string name="archive_orphan_body">Everything is extracted; only the clean up is left.</string>
+
+    <!-- A task running for this archive -->
+    <string name="archive_phase_queued">Waiting to start</string>
+    <string name="archive_phase_reading">Reading the archive</string>
+    <string name="archive_phase_checking">Checking the archive</string>
+    <string name="archive_phase_verifying">Checking every file</string>
+    <string name="archive_phase_extracting">Extracting</string>
+    <string name="archive_phase_testing">Testing</string>
+    <string name="archive_phase_restoring">Restoring</string>
+    <string name="archive_phase_pausing">Pausing</string>
+    <string name="archive_busy_body">The archive can\'t be browsed while this runs.</string>
+    <string name="archive_busy_progress">%1$s of %2$s</string>
+    <string name="archive_busy_eta">%1$s left</string>
+    <string name="archive_pause">Pause</string>
+    <string name="archive_open_task">Open task</string>
+    <string name="archive_done_title">Extracted</string>
+    <string name="archive_done_body">Everything is in %1$s.</string>
+    <string name="archive_done_kept">The archive was kept.</string>
+    <string name="archive_open_folder">Open folder</string>
+
+    <!-- Bottom summary on phones -->
+    <string name="archive_summary_fits">Fits, needs %1$s</string>
+    <string name="archive_summary_no_fit">Not enough space</string>
+    <string name="archive_summary_checking">Checking the space…</string>
+    <string name="archive_summary_unknown">Choose where to extract</string>
+    <string name="archive_summary_resume">Half extracted, %1$s left</string>
+    <string name="archive_summary_orphan">Only the clean up is left</string>
+
+    <!-- Single-entry actions -->
+    <string name="archive_entry_open_with">Open with…</string>
+    <string name="archive_entry_install">Install / Open with…</string>
+    <string name="archive_entry_extract_to">Extract file to…</string>
+    <string name="archive_folder_extract_to">Extract folder to…</string>
+    <string name="archive_entry_extract_title">Extract %1$s to</string>
+    <string name="archive_entry_extract_confirm">Extract here</string>
+    <string name="archive_entry_options">Options for %1$s</string>
+    <string name="archive_entry_no_app">No app can open this file</string>
+</resources>

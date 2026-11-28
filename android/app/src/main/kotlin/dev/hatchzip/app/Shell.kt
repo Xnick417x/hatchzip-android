@@ -1,0 +1,411 @@
+package dev.hatchzip.app
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import dev.hatchzip.data.DataGraph
+import dev.hatchzip.data.DualPane
+import dev.hatchzip.data.Settings
+import dev.hatchzip.feature.archive.ArchiveScreen
+import dev.hatchzip.feature.browser.AppStorageScreen
+import dev.hatchzip.feature.browser.BrowserScreen
+import dev.hatchzip.feature.browser.NetworkScreen
+import dev.hatchzip.feature.browser.RemoteBrowserScreen
+import dev.hatchzip.feature.browser.SearchScreen
+import dev.hatchzip.feature.browser.TrashScreen
+import dev.hatchzip.feature.home.HomeScreen
+import dev.hatchzip.feature.onboarding.OnboardingScreen
+import dev.hatchzip.feature.settings.LicensesScreen
+import dev.hatchzip.feature.settings.SettingsScreen
+import dev.hatchzip.feature.tasks.OperationConflictHost
+import dev.hatchzip.feature.tasks.TaskPromptHost
+import dev.hatchzip.feature.tasks.TasksScreen
+import dev.hatchzip.feature.tasks.rememberActiveWorkCount
+import dev.hatchzip.files.StorageAccess
+import dev.hatchzip.ui.components.WidthClass
+import dev.hatchzip.ui.components.rememberWindowLayout
+import java.io.File
+import kotlin.reflect.KClass
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+
+private data class TopLevel(
+    val route: Any,
+    val routeClass: KClass<*>,
+    val label: Int,
+    val icon: ImageVector,
+    val selectedIcon: ImageVector,
+)
+
+private val topLevels = listOf(
+    TopLevel(HomeRoute, HomeRoute::class, R.string.app_nav_home, Icons.Outlined.Home, Icons.Filled.Home),
+    TopLevel(BrowseRoute(), BrowseRoute::class, R.string.app_nav_files, Icons.Outlined.Folder, Icons.Filled.Folder),
+    TopLevel(TasksRoute(), TasksRoute::class, R.string.app_nav_tasks, Icons.Outlined.TaskAlt, Icons.Filled.TaskAlt),
+)
+
+private val networkTopLevel = TopLevel(NetworkRoute, NetworkRoute::class, R.string.app_nav_network, Icons.Outlined.Dns, Icons.Filled.Dns)
+
+// Screens where the navigation bar would only take room on a phone.
+private val fullScreen = setOf(
+    OnboardingRoute::class,
+    ArchiveRoute::class,
+    SearchRoute::class,
+    SettingsRoute::class,
+    LicensesRoute::class,
+    TrashRoute::class,
+    AppFolderRoute::class,
+    RemoteFolderRoute::class,
+)
+
+@Composable
+fun HatchZipShell(
+    settings: Settings,
+    destinations: SharedFlow<AppRequest>,
+    appRequests: SharedFlow<AppRequest>,
+    defaultHint: StateFlow<Boolean> = MutableStateFlow(false),
+    onDefaultHintClosed: () -> Unit = {},
+) {
+    val nav = rememberNavController()
+    val snackbar = remember { SnackbarHostState() }
+    val layout = rememberWindowLayout()
+    val entry by nav.currentBackStackEntryAsState()
+    val destination = entry?.destination
+    val activeWork = rememberActiveWorkCount()
+    val start: Any = remember { if (settings.onboardingDone) HomeRoute else OnboardingRoute }
+    // There is one browser, under the Files tab. Opening a folder from anywhere switches to it and moves it there, numbered so the same folder can be opened twice in a row.
+    var browseTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var browseRequest by rememberSaveable { mutableLongStateOf(0L) }
+    // The task to point at in the list. Kept here rather than in the route, since a tab that comes back restores its old route and would drop it.
+    var highlight by rememberSaveable { mutableStateOf<Long?>(null) }
+    val openTasks: (Long?) -> Unit = { id ->
+        highlight = id
+        nav.navigateTopLevel(TasksRoute())
+    }
+    val openFolder: (String) -> Unit = { path ->
+        browseTarget = path
+        browseRequest += 1
+        nav.navigateTopLevel(BrowseRoute())
+        // The tab may come back with an archive open on top of the browser.
+        nav.popBackStack<BrowseRoute>(inclusive = false)
+    }
+
+    LaunchedEffect(destinations, appRequests) {
+        merge(destinations, appRequests).collect { r ->
+            when (r) {
+                is AppRequest.OpenFolder -> openFolder(r.path)
+                is AppRequest.OpenArchive -> nav.navigate(ArchiveRoute(r.path)) { launchSingleTop = true }
+                is AppRequest.OpenTasks -> openTasks(r.highlight)
+                // Shown on the side: waiting for a snackbar here would hold up navigation.
+                is AppRequest.Message -> launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar(r.text)
+                }
+            }
+        }
+    }
+
+    val onPhoneDetail = layout.width == WidthClass.COMPACT && fullScreen.any { c -> destination?.hierarchy?.any { it.hasRoute(c) } == true }
+    val onboarding = destination?.hierarchy?.any { it.hasRoute(OnboardingRoute::class) } == true
+    val suiteType = when {
+        onboarding || onPhoneDetail -> NavigationSuiteType.None
+        layout.width == WidthClass.EXPANDED -> NavigationSuiteType.NavigationRail
+        layout.width != WidthClass.COMPACT -> NavigationSuiteType.NavigationRail
+        else -> NavigationSuiteType.NavigationBar
+    }
+
+    val visibleTopLevels = remember(settings.networkEnabled) {
+        if (settings.networkEnabled) {
+            listOf(topLevels[0], topLevels[1], networkTopLevel, topLevels[2])
+        } else {
+            topLevels
+        }
+    }
+
+    NavigationSuiteScaffold(
+        layoutType = suiteType,
+        navigationSuiteItems = {
+            visibleTopLevels.forEach { top ->
+                val selected = destination?.hierarchy?.any { it.hasRoute(top.routeClass) } == true
+                item(
+                    selected = selected,
+                    onClick = { nav.navigateTopLevel(top.route) },
+                    icon = {
+                        if (top.routeClass == TasksRoute::class && activeWork > 0) {
+                            BadgedBox(badge = { Badge { Text(activeWork.toString()) } }) {
+                                Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null)
+                            }
+                        } else {
+                            Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null)
+                        }
+                    },
+                    label = { Text(stringResource(top.label)) },
+                )
+            }
+        },
+    ) {
+        // The bar or rail already pads itself for the system bars on its side; the screens must not pad for them again.
+        val consumed = when (suiteType) {
+            NavigationSuiteType.NavigationBar -> WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+            NavigationSuiteType.NavigationRail, NavigationSuiteType.NavigationDrawer ->
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+            else -> WindowInsets(0)
+        }
+        Box(Modifier.fillMaxSize().consumeWindowInsets(consumed)) {
+            AppNavHost(nav, start, settings, layout.width, BrowseTarget(browseTarget, browseRequest), openFolder, openTasks, highlight)
+            SnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+    }
+    val hint by defaultHint.collectAsStateWithLifecycle()
+    if (hint) DefaultAppHint(onDismiss = onDefaultHintClosed)
+    // Questions from running work, wherever the person is.
+    TaskPromptHost()
+    OperationConflictHost()
+}
+
+// Where the browser was last asked to go, and which request that was.
+private data class BrowseTarget(val path: String?, val request: Long)
+
+@Composable
+private fun AppNavHost(
+    nav: NavHostController,
+    start: Any,
+    settings: Settings,
+    width: WidthClass,
+    target: BrowseTarget,
+    openFolder: (String) -> Unit,
+    openTasks: (Long?) -> Unit,
+    highlight: Long?,
+) {
+    val context = LocalContext.current
+    val data = remember(context) { DataGraph.get(context) }
+    val scope = rememberCoroutineScope()
+
+    NavHost(nav, startDestination = start) {
+        composable<OnboardingRoute> {
+            OnboardingScreen(onDone = {
+                if (nav.previousBackStackEntry != null) {
+                    nav.popBackStack()
+                } else {
+                    nav.navigate(HomeRoute) { popUpTo(OnboardingRoute) { inclusive = true } }
+                }
+            })
+        }
+        composable<HomeRoute> {
+            HomeScreen(
+                onOpenFolder = openFolder,
+                onOpenArchive = { nav.navigate(ArchiveRoute(it)) },
+                onOpenTasks = { openTasks(null) },
+                onOpenTrash = { nav.navigate(TrashRoute) },
+                onOpenSearch = { nav.navigate(SearchRoute(StorageAccess.internalRoot)) },
+                onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                onOpenAppStorage = { uri, label -> nav.navigate(AppFolderRoute(uri, label)) },
+                onOpenNetworkServer = { serverId -> nav.navigate(RemoteFolderRoute(serverId)) },
+            )
+        }
+        composable<BrowseRoute> { back ->
+            val route = back.toRoute<BrowseRoute>()
+            val initial = remember(route.path) {
+                route.path ?: settings.lastFolder?.takeIf { File(it).isDirectory } ?: StorageAccess.internalRoot
+            }
+            val path = target.path ?: initial
+            val dual = when (settings.dualPane) {
+                DualPane.ON -> width != WidthClass.COMPACT
+                DualPane.OFF -> false
+                DualPane.AUTO -> width == WidthClass.EXPANDED
+            }
+            // On a wide screen an archive opens beside the folder it is in.
+            var sideArchive by rememberSaveable { mutableStateOf<String?>(null) }
+            val sidePane = width == WidthClass.EXPANDED
+            Row(Modifier.fillMaxSize()) {
+                BrowserScreen(
+                    path = path,
+                    openRequest = target.request,
+                    onOpenArchive = { path -> if (sidePane) sideArchive = path else nav.navigate(ArchiveRoute(path)) },
+                    onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                    onOpenSearch = { root -> nav.navigate(SearchRoute(root)) },
+                    onExitRoot = if (nav.previousBackStackEntry != null) ({ nav.popBackStack() }) else null,
+                    onPathChanged = { p -> scope.launch { data.settings.update { it.copy(lastFolder = p) } } },
+                    dualPane = dual && sideArchive == null,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                AnimatedVisibility(
+                    visible = sidePane && sideArchive != null,
+                    enter = slideInHorizontally { it },
+                    exit = slideOutHorizontally { it },
+                ) {
+                    Row {
+                        VerticalDivider()
+                        sideArchive?.let { path ->
+                            ArchiveScreen(
+                                path = path,
+                                onClose = { sideArchive = null },
+                                onOpenFolder = { folder ->
+                                    sideArchive = null
+                                    openFolder(folder)
+                                },
+                                onOpenTask = { id ->
+                                    sideArchive = null
+                                    openTasks(id)
+                                },
+                                embedded = true,
+                                modifier = Modifier.width(440.dp).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composable<ArchiveRoute> { back ->
+            val route = back.toRoute<ArchiveRoute>()
+            ArchiveScreen(
+                path = route.path,
+                onClose = { if (!nav.popBackStack()) nav.navigateTopLevel(HomeRoute) },
+                onOpenFolder = openFolder,
+                onOpenTask = { id ->
+                    // The archive is used up or busy now; coming back to its tab should show the folder, not a screen about an archive that is gone.
+                    nav.popBackStack()
+                    openTasks(id)
+                },
+            )
+        }
+        composable<TasksRoute> { back ->
+            val route = back.toRoute<TasksRoute>()
+            TasksScreen(
+                onOpenFolder = openFolder,
+                onOpenArchive = { nav.navigate(ArchiveRoute(it)) },
+                highlightTaskId = highlight ?: route.highlight,
+            )
+        }
+        composable<SettingsRoute> {
+            SettingsScreen(
+                onOpenLicenses = { nav.navigate(LicensesRoute) },
+                onOpenOnboarding = { nav.navigate(OnboardingRoute) },
+                onOpenTrash = { nav.navigate(TrashRoute) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<LicensesRoute> { LicensesScreen(onBack = { nav.popBackStack() }) }
+        composable<SearchRoute> { back ->
+            val route = back.toRoute<SearchRoute>()
+            SearchScreen(
+                root = route.root,
+                onOpenFolder = openFolder,
+                onOpenArchive = { nav.navigate(ArchiveRoute(it)) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<TrashRoute> { TrashScreen(onBack = { nav.popBackStack() }) }
+        composable<AppFolderRoute> { back ->
+            val route = back.toRoute<AppFolderRoute>()
+            AppStorageScreen(
+                treeUri = route.treeUri,
+                label = route.label,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable<NetworkRoute> {
+            NetworkScreen(
+                onOpenServer = { serverId -> nav.navigate(RemoteFolderRoute(serverId)) },
+            )
+        }
+        composable<RemoteFolderRoute> { back ->
+            val route = back.toRoute<RemoteFolderRoute>()
+            RemoteBrowserScreen(
+                serverId = route.serverId,
+                onBack = { nav.popBackStack() },
+            )
+        }
+    }
+}
+
+// How to make HatchZip the default, since Android offers no file manager role to ask for.
+@Composable
+private fun DefaultAppHint(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    // Counted as shown once it is on screen, so it never comes back, however it is closed.
+    LaunchedEffect(Unit) { DataGraph.get(context).settings.update { it.copy(defaultAppHintShown = true) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+        title = { Text(stringResource(R.string.app_default_hint_title)) },
+        text = { Text(stringResource(R.string.app_default_hint_body)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.app_default_hint_ok)) } },
+    )
+}
+
+// Top-level destinations keep their own back stacks, as the bottom bar's tabs.
+private fun NavHostController.navigateTopLevel(route: Any) {
+    val home = runCatching { getBackStackEntry<HomeRoute>() }.isSuccess
+    navigate(route) {
+        if (home) {
+            popUpTo<HomeRoute> { saveState = true }
+        } else {
+            popUpTo(graph.findStartDestination().id) { saveState = true }
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

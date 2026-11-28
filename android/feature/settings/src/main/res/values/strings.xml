@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_save_failed">The setting could not be saved. Try again.</string>
+    <string name="settings_load_failed_title">Settings could not be loaded</string>
+    <string name="settings_load_failed_body">Your settings are stored on this device. Try loading them again.</string>
+    <string name="settings_retry">Try again</string>
+    <string name="settings_no_app_for_link">No app on this device can open this link.</string>
+
+    <!-- Categories -->
+    <string name="settings_category_appearance">Appearance</string>
+    <string name="settings_category_appearance_summary">Theme and colors</string>
+    <string name="settings_category_extraction">Extraction</string>
+    <string name="settings_category_extraction_summary">Free space, checks and archives</string>
+    <string name="settings_category_files">Files</string>
+    <string name="settings_category_files_summary">Browsing, trash and deleting</string>
+    <string name="settings_category_permissions">Permissions</string>
+    <string name="settings_category_permissions_summary">File access and notifications</string>
+    <string name="settings_category_about">About</string>
+    <string name="settings_category_about_summary">Version, privacy and licenses</string>
+
+    <!-- Appearance -->
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_summary">Use colors from your wallpaper</string>
+    <string name="settings_dynamic_color_off_by_contrast">Not used while high contrast is on</string>
+    <string name="settings_pure_black">Pure black dark theme</string>
+    <string name="settings_pure_black_summary">Black backgrounds in the dark theme. On OLED screens this saves battery.</string>
+    <string name="settings_high_contrast">High contrast</string>
+    <string name="settings_high_contrast_summary">Stronger colors that are easier to tell apart</string>
+
+    <!-- Extraction -->
+    <string name="settings_keep_free">Space to keep free</string>
+    <string name="settings_keep_free_summary">HatchZip never fills your storage past this point during an extraction.</string>
+    <string name="settings_keep_free_value">%1$s GB</string>
+    <string name="settings_keep_free_decrease">Keep less space free</string>
+    <string name="settings_keep_free_increase">Keep more space free</string>
+    <string name="settings_verify_first">Check every file before extracting</string>
+    <string name="settings_verify_first_summary">Takes longer, but nothing is removed from the archive until every file has proved intact.</string>
+    <string name="settings_verify_first_unused">Not needed while archives are kept, since nothing is removed from them</string>
+    <string name="settings_keep_archive">Keep archives</string>
+    <string name="settings_keep_archive_summary">Extract normally and leave the archive whole, like other extractors. This needs room for everything inside it.</string>
+    <string name="settings_open_when_done">Open the folder when an extraction finishes</string>
+    <string name="settings_engine_unavailable_title">The extraction engine is not available</string>
+    <string name="settings_engine_unavailable_body">It could not be loaded on this device, so archives cannot be opened or extracted. These settings are still saved. Reinstalling HatchZip from Google Play usually fixes this.</string>
+
+    <!-- Files -->
+    <string name="settings_show_hidden">Show hidden files</string>
+    <string name="settings_show_hidden_summary">Files and folders whose names start with a dot</string>
+    <string name="settings_show_thumbnails">Show thumbnails</string>
+    <string name="settings_show_thumbnails_summary">Previews for pictures and videos</string>
+    <string name="settings_folders_first">Folders first</string>
+    <string name="settings_folders_first_summary">List folders before files</string>
+    <string name="settings_dual_pane">Two panes on wide screens</string>
+    <string name="settings_dual_pane_auto">Automatic</string>
+    <string name="settings_dual_pane_on">Always</string>
+    <string name="settings_dual_pane_off">Never</string>
+    <string name="settings_grid_size">Grid size</string>
+    <string name="settings_grid_small">Small</string>
+    <string name="settings_grid_medium">Medium</string>
+    <string name="settings_grid_large">Large</string>
+    <string name="settings_use_trash">Use the trash</string>
+    <string name="settings_use_trash_summary">Deleted files go to the trash first, so you can restore them</string>
+    <string name="settings_trash_days">Keep deleted files for</string>
+    <plurals name="settings_trash_days_value">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="settings_open_trash">Open trash</string>
+    <string name="settings_confirm_delete">Confirm before deleting</string>
+    <string name="settings_confirm_delete_summary">Ask before anything is deleted or moved to the trash</string>
+    <string name="settings_local_storage">Local storage</string>
+    <string name="settings_local_storage_summary">Show and browse storage exposed by apps like Termux and emulators</string>
+    <string name="settings_network">Network (FTP / SFTP)</string>
+    <string name="settings_network_summary">Show the Network tab for FTP/SFTP servers and local Wi-Fi file sharing</string>
+    <string name="settings_network_home">Show servers on Home</string>
+    <string name="settings_network_home_summary">Keep configured FTP/SFTP servers in Home\'s Storage section even if the Network tab is hidden</string>
+    <string name="settings_selected">Selected</string>
+
+    <!-- Permissions -->
+    <string name="settings_all_files">All files access</string>
+    <string name="settings_all_files_summary">Needed to shrink archives while extracting them and to manage your files</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_summary">Shows progress while an extraction runs in the background</string>
+    <string name="settings_allow">Allow</string>
+    <string name="settings_allowed">Allowed</string>
+    <string name="settings_not_allowed">Not allowed</string>
+    <string name="settings_open_system_settings">Open settings</string>
+    <string name="settings_notifications_manage">Manage in system settings</string>
+
+    <!-- About -->
+    <string name="settings_app_version">App version</string>
+    <string name="settings_engine_version">Engine version</string>
+    <string name="settings_unknown">Unknown</string>
+    <string name="settings_loading">Loading</string>
+    <string name="settings_engine_not_loaded">Could not be loaded on this device</string>
+    <string name="settings_rar_support">RAR support</string>
+    <string name="settings_rar_included">Included in this build</string>
+    <string name="settings_rar_not_included">Not included in this build</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_body">HatchZip has no analytics, ads or telemetry. Network access is used only for FTP/SFTP servers you configure or the local Wi-Fi FTP server you start; credentials stay on this device.</string>
+    <string name="settings_android_repo">Android version repository</string>
+    <string name="settings_website">HatchZip website</string>
+    <string name="settings_source_code">Upstream HatchZip engine</string>
+    <string name="settings_licenses">Open source licenses</string>
+    <string name="settings_licenses_summary">The software HatchZip is built with</string>
+    <string name="settings_show_intro">Show the introduction again</string>
+
+    <!-- Licenses -->
+    <string name="settings_licenses_title">Open source licenses</string>
+    <string name="settings_license_close">Close license</string>
+    <string name="settings_license_open_link">Open the project page</string>
+    <string name="settings_license_load_failed">The license text could not be loaded.</string>
+    <string name="settings_license_pick">Pick an entry to read its license</string>
+    <string name="settings_license_or">Either license applies, at your choice.</string>
+    <string name="settings_license_heading_mit">MIT License</string>
+    <string name="settings_license_heading_apache">Apache License 2.0</string>
+    <string name="settings_license_heading_zlib">zlib License</string>
+    <string name="settings_license_heading_bsd3">BSD 3-Clause License</string>
+    <string name="settings_license_heading_unrar">UnRAR License</string>
+
+    <string name="settings_lib_hatchzip_android" translatable="false">HatchZip for Android</string>
+    <string name="settings_lib_hatchzip" translatable="false">HatchZip</string>
+    <string name="settings_lib_zip" translatable="false">zip</string>
+    <string name="settings_lib_sevenz" translatable="false">sevenz-rust2</string>
+    <string name="settings_lib_tar" translatable="false">tar</string>
+    <string name="settings_lib_bzip2" translatable="false">bzip2</string>
+    <string name="settings_lib_flate2" translatable="false">flate2</string>
+    <string name="settings_lib_lz4" translatable="false">lz4_flex</string>
+    <string name="settings_lib_zstd" translatable="false">zstd</string>
+    <string name="settings_lib_lzma" translatable="false">lzma-rust2</string>
+    <string name="settings_lib_unicode_norm" translatable="false">unicode-normalization</string>
+    <string name="settings_lib_libz" translatable="false">libz-rs-sys</string>
+    <string name="settings_lib_crc32fast" translatable="false">crc32fast</string>
+    <string name="settings_lib_rayon" translatable="false">rayon</string>
+    <string name="settings_lib_serde" translatable="false">serde</string>
+    <string name="settings_lib_serde_json" translatable="false">serde_json</string>
+    <string name="settings_lib_anyhow" translatable="false">anyhow</string>
+    <string name="settings_lib_fs4" translatable="false">fs4</string>
+    <string name="settings_lib_libc" translatable="false">libc</string>
+    <string name="settings_lib_jni" translatable="false">jni</string>
+    <string name="settings_lib_unrar" translatable="false">UnRAR</string>
+    <string name="settings_lib_androidx" translatable="false">AndroidX</string>
+    <string name="settings_lib_compose" translatable="false">Jetpack Compose</string>
+    <string name="settings_lib_material" translatable="false">Material components</string>
+    <string name="settings_lib_kotlin" translatable="false">Kotlin</string>
+    <string name="settings_lib_coroutines" translatable="false">kotlinx.coroutines</string>
+    <string name="settings_lib_serialization" translatable="false">kotlinx.serialization</string>
+    <string name="settings_lib_coil" translatable="false">Coil</string>
+    <string name="settings_lib_commons_net" translatable="false">Apache Commons Net</string>
+    <string name="settings_lib_jsch" translatable="false">JSch (mwiede)</string>
+    <string name="settings_lib_symbols" translatable="false">Material Symbols icons</string>
+
+    <string name="settings_spdx_mit_apache" translatable="false">MIT OR Apache-2.0</string>
+    <string name="settings_spdx_apache" translatable="false">Apache-2.0</string>
+    <string name="settings_spdx_zlib" translatable="false">Zlib</string>
+    <string name="settings_spdx_bsd3" translatable="false">BSD-3-Clause</string>
+    <string name="settings_spdx_unrar">UnRAR license</string>
+</resources>

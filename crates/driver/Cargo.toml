@@ -1,0 +1,21 @@
+[package]
+name = "hatchzip-driver"
+description = "The steps a HatchZip front end runs on its worker thread: open, check the space, extract, test, restore."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+hatchzip-core.workspace = true
+anyhow.workspace = true
+
+[features]
+rar = ["hatchzip-core/rar"]
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true

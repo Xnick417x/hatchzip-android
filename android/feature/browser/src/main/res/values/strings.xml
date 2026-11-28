@@ -1,0 +1,377 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Top bar -->
+    <string name="browser_device_root">Device</string>
+    <string name="browser_up">Up one folder</string>
+    <string name="browser_search">Search</string>
+    <string name="browser_view_list">Show as list</string>
+    <string name="browser_view_grid">Show as grid</string>
+    <string name="browser_sort">Sort</string>
+    <string name="browser_more">More options</string>
+    <string name="browser_sort_name">Name</string>
+    <string name="browser_sort_size">Size</string>
+    <string name="browser_sort_date">Date modified</string>
+    <string name="browser_sort_type">Type</string>
+    <string name="browser_sort_ascending">Ascending</string>
+    <string name="browser_sort_descending">Descending</string>
+    <string name="browser_sort_folders_first">Folders first</string>
+    <string name="browser_show_hidden">Show hidden files</string>
+    <string name="browser_select_all">Select all</string>
+    <string name="browser_invert_selection">Invert selection</string>
+    <string name="browser_new_folder">New folder</string>
+    <string name="browser_new_file">New file</string>
+    <string name="browser_bookmark_folder">Bookmark this folder</string>
+    <string name="browser_folder_properties">Folder properties</string>
+    <string name="browser_settings">Settings</string>
+    <string name="browser_close_selection">Close selection</string>
+    <plurals name="browser_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+
+    <!-- Actions on items -->
+    <string name="browser_open_archive">Open archive</string>
+    <string name="browser_open_as_archive">Open as archive</string>
+    <string name="browser_extract_here">Extract here</string>
+    <string name="browser_extract_to">Extract to…</string>
+    <string name="browser_open_with">Open with</string>
+    <string name="browser_copy">Copy</string>
+    <string name="browser_cut">Cut</string>
+    <string name="browser_delete">Delete</string>
+    <string name="browser_share">Share</string>
+    <string name="browser_rename">Rename</string>
+    <string name="browser_copy_to">Copy to</string>
+    <string name="browser_move_to">Move to</string>
+    <string name="browser_copy_to_other_pane">Copy to other pane</string>
+    <string name="browser_move_to_other_pane">Move to other pane</string>
+    <string name="browser_open_in_other_pane">Open in other pane</string>
+    <string name="browser_compress">Compress…</string>
+    <string name="browser_add_bookmark">Add bookmark</string>
+    <string name="browser_properties">Properties</string>
+    <string name="browser_item_options">Options for %1$s</string>
+
+    <!-- Floating buttons -->
+    <plurals name="browser_paste_copy">
+        <item quantity="one">Paste %1$d item</item>
+        <item quantity="other">Paste %1$d items</item>
+    </plurals>
+    <plurals name="browser_paste_move">
+        <item quantity="one">Move %1$d item here</item>
+        <item quantity="other">Move %1$d items here</item>
+    </plurals>
+    <string name="browser_clear_clipboard">Clear clipboard</string>
+    <string name="browser_new">New</string>
+
+    <!-- Rows -->
+    <plurals name="browser_folder_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="browser_file_subtitle">%1$s, %2$s</string>
+    <string name="browser_badge_half_extracted">Half extracted</string>
+    <string name="browser_badge_in_use">In use</string>
+    <string name="browser_badge_link">Link</string>
+
+    <!-- Folder states -->
+    <string name="browser_loading">Opening the folder</string>
+    <string name="browser_empty_title">This folder is empty</string>
+    <string name="browser_empty_hidden">Hidden files are not shown.</string>
+    <string name="browser_error_title">This folder can\'t be opened</string>
+    <string name="browser_error_missing">It may have been moved, deleted or unmounted.</string>
+    <string name="browser_retry">Try again</string>
+    <string name="browser_go_up">Go up</string>
+    <string name="browser_readonly_system">These are the device\'s own folders. You can look around, but nothing here can be changed.</string>
+    <string name="browser_readonly_other_apps">Android keeps this folder private to the app it belongs to, so nothing here can be changed.</string>
+    <string name="browser_readonly_volume">This storage is mounted read only, so nothing here can be changed.</string>
+    <string name="browser_readonly_denied">This folder doesn\'t allow changes.</string>
+    <string name="browser_engine_unavailable">The archive engine could not be loaded on this device, so archives open in other apps and can\'t be extracted here. Reinstalling HatchZip usually fixes this.</string>
+    <string name="browser_cancel_operation">Cancel</string>
+
+    <!-- Dialogs -->
+    <string name="browser_name_label">Name</string>
+    <string name="browser_cancel">Cancel</string>
+    <string name="browser_create">Create</string>
+    <string name="browser_new_folder_default">New folder</string>
+    <string name="browser_new_file_default">New file</string>
+    <string name="browser_compress_title">Compress</string>
+    <string name="browser_compress_confirm">Compress</string>
+    <string name="browser_compress_fallback">Archive</string>
+    <string name="browser_compress_format">Archive format</string>
+    <string name="browser_compress_level">Compression level</string>
+    <string name="browser_compress_password">Password (optional)</string>
+    <string name="browser_compress_encryption">Encryption method</string>
+    <string name="browser_enc_aes256">AES-256</string>
+    <string name="browser_enc_aes128">AES-128</string>
+    <string name="browser_enc_zipcrypto">ZipCrypto (Legacy)</string>
+    <string name="browser_enc_aes256_headers">AES-256 (encrypt filenames)</string>
+    <string name="browser_enc_aes256_data">AES-256 (data only)</string>
+    <string name="browser_compress_show_password">Show password</string>
+    <string name="browser_compress_hide_password">Hide password</string>
+    <string name="browser_level_store">Store (no compression)</string>
+    <string name="browser_level_fastest">Fastest</string>
+    <string name="browser_level_fast">Fast</string>
+    <string name="browser_level_normal">Normal</string>
+    <string name="browser_level_maximum">Maximum</string>
+    <string name="browser_level_ultra">Ultra</string>
+    <string name="browser_extract_to_title">Extract to</string>
+    <string name="browser_extract_to_confirm">Extract here</string>
+    <string name="browser_name_empty">Enter a name.</string>
+    <string name="browser_name_dot">That name is reserved.</string>
+    <string name="browser_name_slash">Names can\'t contain /.</string>
+    <string name="browser_name_too_long">That name is too long.</string>
+    <string name="browser_name_reserved">Names can\'t contain \\ : * ? \" &lt; &gt; or |.</string>
+    <string name="browser_name_exists">Something with that name is already here.</string>
+    <plurals name="browser_trash_title">
+        <item quantity="one">Move %1$d item to the trash?</item>
+        <item quantity="other">Move %1$d items to the trash?</item>
+    </plurals>
+    <plurals name="browser_trash_body">
+        <item quantity="one">You can restore it from the trash.</item>
+        <item quantity="other">You can restore them from the trash.</item>
+    </plurals>
+    <string name="browser_trash_confirm">Move to trash</string>
+    <string name="browser_delete_permanently_option">Delete permanently (skip trash)</string>
+    <string name="browser_delete_permanent_body">This permanently removes the selected item(s) without moving them to the trash. This can\'t be undone.</string>
+    <plurals name="browser_delete_title">
+        <item quantity="one">Delete %1$d item for good?</item>
+        <item quantity="other">Delete %1$d items for good?</item>
+    </plurals>
+    <string name="browser_delete_counting">This can\'t be undone. Counting the size...</string>
+    <string name="browser_delete_body">This can\'t be undone. %1$s will be freed.</string>
+    <string name="browser_delete_half_extracted">Half extracted: %1$s. Deleting it now loses every file that is not extracted yet.</string>
+    <string name="browser_delete_confirm">Delete</string>
+    <string name="browser_copy_here">Copy here</string>
+    <string name="browser_move_here">Move here</string>
+    <string name="browser_details_title">What went wrong</string>
+    <string name="browser_close">Close</string>
+
+    <!-- Properties -->
+    <plurals name="browser_props_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="browser_props_name">Name</string>
+    <string name="browser_props_location">Location</string>
+    <string name="browser_props_type">Type</string>
+    <string name="browser_props_size">Size</string>
+    <string name="browser_props_contains">Contains</string>
+    <string name="browser_props_modified">Modified</string>
+    <string name="browser_props_access">Access</string>
+    <string name="browser_props_hidden">Hidden</string>
+    <string name="browser_props_link">Link</string>
+    <string name="browser_props_storage">Storage</string>
+    <string name="browser_props_free">%1$s free of %2$s</string>
+    <string name="browser_props_folder">Folder</string>
+    <string name="browser_props_type_split">Split archive volume</string>
+    <plurals name="browser_props_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="browser_props_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="browser_props_contains_value">%1$s, %2$s</string>
+    <string name="browser_props_counting">Counting...</string>
+    <plurals name="browser_props_unreadable">
+        <item quantity="one">%1$d folder could not be read</item>
+        <item quantity="other">%1$d folders could not be read</item>
+    </plurals>
+    <string name="browser_props_read_write">Read and write</string>
+    <string name="browser_props_read_only">Read only</string>
+    <string name="browser_props_no_access">No access</string>
+    <string name="browser_yes">Yes</string>
+    <string name="browser_no">No</string>
+    <string name="browser_props_sha256">SHA-256</string>
+    <string name="browser_props_calculate">Calculate SHA-256</string>
+    <string name="browser_props_hashing">Calculating, %1$s</string>
+    <string name="browser_props_copy_hash">Copy SHA-256</string>
+    <string name="browser_props_copy_path">Copy location</string>
+    <string name="browser_props_missing">It no longer exists.</string>
+    <string name="browser_props_close">Close properties</string>
+
+    <!-- Messages -->
+    <string name="browser_msg_no_app">No app can open this file</string>
+    <string name="browser_msg_no_app_at_all">No app is available for this</string>
+    <string name="browser_action_open_with">Open with</string>
+    <string name="browser_action_undo">Undo</string>
+    <string name="browser_action_details">Details</string>
+    <string name="browser_action_show">Show</string>
+    <plurals name="browser_msg_copied">
+        <item quantity="one">Copied %1$d item</item>
+        <item quantity="other">Copied %1$d items</item>
+    </plurals>
+    <plurals name="browser_msg_moved">
+        <item quantity="one">Moved %1$d item</item>
+        <item quantity="other">Moved %1$d items</item>
+    </plurals>
+    <plurals name="browser_msg_deleted">
+        <item quantity="one">Deleted %1$d item</item>
+        <item quantity="other">Deleted %1$d items</item>
+    </plurals>
+    <plurals name="browser_msg_trashed">
+        <item quantity="one">Moved %1$d item to the trash</item>
+        <item quantity="other">Moved %1$d items to the trash</item>
+    </plurals>
+    <plurals name="browser_msg_restored">
+        <item quantity="one">Restored %1$d item</item>
+        <item quantity="other">Restored %1$d items</item>
+    </plurals>
+    <plurals name="browser_msg_deleted_forever">
+        <item quantity="one">Deleted %1$d item for good</item>
+        <item quantity="other">Deleted %1$d items for good</item>
+    </plurals>
+    <string name="browser_msg_compressed">Created %1$s</string>
+    <plurals name="browser_msg_partly_copy">
+        <item quantity="one">%1$d could not be copied: %2$s</item>
+        <item quantity="other">%1$d could not be copied: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_partly_move">
+        <item quantity="one">%1$d could not be moved: %2$s</item>
+        <item quantity="other">%1$d could not be moved: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_partly_delete">
+        <item quantity="one">%1$d could not be deleted: %2$s</item>
+        <item quantity="other">%1$d could not be deleted: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_partly_trash">
+        <item quantity="one">%1$d could not be moved to the trash: %2$s</item>
+        <item quantity="other">%1$d could not be moved to the trash: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_partly_restore">
+        <item quantity="one">%1$d could not be restored: %2$s</item>
+        <item quantity="other">%1$d could not be restored: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_extracted">
+        <item quantity="one">Extracted %1$d archive</item>
+        <item quantity="other">Extracted %1$d archives</item>
+    </plurals>
+    <plurals name="browser_msg_partly_compress">
+        <item quantity="one">%1$d could not be added to the archive: %2$s</item>
+        <item quantity="other">%1$d could not be added to the archive: %2$s</item>
+    </plurals>
+    <plurals name="browser_msg_partly_extract">
+        <item quantity="one">%1$d could not be extracted: %2$s</item>
+        <item quantity="other">%1$d could not be extracted: %2$s</item>
+    </plurals>
+    <string name="browser_msg_failed_copy">Nothing was copied. %1$s</string>
+    <string name="browser_msg_failed_move">Nothing was moved. %1$s</string>
+    <string name="browser_msg_failed_delete">Nothing was deleted. %1$s</string>
+    <string name="browser_msg_failed_trash">Nothing was moved to the trash. %1$s</string>
+    <string name="browser_msg_failed_restore">Nothing was restored. %1$s</string>
+    <string name="browser_msg_failed_compress">The archive was not created. %1$s</string>
+    <string name="browser_msg_failed_extract">The archive was not extracted. %1$s</string>
+    <string name="browser_msg_cancelled">Cancelled</string>
+    <string name="browser_msg_error">Something went wrong. Try again.</string>
+    <string name="browser_msg_into_itself">%1$s can\'t be put inside itself.</string>
+    <plurals name="browser_msg_same_folder">
+        <item quantity="one">It is already in this folder.</item>
+        <item quantity="other">They are already in this folder.</item>
+    </plurals>
+    <string name="browser_msg_in_use">An extraction is using this. Wait for it to finish or pause it first.</string>
+    <string name="browser_msg_read_only">Nothing in this folder can be changed.</string>
+    <string name="browser_msg_nothing_to_share">Only files can be shared, not folders.</string>
+    <string name="browser_msg_bookmarked">Bookmarked %1$s</string>
+    <plurals name="browser_msg_extract_started">
+        <item quantity="one">Extracting %1$d archive</item>
+        <item quantity="other">Extracting %1$d archives</item>
+    </plurals>
+    <string name="browser_msg_engine_unavailable">The archive engine isn\'t available on this device.</string>
+
+    <!-- Search -->
+    <string name="browser_back">Back</string>
+    <string name="browser_search_hint">Search in %1$s</string>
+    <string name="browser_search_clear">Clear search</string>
+    <string name="browser_searching">Searching...</string>
+    <plurals name="browser_search_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="browser_search_limit">Showing the first %1$d. Type more of the name to narrow it down.</string>
+    <string name="browser_search_start_title">Search by name</string>
+    <string name="browser_search_start_body">Type part of a name to find files and folders in this folder and every folder below it.</string>
+    <string name="browser_search_none_title">Nothing found</string>
+    <string name="browser_search_none_body">No names here contain \"%1$s\".</string>
+
+    <!-- Trash -->
+    <string name="browser_trash">Trash</string>
+    <string name="browser_trash_empty_action">Empty trash</string>
+    <string name="browser_trash_empty_title">The trash is empty</string>
+    <string name="browser_trash_empty_body">Things you delete wait here, so you can put them back if you change your mind.</string>
+    <string name="browser_trash_from">From %1$s</string>
+    <string name="browser_trash_deleted">Deleted %1$s, %2$s</string>
+    <string name="browser_restore">Restore</string>
+    <string name="browser_delete_forever">Delete forever</string>
+    <plurals name="browser_delete_forever_title">
+        <item quantity="one">Delete %1$d item forever?</item>
+        <item quantity="other">Delete %1$d items forever?</item>
+    </plurals>
+    <string name="browser_delete_forever_body">This can\'t be undone. %1$s will be freed.</string>
+    <string name="browser_empty_trash_title">Empty the trash?</string>
+    <plurals name="browser_empty_trash_body">
+        <item quantity="one">%1$d item, %2$s, will be deleted for good. This can\'t be undone.</item>
+        <item quantity="other">%1$d items, %2$s, will be deleted for good. This can\'t be undone.</item>
+    </plurals>
+    <string name="browser_trash_loading">Reading the trash</string>
+
+    <!-- App storage (SAF) -->
+    <string name="browser_app_storage_import">Import file</string>
+    <string name="browser_app_storage_imported">File copied into app storage</string>
+    <string name="browser_app_storage_copied">Copied</string>
+    <string name="browser_app_storage_moved">Moved</string>
+    <string name="browser_app_storage_empty_hint">Tap the upload button to import files here.</string>
+    <string name="browser_app_storage_delete_title">Delete %1$s?</string>
+    <string name="browser_app_storage_delete_body">This permanently removes it from app storage.</string>
+
+    <!-- Network (FTP / FTPS / SFTP & Wi-Fi FTP server) -->
+    <string name="browser_network_title">Network</string>
+    <string name="browser_network_add">Add server</string>
+    <string name="browser_network_edit">Edit server</string>
+    <string name="browser_network_save">Save</string>
+    <string name="browser_network_test">Test</string>
+    <string name="browser_network_test_ok">Connected</string>
+    <string name="browser_network_servers_header">Remote servers</string>
+    <string name="browser_network_empty_title">No servers added</string>
+    <string name="browser_network_empty_body">Connect to FTP, FTPS, or SFTP servers on your local network or the internet.</string>
+    <string name="browser_network_field_name">Name (optional)</string>
+    <string name="browser_network_field_host">Host or IP address</string>
+    <string name="browser_network_field_port">Port</string>
+    <string name="browser_network_field_anonymous">Anonymous login</string>
+    <string name="browser_network_field_user">Username</string>
+    <string name="browser_network_field_pass">Password or key passphrase</string>
+    <string name="browser_network_field_key">Private key path (optional)</string>
+    <string name="browser_network_field_passive">Passive mode (PASV)</string>
+    <string name="browser_network_field_implicit_tls">Implicit TLS</string>
+    <string name="browser_network_field_path">Initial folder (optional)</string>
+    <string name="browser_network_space">%1$s used · %2$s free</string>
+    <string name="browser_network_refresh_space">Refresh space</string>
+    <string name="browser_network_space_updated">Server space updated</string>
+    <string name="browser_network_space_failed">Server did not report storage space</string>
+    <string name="browser_network_delete_title">Remove %1$s?</string>
+    <string name="browser_network_delete_body">This removes the saved server profile from HatchZip. Files on the server are untouched.</string>
+    <string name="browser_network_connecting">Connecting…</string>
+    <string name="browser_network_empty_folder">Tap the upload button or paste copied files here.</string>
+    <string name="browser_network_upload">Upload file</string>
+    <string name="browser_network_uploaded">File uploaded</string>
+    <string name="browser_network_delete_item_title">Delete %1$s?</string>
+    <string name="browser_network_delete_item_body">This permanently deletes it from the remote server.</string>
+    <string name="browser_network_server_label">Server</string>
+    <string name="browser_network_permissions">Permissions</string>
+    <string name="browser_network_url_copied">Server address copied</string>
+    <string name="browser_network_ftp_server_title">Access from network</string>
+    <string name="browser_network_ftp_server_summary">Share this device\'s files over Wi-Fi using FTP</string>
+    <string name="browser_network_ftp_running">Running</string>
+    <string name="browser_network_ftp_start">Start</string>
+    <string name="browser_network_ftp_stop">Stop</string>
+    <string name="browser_network_ftp_configure">FTP server settings</string>
+    <string name="browser_network_ftp_anon">Anonymous</string>
+    <string name="browser_network_ftp_user">User: %1$s</string>
+    <string name="browser_network_ftp_readonly">Read-only mode</string>
+    <string name="browser_network_ftp_root">Folder: %1$s</string>
+    <string name="browser_network_ftp_pick_root">Choose shared folder</string>
+    <string name="browser_network_ftp_port_info">Port %1$d · %2$s</string>
+    <plurals name="browser_network_ftp_clients">
+        <item quantity="one">%1$d client</item>
+        <item quantity="other">%1$d clients</item>
+    </plurals>
+</resources>

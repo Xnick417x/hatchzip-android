@@ -13,6 +13,15 @@ use crate::engine::Job;
 use crate::fsutil;
 use crate::journal::{Journal, Paths, Plan};
 
+/// Where this computer keeps the record of the extractions it started, for a
+/// front end on a system without a conventional per-user state folder, such
+/// as an Android app's files folder. Without the record a resume asks for its
+/// folder again (see [`check_output`]). Only the first call counts; make it
+/// before opening anything.
+pub fn set_state_dir(dir: PathBuf) {
+    crate::chosen::set_dir(dir);
+}
+
 /// The first volume of the archive and where its journal lives. Paths are
 /// made absolute so a resume works from any directory.
 pub fn locate(archive: &Path) -> Result<(PathBuf, Paths)> {
@@ -145,6 +154,22 @@ pub fn open(
                      to resume, or delete {} to discard the progress",
                     journal.parts[0].0.display(),
                     paths.journal.display()
+                );
+            }
+            // The archive is only gone by design once its final commit is
+            // journaled. A journal from before `done` existed is finished
+            // when it committed down to the start of the archive. Anything
+            // else means the archive was moved or deleted halfway, and
+            // cleaning up would delete the saved tail, the only way left to
+            // the files not extracted yet.
+            if !journal.done && journal.committed_len > 0 {
+                bail!(
+                    "{} is missing, but not all of it is extracted yet. If it was moved, move \
+                     it back to resume. If every file is already out, delete {} and {} to \
+                     discard the progress. Nothing was modified",
+                    journal.parts[0].0.display(),
+                    paths.journal.display(),
+                    paths.tail.display()
                 );
             }
             return Ok(State::Orphan(journal));
@@ -1092,6 +1117,41 @@ mod tests {
             keep.needed
         );
         drop(job);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Keeps the journal and tail intact when a half-extracted archive is moved away.
+    #[test]
+    fn a_half_extracted_archive_moved_away_keeps_its_progress() {
+        let dir = std::env::temp_dir().join(format!("hatchzip-moved-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let archive = sample_zip(&dir);
+        let (primary, paths) = locate(&archive).unwrap();
+        let reads = Arc::default();
+        let State::Fresh(job, out) =
+            open(&primary, &paths, None, None, true, None, &reads).unwrap()
+        else {
+            panic!("a new archive opens fresh");
+        };
+        let mut journal = begin(&job, &paths, out, false, None).unwrap();
+        drop(job);
+        // Simulate partial progress committed.
+        journal.committed_len = 1;
+        journal.save(&paths).unwrap();
+        fs::rename(&archive, dir.join("moved.zip")).unwrap();
+
+        let err = open(&primary, &paths, None, None, true, None, &reads)
+            .err()
+            .expect("a missing archive with entries left is refused");
+        assert!(format!("{err:#}").contains("move it back"), "{err:#}");
+        assert!(paths.journal.exists() && paths.tail.exists());
+
+        // Restoring the file resumes cleanly.
+        fs::rename(dir.join("moved.zip"), &archive).unwrap();
+        assert!(matches!(
+            open(&primary, &paths, None, None, false, None, &reads).unwrap(),
+            State::Resume(..)
+        ));
         fs::remove_dir_all(&dir).unwrap();
     }
 

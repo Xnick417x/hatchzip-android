@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>HatchZip for Android privacy policy</title>
+<meta name="description" content="The HatchZip Android app has no internet access, collects no data and shares nothing. What it stores, and why it asks for All files access.">
+<link rel="canonical" href="https://hatchzip.dev/android-privacy.html">
+<meta property="og:url" content="https://hatchzip.dev/android-privacy.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HatchZip">
+<meta property="og:title" content="HatchZip for Android privacy policy">
+<meta property="og:description" content="No internet access, no data collected, nothing shared.">
+<meta property="og:image" content="https://hatchzip.dev/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="HatchZip: extract huge archives without double the disk space.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+<div class="page">
+<aside class="side">
+<a class="brand" href="./"><img src="favicon.svg" alt="" width="48" height="48"><span>HatchZip</span></a>
+<nav aria-label="On this page">
+<ul>
+<li><a href="./">Home</a></li>
+<li><a href="#data">Data</a></li>
+<li><a href="#permissions">Permissions</a></li>
+<li><a href="#stored">What stays on the device</a></li>
+<li><a href="#contact">Contact</a></li>
+</ul>
+</nav>
+</aside>
+<div class="content">
+<header class="top">
+<div>
+<h1>HatchZip for Android privacy policy</h1>
+<p class="lead">The app has no internet access. It collects nothing, sends nothing and shares nothing.</p>
+</div>
+</header>
+<main>
+
+<h2 id="data">Data</h2>
+<p>HatchZip for Android does not request the internet permission, so it cannot connect to any server. It contains no analytics, advertising or crash reporting libraries. No personal data, file names, file contents or usage information leaves the device through the app.</p>
+<p>Links in the app, such as this page and the source code, open in the browser chosen on the device; the app itself does not load them.</p>
+
+<h2 id="permissions">Permissions</h2>
+<ul>
+<li><strong>All files access</strong>: HatchZip extracts an archive in place by shortening the archive file as its contents come out, so it has to change the archive file itself, and it is a file manager that shows, copies, moves and deletes files across the device. Android allows both only with this permission. The app reads and writes files only when the person asks it to.</li>
+<li><strong>Notifications</strong>: to show the progress of long extractions and say when they finish.</li>
+<li><strong>Foreground service and wake lock</strong>: so an extraction or a copy keeps running with the screen off.</li>
+</ul>
+
+<h2 id="stored">What stays on the device</h2>
+<p>The app stores its settings, bookmarks and recently opened folders and archives in its own private storage. An extraction in progress keeps a small progress file next to the archive, which is removed when the extraction finishes. Settings, including the folder that was open last, and bookmarks are included in Android's own device backup, if the person has it turned on. The list of recently opened folders and archives and the list of extractions stay on the device.</p>
+<p>Uninstalling the app removes everything it stored privately. Files the person extracted, copied or moved stay where they are.</p>
+
+<h2 id="contact">Contact</h2>
+<p>Questions about this policy: open an issue in the <a href="https://github.com/xevrion/hatchzip/issues">HatchZip repository</a>. The app's source code is public there.</p>
+</main>
+</div>
+</div>
+</body>
+</html>

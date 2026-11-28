@@ -1,0 +1,322 @@
+package dev.hatchzip.files
+
+import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+
+class OperationsTest {
+    private lateinit var root: File
+    private var free = Long.MAX_VALUE
+
+    private class OneVolume(private val path: String) : VolumeRepository {
+        override val volumes: StateFlow<List<Volume>> = MutableStateFlow(
+            listOf(Volume("v", "Test", path, VolumeKind.INTERNAL, 1L shl 40, 1L shl 40, true, false, false)),
+        )
+        override fun refresh() = Unit
+        override fun volumeOf(path: String) = volumes.value.firstOrNull { path == it.path || path.startsWith(it.path + File.separator) || path.startsWith(it.path + "/") }
+        override fun standardFolders() = emptyList<StandardFolder>()
+    }
+
+    private lateinit var trash: TrashRepository
+    private lateinit var ops: LocalOperationsRepository
+
+    @Before
+    fun setUp() {
+        root = Files.createTempDirectory("ops").toFile().canonicalFile
+        trash = TrashRepository(OneVolume(root.path))
+        ops = LocalOperationsRepository(trash, freeSpace = { free })
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    private fun file(rel: String, text: String = rel): File =
+        File(root, rel).apply { parentFile?.mkdirs(); writeText(text) }
+
+    private fun dir(rel: String): File = File(root, rel).apply { mkdirs() }
+
+    private suspend fun run(op: FileOperation, answer: ((Conflict) -> Pair<ConflictChoice, Boolean>)? = null): OperationState {
+        val id = ops.enqueue(op)
+        return withTimeout(10_000) {
+            while (true) {
+                val s = ops.operations.value.first { it.id == id }
+                if (s.status == OperationStatus.WAITING && answer != null) {
+                    val (c, all) = answer(s.conflict!!)
+                    ops.resolve(id, c, all)
+                    // Wait for the answer to land before looking again.
+                    ops.operations.first { l -> l.first { it.id == id }.status != OperationStatus.WAITING || l.first { it.id == id }.conflict != s.conflict }
+                }
+                if (!s.isActive) return@withTimeout s
+                kotlinx.coroutines.delay(10)
+            }
+            @Suppress("UNREACHABLE_CODE")
+            error("unreachable")
+        }
+    }
+
+    @Test
+    fun copiesFilesAndFoldersWithTheirContents() = runBlocking<Unit> {
+        val a = file("src/a.txt", "alpha")
+        file("src/folder/b.txt", "beta")
+        file("src/folder/deep/c.bin", "x".repeat(100_000))
+        val dest = dir("dest")
+        val s = run(FileOperation.Copy(listOf(a.path, File(root, "src/folder").path), dest.path))
+        assertEquals(s.message, OperationStatus.DONE, s.status)
+        assertEquals("alpha", File(dest, "a.txt").readText())
+        assertEquals("beta", File(dest, "folder/b.txt").readText())
+        assertEquals(100_000, File(dest, "folder/deep/c.bin").length())
+        assertTrue("sources stay", a.exists())
+        assertFalse("no temporary files are left", dest.walkTopDown().any { it.name.endsWith(".hatchzip-copy") })
+    }
+
+    @Test
+    fun aFolderCannotBePastedInsideItself() = runBlocking<Unit> {
+        val folder = dir("folder")
+        val inside = dir("folder/inner")
+        for (op in listOf(FileOperation.Copy(listOf(folder.path), inside.path), FileOperation.Move(listOf(folder.path), folder.path))) {
+            val s = run(op)
+            assertEquals(OperationStatus.FAILED, s.status)
+            assertTrue(s.message, s.message!!.contains("inside itself"))
+        }
+        assertTrue(inside.exists())
+    }
+
+    @Test
+    fun movingWithinAVolumeRenames() = runBlocking<Unit> {
+        val a = file("a.txt", "alpha")
+        val dest = dir("dest")
+        val s = run(FileOperation.Move(listOf(a.path), dest.path))
+        assertEquals(OperationStatus.DONE, s.status)
+        assertFalse(a.exists())
+        assertEquals("alpha", File(dest, "a.txt").readText())
+    }
+
+    @Test
+    fun conflictsAreAskedAboutAndEachChoiceIsHonoured() = runBlocking<Unit> {
+        val src = dir("src")
+        file("src/keep.txt", "new keep")
+        file("src/skip.txt", "new skip")
+        file("src/both.txt", "new both")
+        val dest = dir("dest")
+        file("dest/keep.txt", "old keep")
+        file("dest/skip.txt", "old skip")
+        file("dest/both.txt", "old both")
+        val asked = mutableListOf<String>()
+        val s = run(FileOperation.Copy(src.listFiles()!!.map { it.path }.sorted(), dest.path)) { c ->
+            asked += File(c.target).name
+            when (File(c.target).name) {
+                "keep.txt" -> ConflictChoice.REPLACE to false
+                "skip.txt" -> ConflictChoice.SKIP to false
+                else -> ConflictChoice.KEEP_BOTH to false
+            }
+        }
+        assertEquals(OperationStatus.DONE, s.status)
+        assertEquals(listOf("both.txt", "keep.txt", "skip.txt"), asked)
+        assertEquals("new keep", File(dest, "keep.txt").readText())
+        assertEquals("old skip", File(dest, "skip.txt").readText())
+        assertEquals("old both", File(dest, "both.txt").readText())
+        assertEquals("new both", File(dest, "both (2).txt").readText())
+        assertEquals(1, s.skipped)
+    }
+
+    @Test
+    fun applyToAllAnswersTheRestWithoutAsking() = runBlocking<Unit> {
+        val src = dir("src")
+        (1..5).forEach { file("src/f$it.txt", "new") }
+        val dest = dir("dest")
+        (1..5).forEach { file("dest/f$it.txt", "old") }
+        var asked = 0
+        val s = run(FileOperation.Copy(src.listFiles()!!.map { it.path }, dest.path)) {
+            asked++
+            ConflictChoice.SKIP to true
+        }
+        assertEquals(OperationStatus.DONE, s.status)
+        assertEquals(1, asked)
+        assertTrue((1..5).all { File(dest, "f$it.txt").readText() == "old" })
+    }
+
+    @Test
+    fun foldersMergeWhenReplaced() = runBlocking<Unit> {
+        file("src/shared/new.txt", "new")
+        file("dest/shared/old.txt", "old")
+        val s = run(FileOperation.Copy(listOf(File(root, "src/shared").path), File(root, "dest").path)) { ConflictChoice.REPLACE to false }
+        assertEquals(OperationStatus.DONE, s.status)
+        assertTrue(File(root, "dest/shared/new.txt").exists())
+        assertTrue(File(root, "dest/shared/old.txt").exists())
+    }
+
+    @Test
+    fun notEnoughSpaceCopiesNothing() = runBlocking<Unit> {
+        free = 10
+        val a = file("a.txt", "more than ten bytes")
+        val dest = dir("dest")
+        val s = run(FileOperation.Copy(listOf(a.path), dest.path))
+        assertEquals(OperationStatus.FAILED, s.status)
+        assertTrue(s.message, s.message!!.startsWith("Not enough space"))
+        assertTrue(dest.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun deletingAHalfExtractedArchiveTakesItsProgressFilesAlong() = runBlocking<Unit> {
+        val zip = file("game.zip")
+        val journal = file("game.zip.hatchzip")
+        val tail = file("game.zip.hatchzip-tail")
+        val s = run(FileOperation.Delete(listOf(zip.path)))
+        assertEquals(OperationStatus.DONE, s.status)
+        assertFalse(zip.exists() || journal.exists() || tail.exists())
+    }
+
+    @Test
+    fun deletingALinkLeavesWhatItPointsTo() = runBlocking<Unit> {
+        val target = dir("target")
+        val kept = file("target/kept.txt", "kept")
+        val link = File(root, "link")
+        val made = runCatching { Files.createSymbolicLink(link.toPath(), target.toPath()) }.isSuccess
+        // Windows only makes links with developer mode on.
+        assumeTrue(made)
+        val s = run(FileOperation.Delete(listOf(link.path)))
+        assertEquals(OperationStatus.DONE, s.status)
+        assertFalse(Files.exists(link.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        assertEquals("kept", kept.readText())
+    }
+
+    @Test
+    fun trashedFilesComeBackWhereTheyWere() = runBlocking<Unit> {
+        val a = file("docs/a.txt", "alpha")
+        val journal = file("docs/game.zip.hatchzip", "journal")
+        val zip = file("docs/game.zip", "zip")
+        val s = run(FileOperation.Trash(listOf(a.path, zip.path)))
+        assertEquals(s.errors.toString(), OperationStatus.DONE, s.status)
+        assertFalse(a.exists() || zip.exists() || journal.exists())
+        val items = trash.items.value
+        assertEquals(2, items.size)
+        assertNotNull(trash.refresh().firstOrNull { it.name == "a.txt" })
+        val restored = run(FileOperation.Restore(trash.items.value))
+        assertEquals(OperationStatus.DONE, restored.status)
+        assertEquals("alpha", a.readText())
+        assertTrue("the archive's progress comes back with it", journal.exists())
+        assertTrue(trash.items.value.isEmpty())
+    }
+
+    @Test
+    fun compressingMakesAZipWithEveryFile() = runBlocking<Unit> {
+        file("pack/a.txt", "alpha")
+        file("pack/sub/b.txt", "beta")
+        val zip = File(root, "pack.zip")
+        val s = run(FileOperation.Compress(listOf(File(root, "pack").path), zip.path))
+        assertEquals(OperationStatus.DONE, s.status)
+        val names = java.util.zip.ZipFile(zip).use { z -> z.entries().toList().map { it.name }.sorted() }
+        assertEquals(listOf("pack/", "pack/a.txt", "pack/sub/", "pack/sub/b.txt"), names)
+        java.util.zip.ZipFile(zip).use { z -> assertArrayEquals("beta".toByteArray(), z.getInputStream(z.getEntry("pack/sub/b.txt")).readBytes()) }
+    }
+
+    @Test
+    fun busyPathsAreRefused() = runBlocking<Unit> {
+        val a = file("game.zip")
+        ops.busy = { it == a.path }
+        val s = run(FileOperation.Delete(listOf(a.path)))
+        assertEquals(OperationStatus.FAILED, s.status)
+        assertTrue(a.exists())
+    }
+
+    @Test
+    fun aHalfExtractedArchiveIsNeverMovedOrCopiedWithoutItsProgress() = runBlocking<Unit> {
+        val zip = file("Download/game.zip", "truncated")
+        file("Download/game.zip.hatchzip", "journal")
+        file("Download/game.zip.hatchzip-tail", "tail")
+        val dest = dir("Documents")
+        for (op in listOf(FileOperation.Move(listOf(zip.path), dest.path), FileOperation.Copy(listOf(zip.path), dest.path))) {
+            val s = run(op)
+            assertEquals(OperationStatus.FAILED, s.status)
+            assertTrue(s.message, s.message!!.contains("half extracted"))
+        }
+        // Nor the folder that holds it.
+        val s = run(FileOperation.Move(listOf(File(root, "Download").path), dest.path))
+        assertEquals(OperationStatus.FAILED, s.status)
+        assertTrue(zip.exists() && File(zip.path + ".hatchzip").exists())
+        assertTrue(dest.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun aHalfExtractedArchiveIsNeverReplaced() = runBlocking<Unit> {
+        val old = file("Download/game.zip", "truncated")
+        file("Download/game.zip.hatchzip", "journal")
+        val newer = file("Other/game.zip", "a newer download")
+        val s = run(FileOperation.Move(listOf(newer.path), File(root, "Download").path)) { ConflictChoice.REPLACE to false }
+        assertEquals(OperationStatus.FAILED, s.status)
+        assertEquals("truncated", old.readText())
+        assertTrue("the newer file stays where it was", newer.exists())
+    }
+
+    @Test
+    fun everyVolumeOfAHalfExtractedSetIsGuarded() = runBlocking<Unit> {
+        file("Download/game.7z.001", "first")
+        file("Download/game.7z.001.hatchzip", "journal")
+        val second = file("Download/game.7z.002", "second")
+        val other = file("Download/other.7z.002", "other")
+        assertTrue(HalfExtracted.isArchive(second))
+        assertFalse(HalfExtracted.isArchive(other))
+        val s = run(FileOperation.Trash(listOf(second.path)))
+        assertEquals(OperationStatus.FAILED, s.status)
+        assertTrue(second.exists())
+        // A journal whose archive is gone guards nothing.
+        File(root, "Download/game.7z.001").delete()
+        assertFalse(HalfExtracted.isArchive(second))
+    }
+
+    @Test
+    fun restoringOverAFileSendsThatFileToTheTrash() = runBlocking<Unit> {
+        val a = file("docs/a.txt", "old")
+        assertEquals(OperationStatus.DONE, run(FileOperation.Trash(listOf(a.path))).status)
+        file("docs/a.txt", "new")
+        val s = run(FileOperation.Restore(trash.items.value)) { ConflictChoice.REPLACE to false }
+        assertEquals(s.errors.toString(), OperationStatus.DONE, s.status)
+        assertEquals("old", a.readText())
+        // The file that was in the way is in the trash now, not gone.
+        assertEquals(1, trash.items.value.size)
+        assertEquals("new", File(trash.items.value.single().storedPath).readText())
+    }
+
+    @Test
+    fun touchesSeesQueuedAndRunningOperations() = runBlocking<Unit> {
+        val a = file("a.txt")
+        val dest = dir("dest")
+        ops.busy = { false }
+        assertFalse(ops.touches(a.path))
+        free = Long.MAX_VALUE
+        run(FileOperation.Copy(listOf(a.path), dest.path))
+        // Finished operations no longer count.
+        assertFalse(ops.touches(dest.path))
+    }
+
+    @Test
+    fun uniqueNamesCountUp() {
+        val f = file("report.pdf")
+        assertEquals("report (2).pdf", LocalOperationsRepository.uniqueName(f).name)
+        file("report (2).pdf")
+        assertEquals("report (3).pdf", LocalOperationsRepository.uniqueName(f).name)
+        val d = dir("folder.v2")
+        assertEquals("folder.v2 (2)", LocalOperationsRepository.uniqueName(d).name)
+    }
+
+    @Test
+    fun namesSortAsPeopleExpect() {
+        val names = listOf("file10", "File2", "file1", "a", "B")
+        assertEquals(listOf("a", "B", "file1", "File2", "file10"), names.sortedWith(NaturalOrder))
+    }
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared dialogs -->
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_close">Close</string>
+    <string name="ui_create">Create</string>
+    <string name="ui_name">Name</string>
+
+    <!-- Folder picker -->
+    <string name="ui_new_folder">New folder</string>
+    <string name="ui_new_folder_default">New folder</string>
+    <string name="ui_picker_error_title">This folder can\'t be opened</string>
+    <string name="ui_picker_up">Up one folder</string>
+    <string name="ui_picker_no_folders">No folders here</string>
+    <string name="ui_picker_blocked">Can\'t choose this folder</string>
+    <string name="ui_picker_read_only">This folder is read only</string>
+    <plurals name="ui_picker_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+
+    <!-- All files access -->
+    <string name="ui_access_title">Allow access to your files</string>
+    <string name="ui_access_body">HatchZip shrinks an archive while it extracts it, so it needs to change the archive file itself. Android only allows that with All files access. HatchZip has no analytics or telemetry; network access is used only for FTP or SFTP servers you connect to.</string>
+    <string name="ui_access_allow">Allow</string>
+
+    <!-- Formats -->
+    <string name="ui_speed">%1$s/s</string>
+</resources>

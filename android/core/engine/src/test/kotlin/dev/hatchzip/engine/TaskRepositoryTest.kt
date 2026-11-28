@@ -1,0 +1,211 @@
+package dev.hatchzip.engine
+
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// The task queue against a scripted engine: each started task runs a script on its own thread, as the native engine runs on its own.
+class TaskRepositoryTest {
+    private class Script(val steps: (NativeListener, FakeBackend, Long) -> Unit)
+
+    private class FakeBackend : EngineBackend {
+        val scripts = ConcurrentHashMap<String, Script>()
+        val started = CopyOnWriteArrayList<TaskRequest>()
+        val stopped = ConcurrentHashMap.newKeySet<Long>()
+        val journals = ConcurrentHashMap<String, JournalRecord>()
+        private val ids = AtomicLong(1)
+        var failStart = false
+
+        override fun init(stateDir: String) = Result.success(EngineInfo("test", false))
+        override fun locate(path: String) = Result.success(Located(path, false, "$path.hatchzip", path.removeSuffix(".zip")))
+        override fun progressOf(path: String): Result<JournalRecord?> = Result.success(journals[path])
+        override fun readsNew() = 0L
+        override fun readsGet(id: Long) = 0L to 0L
+        override fun readsFree(id: Long) = Unit
+        override fun open(path: String, password: String?, reads: Long): Result<ArchiveInfo> = Result.failure(IllegalStateException())
+        override fun list(handle: Long, dir: String): Result<List<ArchiveEntry>> = Result.success(emptyList())
+        override fun search(handle: Long, query: String, limit: Int): Result<List<ArchiveEntry>> = Result.success(emptyList())
+        override fun close(handle: Long) = Unit
+        override fun plan(handle: Long, output: String, keepArchive: Boolean, keepFree: Long): Result<SpacePlan> = Result.failure(IllegalStateException())
+
+        override fun start(request: TaskRequest, listener: NativeListener): Result<Long> {
+            if (failStart) return Result.failure(EngineException(ErrorKind.FAILED, "could not start"))
+            started += request
+            val id = ids.getAndIncrement()
+            val script = scripts[request.archive] ?: Script { l, _, _ -> l.onUpdate("""{"type":"extracted","output":"/out","keep":false}""") }
+            Thread {
+                script.steps(listener, this, id)
+                listener.onFinished()
+            }.start()
+            return Result.success(id)
+        }
+
+        override fun progress(id: Long) = longArrayOf(10, 10, 0, 0, 0, 0)
+        override fun stop(id: Long) {
+            stopped += id
+        }
+        override fun free(id: Long) = Unit
+    }
+
+    private fun extract(archive: String, password: String? = null) =
+        TaskRequest.Extract(archive, "/out", 0, false, false, password, false)
+
+    private suspend fun TaskRepository.awaitDone(id: Long): TaskState = withTimeout(10_000) {
+        tasks.first { list -> list.any { it.id == id && !it.phase.isActive } }.first { it.id == id }
+    }
+
+    @Test
+    fun tasksRunOneAfterAnotherInOrder() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val a = repo.submit(extract("/a.zip"), "a.zip")
+        val b = repo.submit(extract("/b.zip"), "b.zip")
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(a).phase)
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(b).phase)
+        assertEquals(listOf("/a.zip", "/b.zip"), backend.started.map { it.archive })
+    }
+
+    @Test
+    fun anArchiveAlreadyQueuedIsNotQueuedTwice() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/a.zip"] = Script { l, _, _ -> Thread.sleep(300); l.onUpdate("""{"type":"extracted","output":"/out","keep":false}""") }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val first = repo.submit(extract("/a.zip"), "a.zip")
+        val again = repo.submit(extract("/a.zip"), "a.zip")
+        assertEquals(first, again)
+        repo.awaitDone(first)
+        assertEquals(1, backend.started.size)
+    }
+
+    @Test
+    fun aQueuedTaskCanBeTakenOffTheQueue() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/a.zip"] = Script { l, _, _ -> Thread.sleep(400); l.onUpdate("""{"type":"extracted","output":"/out","keep":false}""") }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val a = repo.submit(extract("/a.zip"), "a.zip")
+        val b = repo.submit(extract("/b.zip"), "b.zip")
+        repo.pause(b)
+        repo.awaitDone(a)
+        assertEquals(TaskPhase.CANCELLED, repo.tasks.value.first { it.id == b }.phase)
+        assertEquals(listOf("/a.zip"), backend.started.map { it.archive })
+    }
+
+    @Test
+    fun pausingAskesTheEngineToStopAndEndsPaused() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/a.zip"] = Script { l, b, id ->
+            l.onUpdate("""{"type":"working","output":"/out","keep":false}""")
+            // As the engine does once a batch is committed: the journal exists.
+            b.journals["/a.zip"] = JournalRecord("/out", false, 100, "zip")
+            while (id !in b.stopped) Thread.sleep(10)
+            l.onUpdate("""{"type":"paused"}""")
+        }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val a = repo.submit(extract("/a.zip"), "a.zip")
+        withTimeout(5_000) { repo.tasks.first { l -> l.any { it.id == a && it.phase == TaskPhase.WORKING } } }
+        repo.pause(a)
+        val done = repo.awaitDone(a)
+        assertEquals(TaskPhase.PAUSED, done.phase)
+        assertTrue(done.resumable)
+        assertTrue(done.canResume)
+    }
+
+    @Test
+    fun aPasswordIsAskedForAndKeptForTheRunOnly() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/s.zip"] = Script { l, _, _ ->
+            val p = l.askPassword(false)
+            if (p == "secret") {
+                l.onUpdate("""{"type":"unlocked","password":"secret"}""")
+                l.onUpdate("""{"type":"extracted","output":"/out","keep":false}""")
+            } else {
+                l.onUpdate("""{"type":"failed","message":"Extraction cancelled. The archive was not modified.","resumable":false}""")
+            }
+        }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val id = repo.submit(extract("/s.zip"), "s.zip")
+        val prompt = withTimeout(5_000) { repo.prompt.first { it != null } } as TaskPrompt.Password
+        assertEquals(id, prompt.taskId)
+        assertFalse(prompt.wrong)
+        repo.answerPassword(id, "secret")
+        val done = repo.awaitDone(id)
+        assertEquals(TaskPhase.EXTRACTED, done.phase)
+        assertEquals("secret", (done.request as TaskRequest.Extract).password)
+        assertNull(repo.prompt.value)
+    }
+
+    @Test
+    fun pausingWhileAQuestionWaitsAnswersItWithGivingUp() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/s.zip"] = Script { l, _, _ ->
+            val p = l.askPassword(false)
+            assertNull(p)
+            l.onUpdate("""{"type":"failed","message":"Extraction cancelled. The archive was not modified.","resumable":false}""")
+        }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val id = repo.submit(extract("/s.zip"), "s.zip")
+        withTimeout(5_000) { repo.prompt.first { it != null } }
+        repo.pause(id)
+        val done = repo.awaitDone(id)
+        assertEquals(TaskPhase.PAUSED, done.phase)
+    }
+
+    @Test
+    fun aTaskThatCouldNotStartFails() = runBlocking<Unit> {
+        val backend = FakeBackend().apply { failStart = true }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val id = repo.submit(extract("/a.zip"), "a.zip")
+        val done = repo.awaitDone(id)
+        assertEquals(TaskPhase.FAILED, done.phase)
+        assertEquals("could not start", done.message)
+    }
+
+    @Test
+    fun interruptedExtractionsComeBackAfterARestartWithoutPasswords() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("tasks").toFile()
+        val state = File(dir, "tasks.json")
+        val backend = FakeBackend()
+        backend.scripts["/a.zip"] = Script { l, b, id ->
+            l.onUpdate("""{"type":"working","output":"/out","keep":false}""")
+            b.journals["/a.zip"] = JournalRecord("/out", false, 100, "zip")
+            while (id !in b.stopped) Thread.sleep(10)
+            l.onUpdate("""{"type":"paused"}""")
+        }
+        val repo = EngineTaskRepository(backend, stateFile = state)
+        val id = repo.submit(extract("/a.zip", password = "secret"), "a.zip")
+        withTimeout(5_000) { repo.tasks.first { l -> l.any { it.id == id && it.phase == TaskPhase.WORKING } } }
+        repo.pause(id)
+        repo.awaitDone(id)
+        // Saving runs in the background.
+        withTimeout(5_000) { while (!state.exists() || !state.readText().contains("/a.zip")) kotlinx.coroutines.delay(20) }
+        assertFalse("passwords are never saved", state.readText().contains("secret"))
+
+        val again = EngineTaskRepository(backend, stateFile = state)
+        val restored = withTimeout(5_000) { again.tasks.first { it.isNotEmpty() } }.single()
+        assertEquals(TaskPhase.PAUSED, restored.phase)
+        assertTrue(restored.interrupted)
+        assertEquals("/out", restored.output)
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun aSavedTaskWhoseJournalIsGoneIsDropped() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("tasks").toFile()
+        val state = File(dir, "tasks.json")
+        state.writeText("""[{"request":{"type":"extract","archive":"/gone.zip","output":"/out","keepFree":0,"verifyFirst":false,"keepArchive":false,"password":null,"here":false},"name":"gone.zip"}]""")
+        val repo = EngineTaskRepository(FakeBackend(), stateFile = state)
+        kotlinx.coroutines.delay(300)
+        assertTrue(repo.tasks.value.isEmpty())
+        dir.deleteRecursively()
+    }
+}

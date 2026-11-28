@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation -->
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_start">Start</string>
+    <string name="onboarding_page_position">Page %1$d of %2$d</string>
+
+    <!-- Welcome -->
+    <string name="onboarding_welcome_title">Welcome to HatchZip</string>
+    <string name="onboarding_welcome_body">HatchZip is a file manager that extracts huge archives in place. The archive shrinks as your files hatch, so you only need room for the output.</string>
+    <string name="onboarding_welcome_formats">Works with</string>
+    <string name="onboarding_format_zip" translatable="false">ZIP</string>
+    <string name="onboarding_format_7z" translatable="false">7z</string>
+    <string name="onboarding_format_rar" translatable="false">RAR</string>
+    <string name="onboarding_format_tar" translatable="false">tar</string>
+    <string name="onboarding_format_tar_gz" translatable="false">.tar.gz</string>
+    <string name="onboarding_format_tar_xz" translatable="false">.tar.xz</string>
+    <string name="onboarding_format_split">Split archives</string>
+    <string name="onboarding_engine_missing_title">Extraction is not available</string>
+    <string name="onboarding_engine_missing_body">The extraction engine could not be loaded on this device. You can still browse and manage your files. Reinstalling HatchZip from the Play Store usually fixes this.</string>
+
+    <!-- How it works -->
+    <string name="onboarding_how_title">How it works</string>
+    <string name="onboarding_how_body">HatchZip takes files out of the archive from the end and gives the space back as it goes. The archive gets smaller while your files appear.</string>
+    <string name="onboarding_how_illustration">The archive bar shrinks while the bar of extracted files grows</string>
+    <string name="onboarding_how_archive">Archive</string>
+    <string name="onboarding_how_output">Your files</string>
+    <string name="onboarding_how_check">It checks the free space before it starts, and only starts when everything fits.</string>
+    <string name="onboarding_how_margin">It always keeps a safety margin of free space on your device.</string>
+    <string name="onboarding_how_pause">You can pause it, or it can be interrupted at any time. It continues where it stopped.</string>
+    <string name="onboarding_how_keep">Prefer to keep the archive? You can always choose to keep it and extract normally.</string>
+
+    <!-- Storage access -->
+    <string name="onboarding_storage_title">Access to your files</string>
+    <string name="onboarding_storage_body">To extract in place, HatchZip changes the archive file itself while it extracts. Android only allows that with All files access.</string>
+    <string name="onboarding_storage_private">HatchZip has no internet access, so nothing ever leaves your device.</string>
+    <string name="onboarding_storage_allow">Allow</string>
+    <string name="onboarding_storage_not_now">Not now</string>
+    <string name="onboarding_storage_granted">All files access is on</string>
+    <string name="onboarding_storage_deferred_title">You can allow it later</string>
+    <string name="onboarding_storage_deferred_body">Until then, browsing is limited and in-place extraction is off. You can allow access at any time from the app.</string>
+
+    <!-- Notifications -->
+    <string name="onboarding_notifications_title">Stay informed</string>
+    <string name="onboarding_notifications_body">Big archives can take a while. HatchZip shows the progress in a notification and tells you when an extraction has finished, so you can use other apps meanwhile.</string>
+    <string name="onboarding_notifications_allow">Allow notifications</string>
+    <string name="onboarding_notifications_granted">Notifications are on</string>
+    <string name="onboarding_notifications_blocked">Notifications are turned off for HatchZip. You can turn them on in the system settings.</string>
+    <string name="onboarding_notifications_settings">Open settings</string>
+    <string name="onboarding_notifications_optional">This is optional. Extractions run the same without it.</string>
+
+    <!-- Ready -->
+    <string name="onboarding_ready_title">You are all set</string>
+    <string name="onboarding_ready_body">Open an archive from your files to see what is inside, or extract it in place.</string>
+    <string name="onboarding_ready_storage_on">All files access is on</string>
+    <string name="onboarding_ready_storage_off">All files access is off, so in-place extraction is off for now</string>
+    <string name="onboarding_ready_notifications_on">Notifications are on</string>
+    <string name="onboarding_ready_notifications_off">Notifications are off</string>
+    <string name="onboarding_ready_engine_on">Extraction engine ready</string>
+    <string name="onboarding_ready_engine_off">Extraction engine not available on this device</string>
+</resources>

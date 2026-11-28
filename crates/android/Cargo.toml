@@ -1,0 +1,39 @@
+[package]
+name = "hatchzip-android"
+description = "The JNI bridge between the HatchZip engine and the Android app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+name = "hatchzip_android"
+# cdylib for the app's libhatchzip_android.so; rlib so the tests can link it.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hatchzip-core.workspace = true
+hatchzip-driver = { path = "../driver" }
+anyhow.workspace = true
+bzip2 = "0.6.1"
+flate2 = "1.1.10"
+# 0.21 matches the Android JNI bridge API.
+jni = { version = "0.21.1", default-features = false }
+lz4_flex = "0.14.0"
+lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "optimization", "encoder", "xz"] }
+serde.workspace = true
+serde_json.workspace = true
+sevenz-rust2 = { version = "0.25.0", default-features = false, features = ["compress", "aes256", "bzip2", "deflate", "zstd"] }
+tar.workspace = true
+zip.workspace = true
+zstd.workspace = true
+
+[features]
+rar = ["hatchzip-core/rar", "hatchzip-driver/rar"]
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true

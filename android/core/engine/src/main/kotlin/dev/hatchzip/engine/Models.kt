@@ -1,0 +1,207 @@
+package dev.hatchzip.engine
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// What the engine was built with.
+@Serializable
+data class EngineInfo(
+    val version: String,
+    val rar: Boolean,
+)
+
+// Kinds of failure the engine tells apart; see `bridge::error` in Rust.
+enum class ErrorKind {
+    PASSWORD_NEEDED,
+    WRONG_PASSWORD,
+    UNSUPPORTED,
+    DAMAGED,
+    FAILED,
+    ;
+
+    companion object {
+        fun of(kind: String): ErrorKind = when (kind) {
+            "password_needed" -> PASSWORD_NEEDED
+            "wrong_password" -> WRONG_PASSWORD
+            "unsupported" -> UNSUPPORTED
+            "damaged" -> DAMAGED
+            else -> FAILED
+        }
+    }
+}
+
+// An engine error, with a message written to be shown as it is.
+class EngineException(val kind: ErrorKind, message: String) : Exception(message)
+
+@Serializable
+data class Located(
+    val primary: String,
+    val hasProgress: Boolean,
+    val journal: String,
+    val defaultOutput: String,
+)
+
+// What a half-extracted archive's journal says, without opening it.
+@Serializable
+data class JournalRecord(
+    val output: String,
+    val keep: Boolean,
+    val totalSize: Long,
+    val format: String,
+)
+
+enum class ArchiveState {
+    // Nothing extracted yet.
+    FRESH,
+
+    // Half extracted: an extraction continues from its journal.
+    RESUME,
+
+    // Everything is out; only the clean up is left.
+    ORPHAN,
+}
+
+@Serializable
+data class ArchiveInfo(
+    val handle: Long,
+    val primary: String,
+    val name: String,
+    val parts: List<String>,
+    val format: String,
+    @SerialName("state") val stateName: String,
+    val encrypted: Boolean,
+    val password: String? = null,
+    val keepsArchive: Boolean,
+    val output: String,
+    val hereOutput: String,
+    val singleRoot: Boolean,
+    val archiveSize: Long,
+    val totalSize: Long,
+    val remainingSize: Long,
+    val itemCount: Long,
+    val fileCount: Long,
+    val inPlaceRefusal: String? = null,
+) {
+    val state: ArchiveState
+        get() = when (stateName) {
+            "resume" -> ArchiveState.RESUME
+            "orphan" -> ArchiveState.ORPHAN
+            else -> ArchiveState.FRESH
+        }
+}
+
+// One file or folder inside an archive.
+@Serializable
+data class ArchiveEntry(
+    val name: String,
+    // From the archive's top, `/` between names.
+    val path: String,
+    val dir: Boolean,
+    val link: Boolean,
+    val size: Long,
+    // Files below a folder; 1 for a file.
+    val files: Long,
+    // Seconds since 1970.
+    val mtime: Long? = null,
+)
+
+// Whether an extraction fits, in the engine's numbers.
+@Serializable
+data class SpacePlan(
+    val free: Long,
+    val needed: Long,
+    val keepFree: Long,
+    val fits: Boolean,
+    val freeAfter: Long,
+    val keepArchive: Boolean,
+    val normalNeeds: Long,
+    val inPlaceNeeds: Long,
+    val normalFits: Boolean,
+    val inPlaceFits: Boolean,
+    // Nothing is extracted yet, so either mode can still be chosen.
+    val either: Boolean,
+    // False when the output is on another volume, so freeing the archive doesn't help it.
+    val reclaims: Boolean,
+    val solidBlockBound: Boolean,
+    val archiveKeptWhole: Boolean,
+    val refusal: String? = null,
+    val existing: List<String> = emptyList(),
+    val existingCount: Long = 0,
+)
+
+// What the app asks the engine to run; matches `bridge::TaskRequest`.
+@Serializable
+sealed interface TaskRequest {
+    val archive: String
+
+    @Serializable
+    @SerialName("extract")
+    data class Extract(
+        override val archive: String,
+        // Null continues where a half-extracted archive was going, or uses the default folder.
+        val output: String?,
+        val keepFree: Long,
+        val verifyFirst: Boolean,
+        val keepArchive: Boolean,
+        val password: String?,
+        val here: Boolean,
+        // The folder or file at the top of what this run creates, when the app knows it, as for "next to the archive", where the output is the archive's own folder. The engine ignores it; the app keeps it from being moved or deleted while the run writes it.
+        val writes: String? = null,
+    ) : TaskRequest
+
+    @Serializable
+    @SerialName("test")
+    data class Test(
+        override val archive: String,
+        val password: String?,
+    ) : TaskRequest
+
+    @Serializable
+    @SerialName("restore")
+    data class Restore(
+        override val archive: String,
+    ) : TaskRequest
+}
+
+// Updates a running task sends; matches `bridge::update_json`.
+@Serializable
+sealed interface EngineUpdate {
+    @Serializable @SerialName("checking") data object Checking : EngineUpdate
+    @Serializable @SerialName("unlocked") data class Unlocked(val password: String) : EngineUpdate
+    @Serializable @SerialName("planned") data class Planned(val plan: SpacePlan) : EngineUpdate
+    @Serializable @SerialName("no_space") data class NoSpace(val plan: SpacePlan) : EngineUpdate
+    @Serializable @SerialName("verifying") data object Verifying : EngineUpdate
+    @Serializable @SerialName("working") data class Working(val output: String, val keep: Boolean) : EngineUpdate
+    @Serializable @SerialName("paused") data object Paused : EngineUpdate
+    @Serializable @SerialName("extracted") data class Extracted(val output: String, val keep: Boolean) : EngineUpdate
+    @Serializable @SerialName("tested") data class Tested(val entries: Long) : EngineUpdate
+    @Serializable
+    @SerialName("restored")
+    data class Restored(
+        val entries: Long,
+        val output: String,
+        val kept: Boolean,
+        val setAside: Long,
+    ) : EngineUpdate
+
+    @Serializable
+    @SerialName("failed")
+    data class Failed(val message: String, val resumable: Boolean) : EngineUpdate
+}
+
+// Files already where the archive extracts to; asked about before anything is touched.
+@Serializable
+data class ReplaceQuestion(
+    val existing: List<String>,
+    val output: String,
+    val removesArchive: Boolean,
+)
+
+// The person's choice for each file in the way. Files in neither list are replaced by the archive's copy.
+@Serializable
+data class ReplaceAnswer(
+    // Keep the existing file; the archive's copy is dropped.
+    val keep: List<String> = emptyList(),
+    // Keep both: the archive's copy is extracted under a new name.
+    val both: List<String> = emptyList(),
+)

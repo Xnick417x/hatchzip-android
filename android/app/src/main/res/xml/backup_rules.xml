@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only settings and bookmarks come back on a new phone. The task list and the
+     record of started extractions describe files on this device only. -->
+<full-backup-content>
+    <include domain="file" path="datastore/settings.preferences_pb" />
+    <include domain="file" path="datastore/places.preferences_pb" />
+</full-backup-content>

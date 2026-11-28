@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title" translatable="false">HatchZip</string>
+    <string name="home_action_search">Search</string>
+    <string name="home_action_settings">Settings</string>
+    <string name="home_cancel">Cancel</string>
+    <string name="home_open">Open</string>
+    <string name="home_not_found">Not found</string>
+    <string name="home_path_missing">%1$s is no longer there. If it moved, remove it from the list.</string>
+
+    <!-- Engine and errors -->
+    <string name="home_engine_title">Extraction is not available</string>
+    <string name="home_engine_body">The HatchZip engine could not be loaded on this device, so archives can\'t be opened, extracted or restored. Browsing and managing files still works. Reinstalling the app from the Play Store usually fixes this.</string>
+    <string name="home_engine_detail">Details: %1$s</string>
+    <string name="home_error_title">Home could not be loaded</string>
+    <string name="home_error_body">Something went wrong while reading your bookmarks and recent items.</string>
+    <string name="home_retry">Try again</string>
+
+    <!-- Work in progress -->
+    <string name="home_active_open">Open tasks</string>
+    <string name="home_task_queued">Waiting to start</string>
+    <string name="home_task_checking">Checking the archive</string>
+    <string name="home_task_verifying">Verifying files</string>
+    <string name="home_task_extracting">Extracting</string>
+    <string name="home_task_testing">Testing</string>
+    <string name="home_task_restoring">Restoring the archive</string>
+    <string name="home_task_pausing">Pausing</string>
+    <string name="home_op_queued">Waiting to start</string>
+    <string name="home_op_waiting">Waiting for your answer</string>
+    <string name="home_op_running">Working</string>
+    <string name="home_op_empty_trash">Emptying the trash</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">Copying %d item</item>
+        <item quantity="other">Copying %d items</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">Moving %d item</item>
+        <item quantity="other">Moving %d items</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">Deleting %d item</item>
+        <item quantity="other">Deleting %d items</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">Moving %d item to the trash</item>
+        <item quantity="other">Moving %d items to the trash</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">Restoring %d item from the trash</item>
+        <item quantity="other">Restoring %d items from the trash</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">Compressing %d item</item>
+        <item quantity="other">Compressing %d items</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+
+    <!-- Continue extracting -->
+    <string name="home_section_continue">Continue extracting</string>
+    <string name="home_continue_paused">Paused</string>
+    <string name="home_continue_interrupted">Stopped when the app was closed</string>
+    <string name="home_continue_no_space">Paused, not enough free space</string>
+    <string name="home_continue_failed">Stopped by an error</string>
+    <string name="home_continue_output">To %1$s</string>
+    <string name="home_continue_progress">%1$s of %2$s extracted</string>
+    <string name="home_continue_total">%1$s to extract</string>
+    <string name="home_continue_action">Continue</string>
+    <string name="home_restore_action">Restore</string>
+    <string name="home_restore_title">Restore %1$s?</string>
+    <string name="home_restore_body">This turns the half-extracted archive back into a normal one that any tool can open. Files already extracted stay where they are.</string>
+    <string name="home_restore_started">Restoring %1$s</string>
+    <string name="home_restore_not_started">The restore could not start. Try again from Tasks.</string>
+    <string name="home_view_tasks">View</string>
+    <string name="home_half_extracted">Half extracted to %1$s</string>
+
+    <!-- Storage -->
+    <string name="home_section_storage">Storage</string>
+    <string name="home_storage_free">%1$s used · %2$s free</string>
+    <string name="home_storage_unknown">Size unknown</string>
+    <string name="home_storage_read_only">Read only</string>
+    <string name="home_storage_loading">Looking for storage</string>
+    <string name="home_volume_system">System</string>
+
+    <!-- App storage -->
+    <string name="home_section_app_storage">App storage</string>
+    <string name="home_app_storage_add">Add</string>
+    <string name="home_app_storage_usage">%1$s used · %2$s free</string>
+    <string name="home_app_storage_used_only">%1$s used</string>
+    <string name="home_app_storage_calculating_free">Calculating… · %1$s free</string>
+    <string name="home_app_storage_calculating_progress">Calculating… %1$s · %2$s free</string>
+    <string name="home_app_storage_calculating">Calculating size…</string>
+    <string name="home_app_storage_empty">Tap Add to grant access to Termux, emulators, or other apps.</string>
+    <string name="home_app_storage_remove">Remove access</string>
+    <string name="home_app_storage_menu">More options for %1$s</string>
+    <string name="home_network_refresh_space">Refresh space</string>
+    <string name="home_network_remove">Remove server</string>
+
+    <!-- Quick access -->
+    <string name="home_section_quick">Quick access</string>
+    <string name="home_folder_downloads">Downloads</string>
+    <string name="home_folder_camera">Camera</string>
+    <string name="home_folder_pictures">Pictures</string>
+    <string name="home_folder_documents">Documents</string>
+    <string name="home_folder_music">Music</string>
+    <string name="home_folder_movies">Movies</string>
+    <string name="home_trash">Trash</string>
+    <string name="home_trash_empty">Empty</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <string name="home_system">System</string>
+    <string name="home_system_read_only">Read only</string>
+
+    <!-- Bookmarks -->
+    <string name="home_section_bookmarks">Bookmarks</string>
+    <string name="home_bookmarks_empty_title">No bookmarks yet</string>
+    <string name="home_bookmarks_empty_body">Bookmark a folder from the file browser to keep it here.</string>
+    <string name="home_bookmark_menu">More options for %1$s</string>
+    <string name="home_bookmark_rename">Rename</string>
+    <string name="home_bookmark_move_up">Move up</string>
+    <string name="home_bookmark_move_down">Move down</string>
+    <string name="home_bookmark_remove">Remove</string>
+    <string name="home_bookmark_remove_named">Remove bookmark %1$s</string>
+    <string name="home_rename_title">Rename bookmark</string>
+    <string name="home_rename_label">Name</string>
+    <string name="home_rename_confirm">Rename</string>
+    <string name="home_rename_blank">Enter a name</string>
+
+    <!-- Recent -->
+    <string name="home_section_recent">Recent</string>
+    <string name="home_recent_clear">Clear</string>
+    <string name="home_recent_clear_title">Clear recent items?</string>
+    <string name="home_recent_clear_body">This empties the list of recent archives and folders. The files themselves stay where they are.</string>
+    <string name="home_recent_empty_title">Nothing opened yet</string>
+    <string name="home_recent_empty_body">Archives and folders you open show up here.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">More options for %1$s</string>
+    <string name="home_recent_remove">Remove from recent</string>
+    <string name="home_recent_remove_named">Remove %1$s from recent</string>
+    <string name="home_recent_show_less">Show less</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">Show %d more</item>
+        <item quantity="other">Show %d more</item>
+    </plurals>
+</resources>

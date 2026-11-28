@@ -1,0 +1,822 @@
+package dev.hatchzip.feature.browser
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.hatchzip.data.DataGraph
+import dev.hatchzip.files.FilesGraph
+import dev.hatchzip.files.LocalFtpConfig
+import dev.hatchzip.files.LocalFtpStatus
+import dev.hatchzip.files.NetworkProtocol
+import dev.hatchzip.files.NetworkServer
+import dev.hatchzip.files.StorageAccess
+import dev.hatchzip.ui.components.Badge
+import dev.hatchzip.ui.components.ConfirmDialog
+import dev.hatchzip.ui.components.EmptyState
+import dev.hatchzip.ui.components.FolderPickerDialog
+import dev.hatchzip.ui.components.SectionHeader
+import dev.hatchzip.ui.components.SpaceBar
+import dev.hatchzip.ui.components.rememberFormats
+import kotlinx.coroutines.launch
+
+// Network hub showing the local Wi-Fi FTP server and saved FTP/FTPS/SFTP connections.
+@Composable
+fun NetworkScreen(
+    onOpenServer: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val data = remember(context) { DataGraph.get(context) }
+    val files = remember(context) { FilesGraph.get(context) }
+    val servers by data.networkServers.servers.collectAsState(initial = emptyList())
+    val ftpConfig by data.networkServers.localFtpConfig.collectAsState(initial = LocalFtpConfig())
+    val ftpStatus by files.localFtp.status.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    var editingServer by remember { mutableStateOf<NetworkServer?>(null) }
+    var creatingServer by remember { mutableStateOf(false) }
+    var deletingServer by remember { mutableStateOf<NetworkServer?>(null) }
+    var editingFtp by remember { mutableStateOf(false) }
+
+    val msgCopiedUrl = stringResource(R.string.browser_network_url_copied)
+    val msgSpaceUpdated = stringResource(R.string.browser_network_space_updated)
+    val msgSpaceFailed = stringResource(R.string.browser_network_space_failed)
+
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.browser_network_title)) },
+                actions = {
+                    IconButton(onClick = { creatingServer = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.browser_network_add))
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { creatingServer = true },
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.browser_network_add)) },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "local-ftp") {
+                LocalFtpCard(
+                    config = ftpConfig,
+                    status = ftpStatus,
+                    onStart = { files.localFtp.start(ftpConfig) },
+                    onStop = { files.localFtp.stop() },
+                    onConfigure = { editingFtp = true },
+                    onCopyUrl = { url ->
+                        val cm = context.getSystemService(ClipboardManager::class.java)
+                        cm?.setPrimaryClip(ClipData.newPlainText("FTP URL", url))
+                        scope.launch { snackbar.showSnackbar(msgCopiedUrl) }
+                    },
+                )
+            }
+            item(key = "servers-header") {
+                SectionHeader(stringResource(R.string.browser_network_servers_header))
+            }
+            if (servers.isEmpty()) {
+                item(key = "servers-empty") {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        EmptyState(
+                            icon = Icons.Outlined.Dns,
+                            title = stringResource(R.string.browser_network_empty_title),
+                            body = stringResource(R.string.browser_network_empty_body),
+                            action = {
+                                Button(onClick = { creatingServer = true }) {
+                                    Text(stringResource(R.string.browser_network_add))
+                                }
+                            },
+                        )
+                    }
+                }
+            } else {
+                items(servers, key = { it.id }) { server ->
+                    ServerCard(
+                        server = server,
+                        onOpen = { onOpenServer(server.id) },
+                        onEdit = { editingServer = server },
+                        onDelete = { deletingServer = server },
+                        onRefreshSpace = {
+                            scope.launch {
+                                files.network.probeSpace(server).fold(
+                                    onSuccess = { space ->
+                                        if (space != null) {
+                                            data.networkServers.updateSpace(server.id, space.usedBytes, space.freeBytes, space.totalBytes)
+                                            snackbar.showSnackbar(msgSpaceUpdated)
+                                        } else {
+                                            snackbar.showSnackbar(msgSpaceFailed)
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        snackbar.showSnackbar(err.message ?: msgSpaceFailed)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (creatingServer || editingServer != null) {
+        val initial = editingServer ?: NetworkServer()
+        ServerEditorDialog(
+            initial = initial,
+            isNew = creatingServer,
+            onTest = { draft -> files.network.testConnection(draft) },
+            onSave = { saved ->
+                creatingServer = false
+                editingServer = null
+                scope.launch {
+                    data.networkServers.save(saved)
+                    files.network.probeSpace(saved).getOrNull()?.let { space ->
+                        data.networkServers.updateSpace(saved.id, space.usedBytes, space.freeBytes, space.totalBytes)
+                    }
+                }
+            },
+            onDismiss = {
+                creatingServer = false
+                editingServer = null
+            },
+        )
+    }
+
+    deletingServer?.let { target ->
+        ConfirmDialog(
+            title = stringResource(R.string.browser_network_delete_title, target.displayName),
+            text = stringResource(R.string.browser_network_delete_body),
+            confirm = stringResource(R.string.browser_delete_confirm),
+            onConfirm = {
+                deletingServer = null
+                scope.launch { data.networkServers.remove(target.id) }
+            },
+            onDismiss = { deletingServer = null },
+            dismiss = stringResource(R.string.browser_cancel),
+        )
+    }
+
+    if (editingFtp) {
+        LocalFtpConfigDialog(
+            initial = ftpConfig,
+            onSave = { updated ->
+                editingFtp = false
+                scope.launch {
+                    data.networkServers.saveLocalFtpConfig(updated)
+                    if (ftpStatus.running) {
+                        files.localFtp.stop()
+                        files.localFtp.start(updated)
+                    }
+                }
+            },
+            onDismiss = { editingFtp = false },
+        )
+    }
+}
+
+@Composable
+private fun LocalFtpCard(
+    config: LocalFtpConfig,
+    status: LocalFtpStatus,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onConfigure: () -> Unit,
+    onCopyUrl: (String) -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(
+                        if (status.running) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Outlined.Wifi,
+                        contentDescription = null,
+                        tint = if (status.running) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.browser_network_ftp_server_title), style = MaterialTheme.typography.titleMedium)
+                        if (status.running) {
+                            Badge(stringResource(R.string.browser_network_ftp_running))
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.browser_network_ftp_server_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onConfigure) {
+                    Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.browser_network_ftp_configure))
+                }
+            }
+            val liveUrl = status.url
+            if (status.running && liveUrl != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable { onCopyUrl(liveUrl) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            liveUrl,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        val infoParts = buildList {
+                            add(
+                                if (status.anonymous) stringResource(R.string.browser_network_ftp_anon)
+                                else stringResource(R.string.browser_network_ftp_user, status.username),
+                            )
+                            if (status.readOnly) add(stringResource(R.string.browser_props_read_only))
+                            if (status.clients > 0) {
+                                add(pluralStringResource(R.plurals.browser_network_ftp_clients, status.clients, status.clients))
+                            }
+                        }
+                        Text(
+                            infoParts.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.browser_copy),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            } else if (!status.error.isNullOrBlank()) {
+                Text(
+                    status.error.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(
+                        R.string.browser_network_ftp_port_info,
+                        config.port,
+                        if (config.readOnly) stringResource(R.string.browser_props_read_only) else stringResource(R.string.browser_props_read_write),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (status.running) {
+                    OutlinedButton(onClick = onStop) {
+                        Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.browser_network_ftp_stop), modifier = Modifier.padding(start = 6.dp))
+                    }
+                } else {
+                    FilledTonalButton(onClick = onStart) {
+                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(stringResource(R.string.browser_network_ftp_start), modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerCard(
+    server: NetworkServer,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onRefreshSpace: () -> Unit,
+) {
+    val formats = rememberFormats()
+    var menu by remember { mutableStateOf(false) }
+    Card(
+        onClick = onOpen,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        server.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Badge(server.protocol.name)
+                }
+                val endpoint = buildString {
+                    if (!server.anonymous && server.username.isNotBlank()) {
+                        append(server.username)
+                        append('@')
+                    }
+                    append(server.host)
+                    append(':')
+                    append(server.effectivePort)
+                }
+                Text(
+                    endpoint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (server.hasSpace) {
+                    SpaceBar(server.usedFraction)
+                    Text(
+                        stringResource(R.string.browser_network_space, formats.size(server.usedBytes), formats.size(server.freeBytes)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, server.displayName))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_network_edit)) },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onEdit()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_network_refresh_space)) },
+                        leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onRefreshSpace()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_delete)) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerEditorDialog(
+    initial: NetworkServer,
+    isNew: Boolean,
+    onTest: suspend (NetworkServer) -> Result<dev.hatchzip.files.RemoteSpace?>,
+    onSave: (NetworkServer) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val formats = rememberFormats()
+    var protocol by remember(initial) { mutableStateOf(initial.protocol) }
+    var name by remember(initial) { mutableStateOf(initial.name) }
+    var host by remember(initial) { mutableStateOf(initial.host) }
+    var portText by remember(initial) { mutableStateOf(initial.effectivePort.toString()) }
+    var anonymous by remember(initial) { mutableStateOf(initial.anonymous) }
+    var username by remember(initial) { mutableStateOf(initial.username) }
+    var password by remember(initial) { mutableStateOf(initial.password) }
+    var showPassword by remember { mutableStateOf(false) }
+    var privateKeyPath by remember(initial) { mutableStateOf(initial.privateKeyPath) }
+    var initialPath by remember(initial) { mutableStateOf(initial.initialPath) }
+    var passiveMode by remember(initial) { mutableStateOf(initial.passiveMode) }
+    var implicitTls by remember(initial) { mutableStateOf(initial.implicitTls) }
+
+    var testing by remember { mutableStateOf(false) }
+    var testMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    fun buildDraft(): NetworkServer = initial.copy(
+        name = name.trim(),
+        protocol = protocol,
+        host = host.trim(),
+        port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: protocol.defaultPort,
+        username = if (protocol != NetworkProtocol.SFTP && anonymous) "" else username.trim(),
+        password = if (protocol != NetworkProtocol.SFTP && anonymous) "" else password,
+        anonymous = protocol != NetworkProtocol.SFTP && anonymous,
+        privateKeyPath = if (protocol == NetworkProtocol.SFTP) privateKeyPath.trim() else "",
+        initialPath = initialPath.trim(),
+        passiveMode = passiveMode,
+        implicitTls = protocol == NetworkProtocol.FTPS && implicitTls,
+    )
+
+    val canSubmit = host.trim().isNotEmpty() && !testing
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (isNew) R.string.browser_network_add else R.string.browser_network_edit)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NetworkProtocol.entries.forEach { p ->
+                        FilterChip(
+                            selected = protocol == p,
+                            onClick = {
+                                val oldDefault = protocol.defaultPort.toString()
+                                protocol = p
+                                if (portText.isBlank() || portText == oldDefault) {
+                                    portText = p.defaultPort.toString()
+                                }
+                                if (p == NetworkProtocol.SFTP) anonymous = false
+                            },
+                            label = { Text(p.name) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.browser_network_field_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text(stringResource(R.string.browser_network_field_host)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = portText,
+                        onValueChange = { value -> portText = value.filter { it.isDigit() }.take(5) },
+                        label = { Text(stringResource(R.string.browser_network_field_port)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(0.45f),
+                    )
+                }
+                if (protocol != NetworkProtocol.SFTP) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(R.string.browser_network_field_anonymous), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = anonymous, onCheckedChange = { anonymous = it })
+                    }
+                }
+                if (protocol == NetworkProtocol.SFTP || !anonymous) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text(stringResource(R.string.browser_network_field_user)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(stringResource(R.string.browser_network_field_pass)) },
+                        singleLine = true,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (protocol == NetworkProtocol.SFTP) {
+                    OutlinedTextField(
+                        value = privateKeyPath,
+                        onValueChange = { privateKeyPath = it },
+                        label = { Text(stringResource(R.string.browser_network_field_key)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(R.string.browser_network_field_passive), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = passiveMode, onCheckedChange = { passiveMode = it })
+                    }
+                    if (protocol == NetworkProtocol.FTPS) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(stringResource(R.string.browser_network_field_implicit_tls), style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = implicitTls, onCheckedChange = { implicitTls = it })
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = initialPath,
+                    onValueChange = { initialPath = it },
+                    label = { Text(stringResource(R.string.browser_network_field_path)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val okMsg = stringResource(R.string.browser_network_test_ok)
+                    OutlinedButton(
+                        onClick = {
+                            testing = true
+                            testMessage = null
+                            val draft = buildDraft()
+                            scope.launch {
+                                onTest(draft).fold(
+                                    onSuccess = { space ->
+                                        val msg = if (space != null && space.totalBytes > 0L) {
+                                            "$okMsg (${formats.size(space.freeBytes)} free)"
+                                        } else {
+                                            okMsg
+                                        }
+                                        testMessage = true to msg
+                                    },
+                                    onFailure = { err ->
+                                        testMessage = false to (err.message ?: "Connection failed.")
+                                    },
+                                )
+                                testing = false
+                            }
+                        },
+                        enabled = canSubmit,
+                    ) {
+                        if (testing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(stringResource(R.string.browser_network_test))
+                        }
+                    }
+                    testMessage?.let { (ok, msg) ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(buildDraft()) },
+                enabled = canSubmit,
+            ) {
+                Text(stringResource(R.string.browser_network_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun LocalFtpConfigDialog(
+    initial: LocalFtpConfig,
+    onSave: (LocalFtpConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var portText by remember(initial) { mutableStateOf(initial.port.toString()) }
+    var anonymous by remember(initial) { mutableStateOf(initial.anonymous) }
+    var username by remember(initial) { mutableStateOf(initial.username.ifBlank { "hatchzip" }) }
+    var password by remember(initial) { mutableStateOf(initial.password) }
+    var readOnly by remember(initial) { mutableStateOf(initial.readOnly) }
+    var rootPath by remember(initial) { mutableStateOf(initial.rootPath.ifBlank { StorageAccess.internalRoot }) }
+    var pickingRoot by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.browser_network_ftp_configure)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = portText,
+                    onValueChange = { value -> portText = value.filter { it.isDigit() }.take(5) },
+                    label = { Text(stringResource(R.string.browser_network_field_port)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.browser_network_field_anonymous), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = anonymous, onCheckedChange = { anonymous = it })
+                }
+                if (!anonymous) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text(stringResource(R.string.browser_network_field_user)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(stringResource(R.string.browser_network_field_pass)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.browser_network_ftp_readonly), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = readOnly, onCheckedChange = { readOnly = it })
+                }
+                OutlinedButton(
+                    onClick = { pickingRoot = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(R.string.browser_network_ftp_root, rootPath),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val port = portText.toIntOrNull()?.coerceIn(1024, 65535) ?: 2121
+                    onSave(
+                        LocalFtpConfig(
+                            port = port,
+                            anonymous = anonymous,
+                            username = username.trim().ifEmpty { "hatchzip" },
+                            password = password,
+                            rootPath = rootPath,
+                            readOnly = readOnly,
+                        ),
+                    )
+                },
+            ) {
+                Text(stringResource(R.string.browser_network_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_cancel)) }
+        },
+    )
+
+    if (pickingRoot) {
+        FolderPickerDialog(
+            title = stringResource(R.string.browser_network_ftp_pick_root),
+            startPath = rootPath,
+            confirmLabel = stringResource(R.string.browser_network_save),
+            onPick = { chosen ->
+                rootPath = chosen
+                pickingRoot = false
+            },
+            onDismiss = { pickingRoot = false },
+        )
+    }
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Copying and moving files</string>
+    <string name="files_ftp_channel">Wi-Fi FTP server</string>
+    <string name="files_ftp_notif_title">FTP server running</string>
+    <string name="files_ftp_notif_running">Sharing files over Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Stop</string>
+    <string name="files_op_starting">Starting</string>
+    <string name="files_op_waiting">Waiting for your choice in HatchZip</string>
+    <string name="files_op_cancel">Cancel</string>
+    <string name="files_op_emptying">Emptying the trash</string>
+    <string name="files_op_compressing">Compressing to %1$s</string>
+    <string name="files_op_extracting">Extracting %1$s</string>
+    <plurals name="files_op_copying">
+        <item quantity="one">Copying %1$d item</item>
+        <item quantity="other">Copying %1$d items</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Moving %1$d item</item>
+        <item quantity="other">Moving %1$d items</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Deleting %1$d item</item>
+        <item quantity="other">Deleting %1$d items</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Moving %1$d item to the trash</item>
+        <item quantity="other">Moving %1$d items to the trash</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Restoring %1$d item</item>
+        <item quantity="other">Restoring %1$d items</item>
+    </plurals>
+</resources>

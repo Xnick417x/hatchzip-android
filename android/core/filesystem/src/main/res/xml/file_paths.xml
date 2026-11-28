@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared storage, SD cards and USB drives: anything the file manager shows. -->
+<paths>
+    <external-path name="storage" path="." />
+    <root-path name="root" path="/storage" />
+    <cache-path name="cache" path="." />
+</paths>

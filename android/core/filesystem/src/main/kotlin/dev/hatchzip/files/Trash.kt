@@ -1,0 +1,113 @@
+package dev.hatchzip.files
+
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class TrashItem(
+    val id: String,
+    val name: String,
+    val originalPath: String,
+    // Where it sits in the trash now.
+    val storedPath: String,
+    val deletedAt: Long,
+    val size: Long,
+    val isDirectory: Boolean,
+)
+
+// A trash folder at the top of each volume, so putting something in it is a rename that costs no space or time. Galleries skip it (`.nomedia`).
+class TrashRepository(private val volumes: VolumeRepository) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val _items = MutableStateFlow<List<TrashItem>>(emptyList())
+    val items: StateFlow<List<TrashItem>> = _items.asStateFlow()
+
+    private fun rootFor(path: String): File? {
+        val volume = volumes.volumeOf(path) ?: return null
+        return File(volume.path, TRASH_DIR)
+    }
+
+    // Whether [path] can go to the trash, rather than only be deleted.
+    fun supports(path: String): Boolean = rootFor(path) != null && !path.contains("/$TRASH_DIR/")
+
+    fun put(file: File): Result<TrashItem> = runCatching {
+        if (!file.exists()) throw IOException("it no longer exists")
+        val root = rootFor(file.path) ?: throw IOException("this volume has no trash; delete it instead")
+        val files = File(root, "files").apply { mkdirs() }
+        val info = File(root, "info").apply { mkdirs() }
+        File(root, ".nomedia").let { if (!it.exists()) runCatching { it.createNewFile() } }
+        val id = UUID.randomUUID().toString()
+        val stored = File(files, id)
+        val size = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() } else file.length()
+        val item = TrashItem(id, file.name, file.path, stored.path, System.currentTimeMillis(), size, file.isDirectory)
+        // The record is written first: a file in the trash without one could not be found or restored, while a record without its file is simply skipped.
+        val record = File(info, "$id.json")
+        val tmp = File(info, "$id.json.tmp")
+        tmp.writeText(json.encodeToString(TrashItem.serializer(), item))
+        if (!tmp.renameTo(record)) {
+            tmp.delete()
+            throw IOException("the trash could not be written to")
+        }
+        if (!file.renameTo(stored)) {
+            record.delete()
+            throw IOException("it could not be moved to the trash")
+        }
+        // A half-extracted archive's progress goes along, so a restore brings it back whole.
+        listOf(".hatchzip", ".hatchzip-tail").forEach { suffix ->
+            val side = File(file.path + suffix)
+            if (side.exists()) side.renameTo(File(files, id + suffix))
+        }
+        _items.value = _items.value + item
+        item
+    }
+
+    fun restore(item: TrashItem, target: File): Result<Unit> = runCatching {
+        target.parentFile?.mkdirs()
+        if (!File(item.storedPath).renameTo(target)) throw IOException("it could not be put back")
+        listOf(".hatchzip", ".hatchzip-tail").forEach { suffix ->
+            val side = File(item.storedPath + suffix)
+            if (side.exists()) side.renameTo(File(target.path + suffix))
+        }
+        forget(item)
+    }
+
+    fun forget(item: TrashItem) {
+        val root = File(item.storedPath).parentFile?.parentFile ?: return
+        File(root, "info/${item.id}.json").delete()
+        listOf(".hatchzip", ".hatchzip-tail").forEach { File(item.storedPath + it).delete() }
+        _items.value = _items.value.filterNot { it.id == item.id }
+    }
+
+    // Reads every volume's trash.
+    suspend fun refresh(): List<TrashItem> = withContext(Dispatchers.IO) {
+        val found = volumes.volumes.value
+            .filter { it.kind != VolumeKind.SYSTEM }
+            .flatMap { v ->
+                val info = File(v.path, "$TRASH_DIR/info")
+                info.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+                    runCatching { json.decodeFromString(TrashItem.serializer(), f.readText()) }.getOrNull()
+                        ?.takeIf { File(it.storedPath).exists() }
+                }
+            }
+            .sortedByDescending { it.deletedAt }
+        _items.value = found
+        found
+    }
+
+    // Items older than [days], for the clean up that runs when the app starts.
+    fun expired(days: Int): List<TrashItem> {
+        val cutoff = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+        return _items.value.filter { it.deletedAt < cutoff }
+    }
+
+    companion object {
+        const val TRASH_DIR = ".HatchZipTrash"
+    }
+}

@@ -1,0 +1,399 @@
+package dev.hatchzip.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dev.hatchzip.files.LocalFtpConfig
+import dev.hatchzip.files.NetworkServer
+import dev.hatchzip.files.SortField
+import dev.hatchzip.files.SortOrder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+enum class ViewMode { LIST, GRID }
+
+// Two folders side by side: automatic on wide screens, or always, or never.
+enum class DualPane { AUTO, ON, OFF }
+
+data class Settings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val pureBlack: Boolean = false,
+    val highContrast: Boolean = false,
+    // Free space HatchZip never fills while extracting, in bytes.
+    val keepFree: Long = DEFAULT_KEEP_FREE,
+    // Read every file to check it before anything is removed.
+    val verifyFirst: Boolean = false,
+    // Extract normally, leaving the archive whole.
+    val keepArchive: Boolean = false,
+    val viewMode: ViewMode = ViewMode.LIST,
+    val sort: SortOrder = SortOrder(),
+    val showHidden: Boolean = false,
+    val dualPane: DualPane = DualPane.AUTO,
+    // Deleting moves to the trash first.
+    val useTrash: Boolean = true,
+    // Days the trash keeps things.
+    val trashDays: Int = 30,
+    val confirmDelete: Boolean = true,
+    val showThumbnails: Boolean = true,
+    // Thumbnail and icon size in the grid, from 0 (small) to 2 (large).
+    val gridSize: Int = 1,
+    val onboardingDone: Boolean = false,
+    // After an extraction, open its folder.
+    val openWhenDone: Boolean = false,
+    // The folder the browser opened last, to come back to.
+    val lastFolder: String? = null,
+    // The explanation of how to make HatchZip the default app was shown.
+    val defaultAppHintShown: Boolean = false,
+    // Enables discovering and browsing app-exposed SAF storage (Termux, emulators, etc.).
+    val localAppStorage: Boolean = false,
+    // Enables the Network tab (FTP/FTPS/SFTP client and local Wi-Fi FTP server).
+    val networkEnabled: Boolean = false,
+    // Shows configured network servers inside Home's Storage card.
+    val showServersOnHome: Boolean = true,
+) {
+    companion object {
+        const val DEFAULT_KEEP_FREE: Long = 2_000_000_000L
+    }
+}
+
+interface SettingsRepository {
+    val settings: Flow<Settings>
+    suspend fun update(transform: (Settings) -> Settings)
+}
+
+private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class DataStoreSettingsRepository(context: Context) : SettingsRepository {
+    private val store = context.applicationContext.store
+
+    private object K {
+        val theme = stringPreferencesKey("theme")
+        val dynamic = booleanPreferencesKey("dynamic_color")
+        val black = booleanPreferencesKey("pure_black")
+        val contrast = booleanPreferencesKey("high_contrast")
+        val keepFree = longPreferencesKey("keep_free")
+        val verify = booleanPreferencesKey("verify_first")
+        val keepArchive = booleanPreferencesKey("keep_archive")
+        val view = stringPreferencesKey("view_mode")
+        val sortField = stringPreferencesKey("sort_field")
+        val sortDesc = booleanPreferencesKey("sort_descending")
+        val foldersFirst = booleanPreferencesKey("folders_first")
+        val hidden = booleanPreferencesKey("show_hidden")
+        val dual = stringPreferencesKey("dual_pane")
+        val trash = booleanPreferencesKey("use_trash")
+        val trashDays = intPreferencesKey("trash_days")
+        val confirm = booleanPreferencesKey("confirm_delete")
+        val thumbs = booleanPreferencesKey("thumbnails")
+        val grid = intPreferencesKey("grid_size")
+        val onboarding = booleanPreferencesKey("onboarding_done")
+        val openDone = booleanPreferencesKey("open_when_done")
+        val last = stringPreferencesKey("last_folder")
+        val defaultHint = booleanPreferencesKey("default_app_hint_shown")
+        val localAppStorage = booleanPreferencesKey("local_app_storage")
+        val networkEnabled = booleanPreferencesKey("network_enabled")
+        val showServersOnHome = booleanPreferencesKey("show_servers_on_home")
+    }
+
+    private inline fun <reified T : Enum<T>> enumOf(value: String?, default: T): T =
+        value?.let { v -> enumValues<T>().firstOrNull { it.name == v } } ?: default
+
+    private fun read(p: Preferences): Settings {
+        val d = Settings()
+        return Settings(
+            themeMode = enumOf(p[K.theme], d.themeMode),
+            dynamicColor = p[K.dynamic] ?: d.dynamicColor,
+            pureBlack = p[K.black] ?: d.pureBlack,
+            highContrast = p[K.contrast] ?: d.highContrast,
+            keepFree = p[K.keepFree] ?: d.keepFree,
+            verifyFirst = p[K.verify] ?: d.verifyFirst,
+            keepArchive = p[K.keepArchive] ?: d.keepArchive,
+            viewMode = enumOf(p[K.view], d.viewMode),
+            sort = SortOrder(
+                field = enumOf(p[K.sortField], SortField.NAME),
+                descending = p[K.sortDesc] ?: false,
+                foldersFirst = p[K.foldersFirst] ?: true,
+            ),
+            showHidden = p[K.hidden] ?: d.showHidden,
+            dualPane = enumOf(p[K.dual], d.dualPane),
+            useTrash = p[K.trash] ?: d.useTrash,
+            trashDays = p[K.trashDays] ?: d.trashDays,
+            confirmDelete = p[K.confirm] ?: d.confirmDelete,
+            showThumbnails = p[K.thumbs] ?: d.showThumbnails,
+            gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 2),
+            onboardingDone = p[K.onboarding] ?: d.onboardingDone,
+            openWhenDone = p[K.openDone] ?: d.openWhenDone,
+            lastFolder = p[K.last],
+            defaultAppHintShown = p[K.defaultHint] ?: d.defaultAppHintShown,
+            localAppStorage = p[K.localAppStorage] ?: d.localAppStorage,
+            networkEnabled = p[K.networkEnabled] ?: d.networkEnabled,
+            showServersOnHome = p[K.showServersOnHome] ?: d.showServersOnHome,
+        )
+    }
+
+    override val settings: Flow<Settings> = store.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map(::read)
+
+    override suspend fun update(transform: (Settings) -> Settings) {
+        store.edit { p ->
+            val current = read(p)
+            val n = transform(current)
+            p[K.theme] = n.themeMode.name
+            p[K.dynamic] = n.dynamicColor
+            p[K.black] = n.pureBlack
+            p[K.contrast] = n.highContrast
+            p[K.keepFree] = n.keepFree.coerceAtLeast(0)
+            p[K.verify] = n.verifyFirst
+            p[K.keepArchive] = n.keepArchive
+            p[K.view] = n.viewMode.name
+            p[K.sortField] = n.sort.field.name
+            p[K.sortDesc] = n.sort.descending
+            p[K.foldersFirst] = n.sort.foldersFirst
+            p[K.hidden] = n.showHidden
+            p[K.dual] = n.dualPane.name
+            p[K.trash] = n.useTrash
+            p[K.trashDays] = n.trashDays.coerceIn(1, 365)
+            p[K.confirm] = n.confirmDelete
+            p[K.thumbs] = n.showThumbnails
+            p[K.grid] = n.gridSize.coerceIn(0, 2)
+            p[K.onboarding] = n.onboardingDone
+            p[K.openDone] = n.openWhenDone
+            if (n.lastFolder != null) p[K.last] = n.lastFolder else p.remove(K.last)
+            p[K.defaultHint] = n.defaultAppHintShown
+            p[K.localAppStorage] = n.localAppStorage
+            p[K.networkEnabled] = n.networkEnabled
+            p[K.showServersOnHome] = n.showServersOnHome
+        }
+    }
+}
+
+@Serializable
+data class Bookmark(val path: String, val label: String)
+
+@Serializable
+data class Recent(
+    val path: String,
+    val isArchive: Boolean,
+    val openedAt: Long,
+)
+
+// Starred folders, and the archives and folders opened lately.
+interface PlacesRepository {
+    val bookmarks: Flow<List<Bookmark>>
+    val recents: Flow<List<Recent>>
+    suspend fun addBookmark(path: String, label: String)
+    suspend fun removeBookmark(path: String)
+    suspend fun renameBookmark(path: String, label: String)
+    suspend fun moveBookmark(from: Int, to: Int)
+    suspend fun recordRecent(path: String, isArchive: Boolean)
+    suspend fun removeRecent(path: String)
+    suspend fun clearRecents()
+}
+
+private val Context.places: DataStore<Preferences> by preferencesDataStore(name = "places")
+
+// Recently opened paths live apart from bookmarks, so the backup rules can leave them on the device: they name a person's files, and they mean nothing on another phone.
+private val Context.history: DataStore<Preferences> by preferencesDataStore(name = "history")
+
+class DataStorePlacesRepository(context: Context) : PlacesRepository {
+    private val store = context.applicationContext.places
+    private val historyStore = context.applicationContext.history
+    private val json = Json { ignoreUnknownKeys = true }
+    private val bookmarksKey = stringPreferencesKey("bookmarks")
+    private val recentsKey = stringPreferencesKey("recents")
+    private val bookmarkList = ListSerializer(Bookmark.serializer())
+    private val recentList = ListSerializer(Recent.serializer())
+
+    private fun bookmarksOf(p: Preferences) =
+        p[bookmarksKey]?.let { runCatching { json.decodeFromString(bookmarkList, it) }.getOrNull() } ?: emptyList()
+
+    private fun recentsOf(p: Preferences) =
+        p[recentsKey]?.let { runCatching { json.decodeFromString(recentList, it) }.getOrNull() } ?: emptyList()
+
+    override val bookmarks: Flow<List<Bookmark>> = store.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::bookmarksOf)
+    override val recents: Flow<List<Recent>> = historyStore.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::recentsOf)
+
+    private suspend fun editBookmarks(f: (List<Bookmark>) -> List<Bookmark>) {
+        store.edit { p -> p[bookmarksKey] = json.encodeToString(bookmarkList, f(bookmarksOf(p))) }
+    }
+
+    override suspend fun addBookmark(path: String, label: String) =
+        editBookmarks { list -> if (list.any { it.path == path }) list else list + Bookmark(path, label) }
+
+    override suspend fun removeBookmark(path: String) = editBookmarks { list -> list.filterNot { it.path == path } }
+
+    override suspend fun renameBookmark(path: String, label: String) =
+        editBookmarks { list -> list.map { if (it.path == path) it.copy(label = label) else it } }
+
+    override suspend fun moveBookmark(from: Int, to: Int) = editBookmarks { list ->
+        if (from !in list.indices || to !in list.indices) list else list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    override suspend fun recordRecent(path: String, isArchive: Boolean) {
+        historyStore.edit { p ->
+            val list = listOf(Recent(path, isArchive, System.currentTimeMillis())) + recentsOf(p).filterNot { it.path == path }
+            p[recentsKey] = json.encodeToString(recentList, list.take(MAX_RECENTS))
+        }
+    }
+
+    override suspend fun removeRecent(path: String) {
+        historyStore.edit { p -> p[recentsKey] = json.encodeToString(recentList, recentsOf(p).filterNot { it.path == path }) }
+    }
+
+    override suspend fun clearRecents() {
+        historyStore.edit { p -> p.remove(recentsKey) }
+    }
+
+    private companion object {
+        const val MAX_RECENTS = 40
+    }
+}
+
+// Persisted SAF app storage folder granted by the user.
+@Serializable
+data class SavedAppStorage(
+    val uri: String,
+    val label: String,
+    val authority: String,
+    val packageName: String = "",
+    val usedBytes: Long = -1L,
+)
+
+interface AppStorageStore {
+    val folders: Flow<List<SavedAppStorage>>
+    suspend fun save(folder: SavedAppStorage)
+    suspend fun updateUsage(uri: String, usedBytes: Long)
+    suspend fun remove(uri: String)
+}
+
+private val Context.appStorageData: DataStore<Preferences> by preferencesDataStore(name = "app_storage")
+
+class DataStoreAppStorageStore(context: Context) : AppStorageStore {
+    private val store = context.applicationContext.appStorageData
+    private val json = Json { ignoreUnknownKeys = true }
+    private val key = stringPreferencesKey("folders")
+    private val serializer = ListSerializer(SavedAppStorage.serializer())
+
+    private fun read(p: Preferences): List<SavedAppStorage> =
+        p[key]?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() } ?: emptyList()
+
+    override val folders: Flow<List<SavedAppStorage>> = store.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map(::read)
+
+    override suspend fun save(folder: SavedAppStorage) {
+        store.edit { p ->
+            val current = read(p).filterNot { it.uri == folder.uri || (folder.authority.isNotEmpty() && it.authority == folder.authority) }
+            p[key] = json.encodeToString(serializer, current + folder)
+        }
+    }
+
+    override suspend fun updateUsage(uri: String, usedBytes: Long) {
+        store.edit { p ->
+            val updated = read(p).map { if (it.uri == uri) it.copy(usedBytes = usedBytes) else it }
+            p[key] = json.encodeToString(serializer, updated)
+        }
+    }
+
+    override suspend fun remove(uri: String) {
+        store.edit { p ->
+            p[key] = json.encodeToString(serializer, read(p).filterNot { it.uri == uri })
+        }
+    }
+}
+
+// Persists user-configured FTP/FTPS/SFTP servers and local Wi-Fi FTP settings on device.
+interface NetworkServerStore {
+    val servers: Flow<List<NetworkServer>>
+    val localFtpConfig: Flow<LocalFtpConfig>
+    suspend fun save(server: NetworkServer)
+    suspend fun updateSpace(id: String, usedBytes: Long, freeBytes: Long, totalBytes: Long)
+    suspend fun remove(id: String)
+    suspend fun saveLocalFtpConfig(config: LocalFtpConfig)
+}
+
+private val Context.networkData: DataStore<Preferences> by preferencesDataStore(name = "network_servers")
+
+class DataStoreNetworkServerStore(context: Context) : NetworkServerStore {
+    private val store = context.applicationContext.networkData
+    private val json = Json { ignoreUnknownKeys = true }
+    private val serversKey = stringPreferencesKey("servers")
+    private val ftpKey = stringPreferencesKey("local_ftp")
+    private val serverList = ListSerializer(NetworkServer.serializer())
+
+    private fun readServers(p: Preferences): List<NetworkServer> =
+        p[serversKey]?.let { runCatching { json.decodeFromString(serverList, it) }.getOrNull() } ?: emptyList()
+
+    private fun readFtp(p: Preferences): LocalFtpConfig =
+        p[ftpKey]?.let { runCatching { json.decodeFromString(LocalFtpConfig.serializer(), it) }.getOrNull() } ?: LocalFtpConfig()
+
+    override val servers: Flow<List<NetworkServer>> = store.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map(::readServers)
+
+    override val localFtpConfig: Flow<LocalFtpConfig> = store.data
+        .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
+        .map(::readFtp)
+
+    override suspend fun save(server: NetworkServer) {
+        store.edit { p ->
+            val current = readServers(p)
+            val idx = current.indexOfFirst { it.id == server.id }
+            val next = if (idx >= 0) {
+                current.toMutableList().apply { this[idx] = server }
+            } else {
+                current + server
+            }
+            p[serversKey] = json.encodeToString(serverList, next)
+        }
+    }
+
+    override suspend fun updateSpace(id: String, usedBytes: Long, freeBytes: Long, totalBytes: Long) {
+        store.edit { p ->
+            val updated = readServers(p).map {
+                if (it.id == id) it.copy(usedBytes = usedBytes, freeBytes = freeBytes, totalBytes = totalBytes) else it
+            }
+            p[serversKey] = json.encodeToString(serverList, updated)
+        }
+    }
+
+    override suspend fun remove(id: String) {
+        store.edit { p ->
+            p[serversKey] = json.encodeToString(serverList, readServers(p).filterNot { it.id == id })
+        }
+    }
+
+    override suspend fun saveLocalFtpConfig(config: LocalFtpConfig) {
+        store.edit { p ->
+            p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), config)
+        }
+    }
+}
+
+// The app's data objects, one per process.
+class DataGraph private constructor(context: Context) {
+    val settings: SettingsRepository = DataStoreSettingsRepository(context)
+    val places: PlacesRepository = DataStorePlacesRepository(context)
+    val appStorage: AppStorageStore = DataStoreAppStorageStore(context)
+    val networkServers: NetworkServerStore = DataStoreNetworkServerStore(context)
+
+    companion object {
+        @Volatile private var instance: DataGraph? = null
+
+        fun get(context: Context): DataGraph =
+            instance ?: synchronized(this) { instance ?: DataGraph(context.applicationContext).also { instance = it } }
+    }
+}

@@ -4,10 +4,22 @@ use std::os::fd::AsRawFd;
 use std::path::Path;
 
 pub use super::unix::{
-    allocated_bytes, apply_mode, create_new_no_follow, create_symlink, link_count, local_time,
-    name_problem, open_exclusive, open_existing_no_follow, open_folder_no_follow, path_len,
-    same_filesystem, set_len_now, sync_dir, unlock_folder,
+    allocated_bytes, apply_mode, create_new_no_follow, link_count, local_time, name_problem,
+    open_existing_no_follow, open_folder_no_follow, path_len, same_filesystem, set_len_now,
+    sync_dir, unlock_folder,
 };
+
+// Android has its own; see android.rs.
+#[cfg(not(target_os = "android"))]
+pub use super::unix::{create_symlink, open_exclusive};
+
+// 32-bit Android has a 32-bit `off_t`, so only `fallocate64` reaches past
+// 2 GiB there. Everywhere else `fallocate` already takes 64-bit offsets, and
+// musl has dropped the `64` names.
+#[cfg(not(target_os = "android"))]
+use libc::fallocate as fallocate_64;
+#[cfg(target_os = "android")]
+use libc::fallocate64 as fallocate_64;
 
 /// `PATH_MAX` is 4096 bytes including the terminating NUL; `.hatchzip-part`
 /// is added to a file's path while it is written.
@@ -15,8 +27,10 @@ pub const MAX_PATH_LEN: usize = 4095 - ".hatchzip-part".len();
 
 /// One `syncfs` per batch replaces an fsync per file, which matters when a
 /// batch holds thousands of small files.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub const SYNC_EACH_FILE: bool = false;
 
+#[cfg_attr(target_os = "android", allow(dead_code))]
 pub fn sync_batch(output: &Path) -> io::Result<()> {
     let f = File::open(output)?;
     if unsafe { libc::syncfs(f.as_raw_fd()) } != 0 {
@@ -38,7 +52,7 @@ pub fn punch_hole(file: &File, offset: u64, len: u64) -> io::Result<bool> {
     };
     loop {
         let mode = libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE;
-        if unsafe { libc::fallocate(file.as_raw_fd(), mode, off, len) } == 0 {
+        if unsafe { fallocate_64(file.as_raw_fd(), mode, off, len) } == 0 {
             return Ok(true);
         }
         let e = io::Error::last_os_error();
@@ -169,10 +183,11 @@ fn xfs_ignores_case(any: &File) -> Option<bool> {
 }
 
 /// An archive path as UnRAR's C interface takes it: a narrow string here.
-#[cfg(feature = "rar")]
+/// Android's bindings take a wide one; see android.rs.
+#[cfg(all(feature = "rar", not(target_os = "android")))]
 pub struct RarName(std::ffi::CString);
 
-#[cfg(feature = "rar")]
+#[cfg(all(feature = "rar", not(target_os = "android")))]
 impl RarName {
     pub fn new(path: &Path) -> io::Result<Self> {
         use std::os::unix::ffi::OsStrExt;
