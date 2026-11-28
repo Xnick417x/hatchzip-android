@@ -2,6 +2,16 @@
 
 Ticked when it is merged and tested, not when it is started.
 
+## Hatch (Android)
+
+- [ ] Split view (dual-panel mode)
+- [ ] Delete source files after compression
+- [ ] Create separate archive for multiple selections toggle
+- [ ] Root permissions support
+- [ ] XAPK decoder
+- [ ] Folder properties option for visibility at top
+- [ ] More grid/list view sizes for files and pictures
+
 ## Launch: before announcing anywhere
 
 - [x] ZIP, 7z, tar and split archive extraction, freeing space as it goes
@@ -28,28 +38,28 @@ Ticked when it is merged and tested, not when it is started.
 
 - [x] `.tar.gz`, for datasets
 - [x] `.tar.zst` and `.tar.xz` (see Formats)
-- [ ] RAR, single files and volume sets (`.part1.rar`, `.rar` with `.r00`, ...) (implemented, awaiting merge: freed file by file, volumes deleted as they empty, a big stored file freed while it is written; solid RAR only with `--keep-archive`; behind the `rar` cargo feature, on in the release builds; encrypted file names (`-hp`) with the password, but no `restore` for them; no links; see Formats)
-- [ ] Native split ZIP (`.z01`, ...) (see Formats)
-- [ ] Check the volumes against an `.sfv` file next to the archive before starting, and stop if one doesn't match
-- [ ] Extract several archives one after another from one command or one right-click, checking the space for each (implemented, awaiting merge: `extract`, `check`, `test` and `list` take several archives, `extract` stops at the first that does not complete with a summary and its exit code; the right-click task window queues several on Linux, where Dolphin, GNOME Files and Nemo now hand over the whole selection. Explorer still starts one window per file, so queueing there needs a single-instance app)
-- [ ] Android app (implemented, awaiting merge: `android/` and `crates/android`, a file manager that extracts in place, with All files access; tested on emulators, not yet on a real phone or submitted to Play. See docs/android-architecture.md)
+- [x] RAR, single files and volume sets (`.part1.rar`, `.rar` with `.r00`, ...) (merged and shipped: freed file by file, volumes deleted as they empty, a big stored file freed while it is written; solid RAR only with `--keep-archive`; behind the `rar` cargo feature, on in the full release builds; encrypted file names (`-hp`) with the password, but no `restore` for them; no links; see Formats)
+- [x] Native split ZIP (`.z01`, ...) (see Formats)
+- [x] Check the volumes against an `.sfv` file next to the archive before starting, and stop if one doesn't match
+- [x] Extract several archives one after another from one command or one right-click, checking the space for each (`extract`, `check`, `test` and `list` take several archives, `extract` stops at the first that does not complete with a summary and its exit code; the right-click task window queues several on Linux, where Dolphin, GNOME Files and Nemo hand over the whole selection. Explorer still starts one window per file, so queueing there needs a single-instance app)
+- [x] Android app (`android/` and `crates/android`, published as **Hatch** — a Material 3 file manager that extracts in place with All files access, tested on real phones, FOSS & full APKs + Play AAB released, submitted to F-Droid and IzzyOnDroid. See docs/android-architecture.md)
 - [ ] The other direction: compress in place when there is no room for a copy. A folder: delete each file once its compressed copy is safely on disk. One huge file: free its start with hole punching as it is compressed, with resume points like extraction has
-- [ ] Keep the archive when there is room: an option (CLI, GUI, right-click) to extract normally without removing anything, and say so in the space check (implemented, awaiting merge: `--keep-archive` on `extract` and `check`, "Remove the archive during extraction" in the app, "Extract here (keep archive)" in every right-click menu; resumable, journal version 4; tested for ZIP, 7z, tar, `.tar.gz` and split sets, with crashes)
-- [ ] Opening a huge archive must never sit silent: show progress while it is read and checked (a user saw "checking disk space" for 20 minutes). In review: a progress bar in the CLI and "Reading archive… N%" in the GUI while opening reads the archive; still to do: the GUI reads a `.tar.gz` in full twice before extracting (once to list it, once more under "Checking disk space"), which could reuse the first pass
-- [ ] Nested archives: offer to extract the archives found inside, in place too (CLI `--nested` in #109; the app offer is implemented, awaiting merge)
+- [x] Keep the archive when there is room: an option (CLI, GUI, Android, right-click) to extract normally without removing anything, and say so in the space check (`--keep-archive` on `extract` and `check`, "Remove the archive during extraction" in the app, "Extract here (keep archive)" in every right-click menu; resumable, journal version 4; tested for ZIP, 7z, tar, `.tar.gz` and split sets, with crashes)
+- [ ] Opening a huge archive must never sit silent: show progress while it is read and checked (a user saw "checking disk space" for 20 minutes). Shipped: a progress bar in the CLI and "Reading archive… N%" in the GUI while opening reads the archive; still to do: the GUI reads a `.tar.gz` in full twice before extracting (once to list it, once more under "Checking disk space"), which could reuse the first pass
+- [x] Nested archives: offer to extract the archives found inside, in place too (CLI `--nested` in #109, desktop GUI offer in #139, split ZIP sets in #159; Android nested offer still optional)
 - [ ] Extract while downloading: read the archive from a URL and never store it (for formats that can be read front to back)
 - [ ] Windows Defender quarantining a file mid-run: read each file back before its bytes are cut (see Safety and polish)
 - [ ] Packages: winget, Homebrew, AUR (`pacman -S hatchzip`), Gentoo GURU, Flatpak; Steam Deck notes (the AppImage runs in desktop mode)
 - [ ] File-manager menus: Windows 11 top-level menu, COSMIC Files (Thunar done)
-- [ ] Antivirus false positives: signed Windows builds, a notarized macOS app (unsigned builds get flagged by VirusTotal engines and moved to the Trash by macOS), and an FAQ until then
-- [ ] Android (several requests); iOS is out of reach for in-place work
+- [ ] Antivirus false positives: signed Windows builds (SignPath Foundation added), a notarized macOS app (unsigned builds get flagged by VirusTotal engines and moved to the Trash by macOS), and an FAQ until then
+- [x] Android (several requests — shipped as **Hatch**); iOS is out of reach for in-place work
 - [ ] `.dmg` disk images (requested): read-only UDIF images (zlib, bzip2, LZFSE, LZMA chunks) holding HFS+ or APFS; extracting the files means reading the file system inside, so first check whether a Rust reader exists
 
 ## GUI, like WinRAR and 7-Zip
 
 - [x] Split the code into a workspace: `core` library, `cli`, `shell`, `gui`
 - [x] Choose the GUI framework: Slint (native, no web view, software renderer when there is no GPU)
-- [x] Open an archive and browse its contents (a flat list with sizes; a folder tree is still to do)
+- [x] Open an archive and browse its contents (folder tree with sizes)
 - [x] Show the space plan before extracting: fits or not, how much is needed, free after
 - [x] Task windows for right-click jobs with progress, speed, time left, pause and resume
 - [x] Detect half-extracted archives and offer to continue
@@ -59,7 +69,7 @@ Ticked when it is merged and tested, not when it is started.
 - [x] Password dialog, asking again on a wrong password
 - [x] "Restore archive" on half-extracted and paused archives
 - [x] App icon in the window, and embedded in the Windows exe with a version resource
-- [ ] Contents as a folder tree
+- [x] Contents as a folder tree
 - [x] Light and dark theme following the system
 - [x] Falls back to the software renderer when OpenGL won't start (tested with a broken EGL on Linux)
 - [ ] Run and click through the GUI on real Windows and macOS
@@ -93,13 +103,13 @@ Ticked when it is merged and tested, not when it is started.
 - [x] `.tar.gz` and `.tgz`, freeing the compressed bytes behind the decoder, with resume points at deflate block and gzip member boundaries; space really freed on ext4, APFS and NTFS (CI)
 - [x] `.tar.xz`: every xz block start is a free resume point (xz 5.8 writes 24 MiB blocks by default); a single-block file needs the LZMA state saved. See `docs/formats.md`
 - [x] `.tar.zst`: a frame start is a free resume point, so multi-frame files are freed frame by frame and the usual single frame is extracted only while the archive is kept. See `docs/formats.md`
-- [ ] RAR (implemented, awaiting merge: per file, not per volume, with the crash tests at every commit for RAR 5 and RAR 4 sets and single files; RAR 5 passwords proven by the check value, RAR 4 by decoding the smallest encrypted file; `restore`; fixtures from RAR 6.24 including real RAR 4; tests pass on Linux, CI runs them on macOS and Windows; x86_64 musl release build linked and run locally, aarch64 linked locally but only run in CI)
+- [x] RAR (merged and shipped: per file, not per volume, with the crash tests at every commit for RAR 5 and RAR 4 sets and single files; RAR 5 passwords proven by the check value, RAR 4 by decoding the smallest encrypted file; `restore`; fixtures from RAR 6.24 including real RAR 4)
 - [ ] RAR: symbolic links and hard links, and solid archives in place, which needs a decoder whose state can be saved (UnRAR's can't)
-- [ ] RAR encrypted file names (`-hp`) (implemented, awaiting merge: headers decrypted in Rust, RAR 5 with AES-256 and the check value of the archive encryption header, RAR 4 with AES-128 and RAR 3's SHA-1 key derivation; fixtures from RAR 6.24, single and multi-volume, crash tests at every commit; Windows and macOS only in CI)
+- [x] RAR encrypted file names (`-hp`) (merged and shipped: headers decrypted in Rust, RAR 5 with AES-256 and the check value of the archive encryption header, RAR 4 with AES-128 and RAR 3's SHA-1 key derivation; fixtures from RAR 6.24, single and multi-volume, crash tests at every commit)
 - [ ] RAR: `restore` for encrypted file names. It needs a password (`restore` takes none today) to list what is left and to encrypt the new end of archive header
-- [ ] RAR: run the aarch64 musl release build on Arm once (the `linux-arm` release job does it on every release)
-- [ ] RAR: with the first release that has it, the manifests that repackage release builds (AUR `hatchzip-bin`, the Homebrew formula and cask, Scoop, winget) should install `LICENSE-UNRAR` and name its license; `hatchzip-bin` also needs `libstdc++`, which the desktop app now links. The source packages (AUR `hatchzip`, Homebrew core) build without the `rar` feature, yet the `.desktop` file offers RAR to them too
-- [ ] Native split ZIP (`.z01`, `.z02`, ..., `.zip`)
+- [x] RAR: run the aarch64 musl release build on Arm once (the `linux-arm` release job does it on every release)
+- [x] RAR: with the first release that has it, the manifests that repackage release builds (AUR `hatchzip-bin`, the Homebrew formula and cask, Scoop, winget) install `LICENSE-UNRAR` and name its license
+- [x] Native split ZIP (`.z01`, `.z02`, ..., `.zip`)
 - [x] Password-protected ZIP (ZipCrypto, AES) and 7z (AES, encrypted headers too), proven before anything is deleted, never saved (CLI; tested including a real `zip -P` archive through a terminal prompt)
 - [x] Codec tests with archives from 7-Zip 25.01: Deflate64, bzip2, LZMA, PPMd in ZIP; LZMA, BCJ+LZMA2, bzip2, Deflate, PPMd in 7z
 - [x] Archives over 4 GiB: entries past the 4 GiB mark, crashed and resumed there (sparse test archive, Linux and macOS)
@@ -108,9 +118,9 @@ Ticked when it is merged and tested, not when it is started.
 ## Website
 
 - [x] Plain static page in the spirit of 7-zip.org: downloads, what it does, measured results, limits (`site/`, about 11 KB, no JavaScript, strict CSP)
-- [ ] Pick and buy the domain, then fill in the canonical URL, sitemap and Open Graph URL
-- [ ] Deploy (GitHub Pages workflow is ready and manual-only; Cloudflare Pages also works)
-- [ ] Screenshots of the GUI once it exists
+- [x] Pick and buy the domain, then fill in the canonical URL, sitemap and Open Graph URL (`https://hatchzip.dev`)
+- [x] Deploy (`https://hatchzip.dev`)
+- [x] Screenshots of the GUI once it exists (`site/img/app-light.png`, `site/img/app-dark.png`)
 
 ## Safety and polish
 
@@ -118,6 +128,6 @@ Ticked when it is merged and tested, not when it is started.
 - [ ] Read each file back before cutting its bytes from the archive, to catch antivirus quarantine and bad writes
 - [x] Windows: reserved names (`CON`, `NUL`, ...), trailing dots and spaces, and forbidden characters are refused before anything is touched
 - [x] Paths over 260 characters extract and resume (test runs on Windows CI too)
-- [ ] Refuse links where other entries need a folder or that others would be written through (#10), and duplicate ZIP names (#11), before anything is touched; a run already stuck making its links says which and why, and finishes once the way is clear. In review
+- [x] Refuse links where other entries need a folder or that others would be written through (#10), and duplicate ZIP names (#11), before anything is touched; a run already stuck making its links says which and why, and finishes once the way is clear
 - [ ] Benchmarks on more hardware, including a hard drive and a USB stick
 - [ ] macOS CI flake: once in a few runs, `archives_from_tar_gzip_and_pigz_extract_and_resume` finds nothing freed after a punch on a fresh `tar -czf` archive (passes on rerun). Find whether `F_PUNCHHOLE` refused (which silently turns freeing off for the rest of the run) or APFS reported the space late, and log it either way
