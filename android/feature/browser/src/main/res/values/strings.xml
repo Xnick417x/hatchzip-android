@@ -398,4 +398,25 @@
     <string name="browser_editor_unsaved_title">Save changes?</string>
     <string name="browser_editor_unsaved_body">%1$s has unsaved edits.</string>
     <string name="browser_editor_discard">Discard</string>
+
+    <!-- Image, video, and audio viewer -->
+    <string name="browser_media_info">Details</string>
+    <string name="browser_media_rotate_left">Rotate left</string>
+    <string name="browser_media_rotate_right">Rotate right</string>
+    <string name="browser_media_fit">Fit to screen</string>
+    <string name="browser_media_fill">Fill screen</string>
+    <string name="browser_media_reset">Reset view</string>
+    <string name="browser_media_play">Play</string>
+    <string name="browser_media_pause">Pause</string>
+    <string name="browser_media_rewind">Rewind 10 seconds</string>
+    <string name="browser_media_forward">Forward 10 seconds</string>
+    <string name="browser_media_mute">Mute</string>
+    <string name="browser_media_loop">Loop</string>
+    <string name="browser_media_speed">Speed %1$s</string>
+    <string name="browser_media_load_failed">Could not display this file</string>
+    <string name="browser_media_dimensions">Dimensions</string>
+    <string name="browser_media_duration">Duration</string>
+    <string name="browser_media_bitrate">Bitrate</string>
+    <string name="browser_media_artist">Artist</string>
+    <string name="browser_media_album">Album</string>
 </resources>

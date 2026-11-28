@@ -368,6 +368,7 @@ internal class BrowserViewModel(
             item.isArchive && deps.engineAvailable -> openArchive(item.path)
             isHtmlFile(item.name) -> openEditor(item.path, htmlPreview = true)
             isEditableTextFile(item.name) -> openEditor(item.path, htmlPreview = false)
+            isViewableMedia(item) -> openMedia(item)
             else -> launch(item.path)
         }
     }
@@ -375,6 +376,12 @@ internal class BrowserViewModel(
     fun openEditor(p: String, htmlPreview: Boolean) {
         clearSelection()
         _effects.trySend(BrowserEffect.OpenEditor(p, htmlPreview))
+    }
+
+    fun openMedia(item: FileItem) {
+        clearSelection()
+        val (playlist, index) = mediaPlaylistFor(item, _state.value.items)
+        _effects.trySend(BrowserEffect.OpenMedia(playlist, index))
     }
 
     private fun launch(p: String) {

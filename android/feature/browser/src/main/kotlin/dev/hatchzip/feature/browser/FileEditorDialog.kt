@@ -26,11 +26,15 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -170,6 +174,7 @@ internal fun FileEditorDialog(
     path: String,
     initialHtmlPreview: Boolean,
     onOpenWith: (String) -> Unit,
+    onShare: (String) -> Unit,
     onSaved: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -189,6 +194,7 @@ internal fun FileEditorDialog(
     var matchIndex by remember(path) { mutableIntStateOf(0) }
     var saving by remember(path) { mutableStateOf(false) }
     var confirmDiscard by remember(path) { mutableStateOf(false) }
+    var overflowOpen by remember(path) { mutableStateOf(false) }
 
     val dirty = loaded != null && loaded?.error == null && value.text != savedText
     val matches = remember(value.text, findQuery, showFind) {
@@ -307,8 +313,28 @@ internal fun FileEditorDialog(
                                 }
                             }
                         }
-                        IconButton(onClick = { onOpenWith(path) }) {
-                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.browser_open_with))
+                        Box {
+                            IconButton(onClick = { overflowOpen = true }) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                            }
+                            DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browser_open_with)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        onOpenWith(path)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browser_share)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        onShare(path)
+                                    },
+                                )
+                            }
                         }
                     },
                 )

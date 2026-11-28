@@ -4,13 +4,16 @@ plugins {
     alias(libs.plugins.hatchzip.application)
 }
 
-// The app's version is the workspace's, so a store build always maps to a release tag. 0.1.8 becomes version code 1008; 1.2.3 becomes 1002003.
+// The app's base version tracks Cargo.toml; Android-only feature releases add a letter suffix (a, b, ...).
 val workspaceVersion: String = run {
     val cargo = rootProject.layout.projectDirectory.file("../Cargo.toml").asFile.readText()
     Regex("""(?m)^version\s*=\s*"([^"]+)"""").find(cargo)?.groupValues?.get(1) ?: "0.0.0"
 }
+val androidVersionSuffix = "a"
+val suffixCode = androidVersionSuffix.lowercase().firstOrNull()?.takeIf { it in 'a'..'z' }?.let { it - 'a' + 1 } ?: 0
 val versionParts = workspaceVersion.split('.', '-').mapNotNull { it.toIntOrNull() } + listOf(0, 0, 0)
-val computedVersionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
+val computedVersionCode = versionParts[0] * 10_000_000 + versionParts[1] * 100_000 + versionParts[2] * 100 + suffixCode
+val computedVersionName = "$workspaceVersion$androidVersionSuffix"
 
 // Release signing comes from keystore.properties (kept out of git), or the HATCHZIP_KEYSTORE_* environment variables in CI, with the upload key that Play App Signing expects. Without either, the bundle is built unsigned, which checks that it builds but can't be uploaded.
 val keystore = Properties().apply {
@@ -25,7 +28,7 @@ android {
     defaultConfig {
         applicationId = "io.github.xnick417x.hatchzip"
         versionCode = computedVersionCode
-        versionName = workspaceVersion
+        versionName = computedVersionName
         vectorDrawables.useSupportLibrary = true
         ndk {
             // The ABIs the engine is built for. AndroidX brings 32-bit x86 code of its own, which would let the app install where the engine can't load.

@@ -158,6 +158,7 @@ internal sealed interface BrowserEffect {
     data class Show(val message: BrowserMessage) : BrowserEffect
     data class OpenArchive(val path: String) : BrowserEffect
     data class OpenEditor(val path: String, val htmlPreview: Boolean) : BrowserEffect
+    data class OpenMedia(val items: List<MediaEntry>, val index: Int) : BrowserEffect
 }
 
 // Where a folder's list was scrolled to, kept while the pane lives.

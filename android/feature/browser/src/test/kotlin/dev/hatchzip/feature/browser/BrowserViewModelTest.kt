@@ -288,6 +288,30 @@ class BrowserViewModelTest {
     }
 
     @Test
+    fun mediaFilesOpenInBuiltInViewerWithFolderPlaylist() = runTest(dispatcher) {
+        files.put(
+            file("$ROOT/1.jpg", kind = FileKind.IMAGE),
+            file("$ROOT/2.mp4", kind = FileKind.VIDEO),
+            file("$ROOT/3.mp3", kind = FileKind.AUDIO),
+        )
+        val vm = vm()
+        val effects = effectsOf(vm)
+        val clip = vm.state.value.items.first { it.name == "2.mp4" }
+        vm.open(clip)
+        val opened = effects.single() as BrowserEffect.OpenMedia
+        assertEquals(listOf("$ROOT/1.jpg", "$ROOT/2.mp4"), opened.items.map { it.path })
+        assertEquals(1, opened.index)
+
+        val song = vm.state.value.items.first { it.name == "3.mp3" }
+        vm.open(song)
+        val openedAudio = effects.last() as BrowserEffect.OpenMedia
+        assertEquals(listOf("$ROOT/3.mp3"), openedAudio.items.map { it.path })
+        assertEquals(0, openedAudio.index)
+        assertEquals("01:05", formatMediaDuration(65_000L))
+        assertEquals("1:01:01", formatMediaDuration(3_661_000L))
+    }
+
+    @Test
     fun withoutTheEngineArchivesOpenLikeOtherFiles() = runTest(dispatcher) {
         val vm = vm(engine = false)
         vm.open(vm.state.value.items.first { it.name == "game.zip" })

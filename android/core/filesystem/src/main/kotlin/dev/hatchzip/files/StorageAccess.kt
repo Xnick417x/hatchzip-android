@@ -49,7 +49,7 @@ class FileOpener(private val context: Context) {
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return start(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return start(Intent.createChooser(intent, title ?: "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun installApk(uri: Uri): Boolean {

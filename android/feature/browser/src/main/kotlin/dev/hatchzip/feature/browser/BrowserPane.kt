@@ -84,12 +84,14 @@ internal fun BrowserPane(
     val otherPane by rememberUpdatedState(other)
     val current by rememberUpdatedState(state)
     val editorTarget = remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val mediaTarget = remember { mutableStateOf<Pair<List<MediaEntry>, Int>?>(null) }
 
     LaunchedEffect(vm, snackbar) {
         vm.effects.collect { effect ->
             when (effect) {
                 is BrowserEffect.OpenArchive -> openArchive(effect.path)
                 is BrowserEffect.OpenEditor -> editorTarget.value = effect.path to effect.htmlPreview
+                is BrowserEffect.OpenMedia -> mediaTarget.value = effect.items to effect.index
                 is BrowserEffect.Show -> launch {
                     val text = messageText(res, effect.message)
                     val result = snackbar.showSnackbar(
@@ -197,12 +199,22 @@ internal fun BrowserPane(
         FileEditorDialog(
             path = editorPath,
             initialHtmlPreview = htmlMode,
-            onOpenWith = { p ->
-                editorTarget.value = null
-                vm.openWith(p)
-            },
+            onOpenWith = { p -> vm.openWith(p) },
+            onShare = { p -> vm.share(listOf(p)) },
             onSaved = { vm.refresh(silent = true) },
             onDismiss = { editorTarget.value = null },
+        )
+    }
+
+    mediaTarget.value?.let { (mediaItems, startIndex) ->
+        MediaViewerDialog(
+            items = mediaItems,
+            initialIndex = startIndex,
+            canDelete = state.writable,
+            onOpenWith = { p -> vm.openWith(p) },
+            onShare = { p -> vm.share(listOf(p)) },
+            onDelete = { p -> vm.requestDelete(listOf(p)) },
+            onDismiss = { mediaTarget.value = null },
         )
     }
 }
