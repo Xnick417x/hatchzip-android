@@ -1,0 +1,6 @@
+- Rebranded to Hatch (Built on HatchZip) with a new original H + zip icon and io.github.xnick417x.hatch package ID
+- Built-in Material 3 image, video, and audio viewer with folder swipe, pinch-to-zoom, rotate, Fit/Fill, scrubbing, speed, loop, and details sheet
+- Built-in text editor and offline HTML viewer with clearer Open with / Share menu
+- Separate Extract here, Extract to folder, and Extract to... actions
+- Smooth translucent fast-scroll bar for long file and archive lists
+- Silenced delete completion notifications and added Dismiss all for completed file operations
