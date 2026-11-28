@@ -23,10 +23,10 @@ val keystore = Properties().apply {
 fun signingValue(key: String, env: String): String? = keystore.getProperty(key) ?: System.getenv(env)
 
 android {
-    namespace = "dev.hatchzip.app"
+    namespace = "io.github.xnick417x.hatch.app"
 
     defaultConfig {
-        applicationId = "io.github.xnick417x.hatchzip"
+        applicationId = "io.github.xnick417x.hatch"
         versionCode = computedVersionCode
         versionName = computedVersionName
         vectorDrawables.useSupportLibrary = true

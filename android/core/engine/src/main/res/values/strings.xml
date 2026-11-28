@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="engine_channel_progress">Extraction progress</string>
-    <string name="engine_channel_progress_description">Shows while HatchZip extracts, tests or restores an archive.</string>
+    <string name="engine_channel_progress_description">Shows while Hatch extracts, tests or restores an archive.</string>
     <string name="engine_channel_results">Finished tasks</string>
     <string name="engine_channel_results_description">Says when an extraction finishes, pauses or needs attention.</string>
 
@@ -36,10 +36,10 @@
     <string name="engine_done_paused">%1$s is paused</string>
     <string name="engine_done_paused_text">The progress is saved. Continue at any time, even after a restart.</string>
 
-    <string name="engine_prompt_title">HatchZip needs your answer</string>
+    <string name="engine_prompt_title">Hatch needs your answer</string>
     <string name="engine_prompt_password">%1$s needs its password.</string>
     <string name="engine_prompt_replace">Some files from %1$s are already in the folder. Choose what to do with them.</string>
 
     <string name="engine_system_paused">Extraction paused by Android</string>
-    <string name="engine_system_paused_text">Android limits how long apps may work in the background each day. The progress is saved; open HatchZip to continue.</string>
+    <string name="engine_system_paused_text">Android limits how long apps may work in the background each day. The progress is saved; open Hatch to continue.</string>
 </resources>

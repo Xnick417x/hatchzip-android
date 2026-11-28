@@ -3,5 +3,5 @@ plugins {
 }
 
 android {
-    namespace = "dev.hatchzip.feature.browser"
+    namespace = "io.github.xnick417x.hatch.feature.browser"
 }

@@ -11,7 +11,7 @@
     <string name="tasks_none_operations">No file operations right now.</string>
     <string name="tasks_loading">Loading tasks</string>
     <string name="tasks_engine_unavailable_title">The extraction engine could not be loaded</string>
-    <string name="tasks_engine_unavailable_body">Extractions cannot start or continue on this device until HatchZip is reinstalled from the Play Store. Their progress is kept, and file operations still work.</string>
+    <string name="tasks_engine_unavailable_body">Extractions cannot start or continue on this device until Hatch is reinstalled from Google Play. Their progress is kept, and file operations still work.</string>
     <string name="tasks_engine_unavailable_details">Details: %1$s</string>
     <string name="tasks_notifications_title">Enable background progress notifications</string>
     <string name="tasks_notifications_body">Allow notifications to see extraction percentage in the status bar and get alerted when large archives finish.</string>
@@ -50,7 +50,7 @@
     <string name="tasks_archive_left">Archive: %1$s left</string>
     <string name="tasks_output">Output folder: %1$s</string>
     <string name="tasks_paused_text">The progress is saved. Continue at any time, even after a restart.</string>
-    <string name="tasks_interrupted_text">HatchZip was closed while this ran. The progress is saved, so Continue picks up where it stopped.</string>
+    <string name="tasks_interrupted_text">Hatch was closed while this ran. The progress is saved, so Continue picks up where it stopped.</string>
     <string name="tasks_no_space_numbers">Needs %1$s. %2$s is free, and %3$s is kept free.</string>
     <string name="tasks_no_space_short">%1$s more is needed.</string>
     <string name="tasks_no_space_help">Nothing was changed. Free some space on this storage, then tap Continue.</string>

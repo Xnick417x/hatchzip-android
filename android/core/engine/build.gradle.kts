@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.hatchzip.engine"
+    namespace = "io.github.xnick417x.hatch.engine"
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")

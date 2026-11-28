@@ -8,8 +8,8 @@
     <string name="onboarding_page_position">Page %1$d of %2$d</string>
 
     <!-- Welcome -->
-    <string name="onboarding_welcome_title">Welcome to HatchZip</string>
-    <string name="onboarding_welcome_body">HatchZip is a file manager that extracts huge archives in place. The archive shrinks as your files hatch, so you only need room for the output.</string>
+    <string name="onboarding_welcome_title">Welcome to Hatch</string>
+    <string name="onboarding_welcome_body">Hatch is an unofficial Android file manager built on the HatchZip engine. Archives shrink in place as your files hatch, so you only need room for the output.</string>
     <string name="onboarding_welcome_formats">Works with</string>
     <string name="onboarding_format_zip" translatable="false">ZIP</string>
     <string name="onboarding_format_7z" translatable="false">7z</string>
@@ -19,11 +19,11 @@
     <string name="onboarding_format_tar_xz" translatable="false">.tar.xz</string>
     <string name="onboarding_format_split">Split archives</string>
     <string name="onboarding_engine_missing_title">Extraction is not available</string>
-    <string name="onboarding_engine_missing_body">The extraction engine could not be loaded on this device. You can still browse and manage your files. Reinstalling HatchZip from the Play Store usually fixes this.</string>
+    <string name="onboarding_engine_missing_body">The extraction engine could not be loaded on this device. You can still browse and manage your files. Reinstalling Hatch from Google Play usually fixes this.</string>
 
     <!-- How it works -->
     <string name="onboarding_how_title">How it works</string>
-    <string name="onboarding_how_body">HatchZip takes files out of the archive from the end and gives the space back as it goes. The archive gets smaller while your files appear.</string>
+    <string name="onboarding_how_body">Hatch takes files out of the archive from the end and gives the space back as it goes. The archive gets smaller while your files appear.</string>
     <string name="onboarding_how_illustration">The archive bar shrinks while the bar of extracted files grows</string>
     <string name="onboarding_how_archive">Archive</string>
     <string name="onboarding_how_output">Your files</string>
@@ -34,8 +34,8 @@
 
     <!-- Storage access -->
     <string name="onboarding_storage_title">Access to your files</string>
-    <string name="onboarding_storage_body">To extract in place, HatchZip changes the archive file itself while it extracts. Android only allows that with All files access.</string>
-    <string name="onboarding_storage_private">HatchZip has no internet access, so nothing ever leaves your device.</string>
+    <string name="onboarding_storage_body">To extract in place, Hatch changes the archive file itself while it extracts. Android only allows that with All files access.</string>
+    <string name="onboarding_storage_private">Hatch has no ads, analytics or telemetry. Network access is used only for FTP/SFTP servers you configure.</string>
     <string name="onboarding_storage_allow">Allow</string>
     <string name="onboarding_storage_not_now">Not now</string>
     <string name="onboarding_storage_granted">All files access is on</string>
@@ -44,10 +44,10 @@
 
     <!-- Notifications -->
     <string name="onboarding_notifications_title">Stay informed</string>
-    <string name="onboarding_notifications_body">Big archives can take a while. HatchZip shows the progress in a notification and tells you when an extraction has finished, so you can use other apps meanwhile.</string>
+    <string name="onboarding_notifications_body">Big archives can take a while. Hatch shows the progress in a notification and tells you when an extraction has finished, so you can use other apps meanwhile.</string>
     <string name="onboarding_notifications_allow">Allow notifications</string>
     <string name="onboarding_notifications_granted">Notifications are on</string>
-    <string name="onboarding_notifications_blocked">Notifications are turned off for HatchZip. You can turn them on in the system settings.</string>
+    <string name="onboarding_notifications_blocked">Notifications are turned off for Hatch. You can turn them on in the system settings.</string>
     <string name="onboarding_notifications_settings">Open settings</string>
     <string name="onboarding_notifications_optional">This is optional. Extractions run the same without it.</string>
 

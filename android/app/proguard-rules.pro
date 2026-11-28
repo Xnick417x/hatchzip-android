@@ -3,7 +3,7 @@
 # through the rules bundled with the library.
 
 # Navigation routes are serializable classes looked up by name.
--keep @kotlinx.serialization.Serializable class dev.hatchzip.app.** { *; }
+-keep @kotlinx.serialization.Serializable class io.github.xnick417x.hatch.app.** { *; }
 
 # Readable stack traces in Play Console crash reports.
 -keepattributes SourceFile,LineNumberTable

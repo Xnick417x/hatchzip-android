@@ -99,7 +99,7 @@
     </queries>
 
     <application
-        android:name="dev.hatchzip.app.HatchZipApp"
+        android:name="io.github.xnick417x.hatch.app.HatchZipApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
@@ -112,7 +112,7 @@
         tools:targetApi="36">
 
         <activity
-            android:name="dev.hatchzip.app.MainActivity"
+            android:name="io.github.xnick417x.hatch.app.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
