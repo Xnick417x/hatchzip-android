@@ -1,7 +1,10 @@
-<h1 align="center">HatchZip for Android</h1>
+<h1 align="center">Hatch 
+    
+Unofficial Hatchzip for Android</h1>
+
 
 <p align="center">
-  <strong>Extract huge archives in place on Android</strong> — plus a fast Material 3 file manager with multi-format compression, App Storage (SAF), and FTP/SFTP networking.
+  <strong>Android file manager built on <a href="https://github.com/xevrion/hatchzip">HatchZip</a></strong> — extract huge archives in place, plus multi-format compression, built-in media &amp; text/HTML viewers, App Storage (SAF), and FTP/SFTP networking.
 </p>
 
 <p align="center">
@@ -20,33 +23,34 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/hatchzip.gif" width="720" alt="HatchZip extracts the end of an archive and shrinks the archive file as it goes, so storage never holds both the full archive and all extracted files at once" />
+  <img src="docs/media/hatchzip.gif" width="720" alt="Hatch extracts the end of an archive and shrinks the archive file as it goes, so storage never holds both the full archive and all extracted files at once" />
 </p>
 
 > [!NOTE]
-> **Powered by upstream [HatchZip](https://github.com/xevrion/hatchzip)** ([hatchzip.dev](https://hatchzip.dev)).
-> HatchZip for Android embeds the upstream Rust extraction engine (`hatchzip-core`) via JNI so large archives shrink as they unpack — letting you extract massive downloads when your phone does not have room for both the archive and the extracted files at the same time.
+> **Unofficial Android port — Built on [HatchZip](https://github.com/xevrion/hatchzip)** ([hatchzip.dev](https://hatchzip.dev)).
+> Hatch is an independent, community-maintained Android app embedding the upstream Rust extraction engine (`hatchzip-core`) via JNI so large archives shrink as they unpack — letting you extract massive downloads when your phone does not have room for both the archive and the extracted files at the same time. Please report Android app issues here rather than on the upstream HatchZip repository.
 
 ## Features
 
-- **In-place archive extraction** — Checks free space up front, extracts from the end, truncates or deletes finished archive bytes as files land safely on disk, and supports crash-safe **pause, resume, and restore** (ZIP, 7z, RAR 4/5 in Full builds, TAR, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.tar.lz4`, and split `.001` / `.z01` / `.partN.rar` volumes).
-- **Inspect & extract individual items** — Browse inside archives, tap files or APKs to open/install directly, or extract single files and folders to any local, app, or network destination.
+- **In-place archive extraction** — Checks free space up front, extracts from the end, truncates or deletes finished archive bytes as files land safely on disk (using per-file and per-directory `fsync` for Android FUSE safety), and supports crash-safe **pause, resume, and restore** (ZIP, 7z, RAR 4/5 in Full builds, TAR, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.tar.lz4`, double-compressed streams, and split `.001` / `.z01` / `.partN.rar` volumes).
+- **Separate extract modes** — **Extract here**, **Extract to folder**, and **Extract to…** folder picker, plus inspecting archives and extracting single files or folders directly.
 - **Multi-format archive creation** — Create `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ`, `TAR.ZST`, `TAR.LZ4`, and single-stream compressed files with configurable compression levels and password encryption (`AES-256`, `AES-128`, `ZipCrypto`, and 7z encrypted filenames).
+- **Built-in viewers & editor** — Swipeable Material 3 **image, video, and audio viewer** (pinch-zoom, rotate, Fit/Fill, scrubbing, speed, loop, mute, metadata sheet), **text editor** (find, word wrap, atomic save), and **offline sandboxed HTML viewer**.
 - **Material 3 file manager** — Adaptive single/dual-pane layout, real APK icons, media thumbnails, pull-to-refresh, bookmarks, recents, recursive search, Trash with a permanent-delete toggle, Properties with SHA-256 hashing, and OLED pure-black + Dynamic Color themes.
-- **App Storage (SAF)** — Optional **Local storage** mode to discover and browse SAF-exposed app directories (Termux, Winlator, emulators, etc.) with Home storage bars and full cross-storage Copy/Cut/Paste.
+- **App Storage (SAF)** — Optional **Local storage** mode to discover and browse SAF-exposed app directories (Termux, emulators, etc.) with Home storage bars and full cross-storage Copy/Cut/Paste.
 - **Network (FTP / FTPS / SFTP & Wi-Fi FTP Server)** — Optional **Network** tab with FTP, FTPS (explicit/implicit TLS), and SFTP (password & SSH key auth + remote disk space bars), a built-in **Access from network** local Wi-Fi FTP server, and persistent Home server shortcuts even when the tab is hidden.
 - **Private & offline-first** — Zero ads, zero analytics, and zero telemetry. Network permissions are used strictly for FTP/SFTP servers you configure or the local Wi-Fi FTP server you start.
 
 ## Downloads
 
-Download signed release APKs from the **[Releases](https://github.com/Xnick417x/hatchzip-android/releases)** page.
+Download signed release APKs with verified `SHA256SUMS.txt` checksums directly from the **[GitHub Releases](https://github.com/Xnick417x/hatchzip-android/releases)** page.
 
 ### Flavors
 
 | Flavor | File | RAR Support | Intended Distribution |
 |---|---|---|---|
-| **Full** | `HatchZip-vX.Y.Z-full.apk` | Included (via UnRAR) | GitHub Releases & Google Play |
-| **FOSS** | `HatchZip-vX.Y.Z-foss.apk` | Excluded (100% FOSS) | F-Droid & GitHub Releases |
+| **Full** | `HatchZip-android-vX.Y.Z-full.apk` | Included (via UnRAR) | GitHub Releases & Google Play |
+| **FOSS** | `HatchZip-android-vX.Y.Z-foss.apk` | Excluded (100% FOSS) | F-Droid & GitHub Releases |
 
 Every release includes `SHA256SUMS.txt` so you can verify downloads before installing.
 
@@ -98,13 +102,17 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 
 ## License and Attribution
 
-HatchZip for Android is dual-licensed under either:
+Hatch for Android is dual-licensed under either:
 
 - **[MIT License](LICENSE-MIT)**
 - **[Apache License, Version 2.0](LICENSE-APACHE)**
 
 at your option. See [NOTICE](NOTICE) for full upstream attribution.
 
-- **Upstream Engine:** Based on **[HatchZip](https://github.com/xevrion/hatchzip)** by Yash Bavadiya ([hatchzip.dev](https://hatchzip.dev)), dual-licensed under `MIT OR Apache-2.0`.
+- **Upstream Engine:** Built on **[HatchZip](https://github.com/xevrion/hatchzip)** by Yash Bavadiya ([hatchzip.dev](https://hatchzip.dev)), dual-licensed under `MIT OR Apache-2.0`.
 - **UnRAR (`full` flavor only):** Builds compiled with `-Phatchzip.rar=true` include UnRAR source code under the **[UnRAR License](LICENSE-UNRAR)**. Builds compiled with `-Phatchzip.rar=false` (`foss` flavor) exclude UnRAR completely and contain only open-source software.
 - **Networking (`core:filesystem`):** Uses [Apache Commons Net](https://commons.apache.org/proper/commons-net/) (`Apache-2.0`) and [mwiede/jsch](https://github.com/mwiede/jsch) (`BSD-3-Clause`).
+
+---
+
+Hatch, an Unofficial Android version of HatchZip, is publicly maintained by Xnick417x.

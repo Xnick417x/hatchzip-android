@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">HatchZip</string>
+    <string name="app_name">Hatch</string>
     <string name="app_nav_home">Home</string>
     <string name="app_nav_files">Files</string>
     <string name="app_nav_network">Network</string>
@@ -8,11 +8,11 @@
     <string name="app_shortcut_downloads">Downloads</string>
     <string name="app_shortcut_tasks">Tasks</string>
     <string name="app_open_failed">This file could not be opened.</string>
-    <string name="app_open_copying">Copying the archive into Downloads, since it was shared without a path HatchZip can extract in place.</string>
+    <string name="app_open_copying">Copying the archive into Downloads, since it was shared without a path Hatch can extract in place.</string>
     <string name="app_open_copied">Saved a copy in %1$s.</string>
     <string name="app_open_folder_failed">That folder could not be opened.</string>
-    <string name="app_default_hint_title">Open with HatchZip every time</string>
-    <string name="app_default_hint_body">Next time Android asks which app to open an archive or a folder with, choose HatchZip and tap Always.\n\nIf another app opens them without asking, open that app\'s info in Settings, go to Open by default, and clear its defaults.</string>
+    <string name="app_default_hint_title">Open with Hatch every time</string>
+    <string name="app_default_hint_body">Next time Android asks which app to open an archive or a folder with, choose Hatch and tap Always.\n\nIf another app opens them without asking, open that app\'s info in Settings, go to Open by default, and clear its defaults.</string>
     <string name="app_default_hint_ok">Got it</string>
     <string name="app_engine_missing">The extraction engine could not be loaded: %1$s</string>
 </resources>

@@ -1,0 +1,370 @@
+package io.github.xnick417x.hatch.feature.archive
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.xnick417x.hatch.engine.ArchiveEntry
+import io.github.xnick417x.hatch.engine.ArchiveInfo
+import io.github.xnick417x.hatch.engine.ArchiveState
+import io.github.xnick417x.hatch.files.FileKind
+import io.github.xnick417x.hatch.ui.components.AllFilesAccessCard
+import io.github.xnick417x.hatch.ui.components.Breadcrumbs
+import io.github.xnick417x.hatch.ui.components.FileIcon
+import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
+import io.github.xnick417x.hatch.ui.components.rememberFormats
+
+// The archive's folders, or what a search found. [showHeader] puts the archive's details on top.
+@Composable
+fun ContentsPane(
+    state: ArchiveUiState,
+    actions: ArchiveActions,
+    showHeader: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val search = state.search
+    val searching = search.active && search.query.isNotBlank()
+    Column(modifier) {
+        if (!searching) {
+            Breadcrumbs(
+                segments = archiveCrumbs(state.title, state.contents.dir),
+                onClick = actions.openDir,
+            )
+            HorizontalDivider()
+        }
+        val listState = rememberLazyListState()
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (showHeader) {
+                    state.info?.let { info ->
+                        item(key = "header") {
+                            ArchiveHeader(info, compact = false, modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                }
+                if (!state.hasAccess) {
+                    item(key = "access") { AllFilesAccessCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                }
+                if (searching) {
+                    searchItems(search, actions)
+                } else {
+                    folderItems(state, actions)
+                }
+            }
+            LazyListFastScrollbar(
+                state = listState,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.folderItems(state: ArchiveUiState, actions: ArchiveActions) {
+    val contents = state.contents
+    val entries = contents.entries
+    when {
+        contents.error != null -> item(key = "error") {
+            InlineMessage(
+                icon = Icons.Outlined.ErrorOutline,
+                title = stringResource(R.string.archive_list_error),
+                body = contents.error,
+                action = stringResource(R.string.archive_retry),
+                onAction = actions.reloadDir,
+            )
+        }
+        entries == null -> item(key = "loading") { InlineLoading() }
+        entries.isEmpty() && contents.atTop &&
+            (state.archiveState == ArchiveState.ORPHAN || state.archiveState == ArchiveState.RESUME) -> item(key = "empty") {
+            InlineMessage(
+                icon = Icons.Outlined.Inventory2,
+                title = stringResource(R.string.archive_nothing_left),
+                body = stringResource(R.string.archive_nothing_left_body),
+            )
+        }
+        entries.isEmpty() -> item(key = "empty") {
+            InlineMessage(icon = Icons.Outlined.FolderOpen, title = stringResource(R.string.archive_folder_empty))
+        }
+        else -> {
+            if (state.archiveState == ArchiveState.RESUME && contents.atTop) {
+                item(key = "left") {
+                    Text(
+                        stringResource(R.string.archive_contents_left),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                }
+            }
+            items(entries, key = { "e:" + it.path }) { entry ->
+                EntryRow(
+                    entry = entry,
+                    location = null,
+                    onClick = when {
+                        entry.dir -> ({ actions.openDir(entry.path) })
+                        !entry.link -> ({ actions.openEntry(entry) })
+                        else -> null
+                    },
+                    onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
+                    onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.searchItems(search: SearchState, actions: ArchiveActions) {
+    val results = search.results
+    when {
+        search.error != null -> item(key = "search-error") {
+            InlineMessage(icon = Icons.Outlined.ErrorOutline, title = stringResource(R.string.archive_search_error), body = search.error)
+        }
+        results == null -> item(key = "searching") { InlineLoading(stringResource(R.string.archive_searching)) }
+        results.isEmpty() -> item(key = "no-results") {
+            InlineMessage(
+                icon = Icons.Outlined.SearchOff,
+                title = stringResource(R.string.archive_search_none),
+                body = stringResource(R.string.archive_search_none_body, search.query.trim()),
+            )
+        }
+        else -> {
+            item(key = "count") {
+                Text(
+                    pluralStringResource(R.plurals.archive_search_count, results.size, results.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            items(results, key = { "r:" + it.path }) { entry ->
+                val parent = entry.path.substringBeforeLast('/', "")
+                EntryRow(
+                    entry = entry,
+                    location = if (parent.isEmpty()) {
+                        stringResource(R.string.archive_search_top)
+                    } else {
+                        stringResource(R.string.archive_search_in, parent)
+                    },
+                    onClick = { actions.openResult(entry) },
+                    onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
+                    onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
+                )
+            }
+        }
+    }
+}
+
+// Archive entry row supporting folder navigation, direct file open/install, and single-file extract.
+@Composable
+private fun EntryRow(
+    entry: ArchiveEntry,
+    location: String?,
+    onClick: (() -> Unit)?,
+    onOpenEntry: (() -> Unit)? = null,
+    onExtractEntry: (() -> Unit)? = null,
+) {
+    val formats = rememberFormats()
+    var menu by remember { mutableStateOf(false) }
+    val hasMenu = onOpenEntry != null || onExtractEntry != null
+    val isApk = !entry.dir && entry.name.endsWith(".apk", ignoreCase = true)
+    val details = if (entry.dir) {
+        pluralStringResource(R.plurals.archive_folder_files, entry.files.toPluralCount(), entry.files, formats.size(entry.size))
+    } else {
+        formats.size(entry.size)
+    }
+    val rowModifier = when {
+        onClick != null && hasMenu -> Modifier.combinedClickable(onClick = onClick, onLongClick = { menu = true })
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier
+    }
+    ListItem(
+        headlineContent = { Text(entry.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+        supportingContent = {
+            Column {
+                Text(details, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (location != null) Text(location, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
+        },
+        leadingContent = { FileIcon(FileKind.of(entry.name, entry.dir)) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (entry.link) {
+                    Icon(
+                        Icons.Outlined.Link,
+                        contentDescription = stringResource(R.string.archive_link),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (entry.dir && onClick != null) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (hasMenu) {
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.archive_entry_options, entry.name))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (onOpenEntry != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (isApk) R.string.archive_entry_install else R.string.archive_entry_open_with)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        onOpenEntry()
+                                    },
+                                )
+                            }
+                            if (onExtractEntry != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (entry.dir) R.string.archive_folder_extract_to else R.string.archive_entry_extract_to)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        onExtractEntry()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = rowModifier,
+    )
+}
+
+// Name, format and sizes. [compact] keeps it to a few lines for short landscape screens.
+@Composable
+fun ArchiveHeader(info: ArchiveInfo, compact: Boolean, modifier: Modifier = Modifier) {
+    val formats = rememberFormats()
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        FileIcon(FileKind.ARCHIVE, size = if (compact) 40.dp else 48.dp)
+        Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                info.name,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                maxLines = if (compact) 2 else 4,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val format = info.format.ifEmpty { null }
+                val parts = info.parts.size
+                if (format != null) {
+                    Fact(if (parts > 1) pluralStringResource(R.plurals.archive_format_parts, parts, format, parts) else format)
+                }
+                if (info.archiveSize > 0) Fact(stringResource(R.string.archive_header_size, formats.size(info.archiveSize)))
+                if (info.totalSize > 0) Fact(stringResource(R.string.archive_header_total, formats.size(info.totalSize)))
+                if (info.fileCount > 0) {
+                    Fact(pluralStringResource(R.plurals.archive_header_files, info.fileCount.toPluralCount(), info.fileCount))
+                }
+                if (info.encrypted) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Fact(stringResource(R.string.archive_encrypted), Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+@Composable
+private fun InlineLoading(text: String? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator()
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// Empty and error states inside the list, so they scroll with the header on short screens.
+@Composable
+private fun InlineMessage(
+    icon: ImageVector,
+    title: String,
+    body: String? = null,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (!body.isNullOrBlank()) {
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        if (action != null) OutlinedButton(onClick = onAction) { Text(action) }
+    }
+}
+
+// Plural rules only need to tell small counts apart; huge ones all read as "other".
+internal fun Long.toPluralCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

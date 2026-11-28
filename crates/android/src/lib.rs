@@ -1,4 +1,4 @@
-//! The JNI functions behind `dev.hatchzip.engine.NativeBridge` in the Android
+//! The JNI functions behind `io.github.xnick417x.hatch.engine.NativeBridge` in the Android
 //! app. Each one turns Java strings into Rust ones, calls [`bridge`], and
 //! hands back a JSON string, so this file holds no logic of its own.
 //!
@@ -60,7 +60,7 @@ fn longs(env: &mut JNIEnv, values: &[i64]) -> jlongArray {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_init<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_init<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     state_dir: JString<'l>,
@@ -71,7 +71,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_init<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_locate<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_locate<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     path: JString<'l>,
@@ -82,7 +82,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_locate<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_progressOf<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_progressOf<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     path: JString<'l>,
@@ -93,7 +93,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_progressOf<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsNew<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_readsNew<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
 ) -> jlong {
@@ -101,7 +101,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsNew<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsGet<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_readsGet<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -111,7 +111,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsGet<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsFree<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_readsFree<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -120,7 +120,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_readsFree<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_open<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_open<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     path: JString<'l>,
@@ -134,7 +134,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_open<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_list<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_list<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
@@ -146,7 +146,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_list<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_search<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_search<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
@@ -160,7 +160,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_search<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_close<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_close<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
@@ -169,7 +169,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_close<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_plan<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_plan<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
@@ -184,7 +184,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_plan<'l>(
     give(&mut env, out)
 }
 
-/// Calls back into `dev.hatchzip.engine.NativeListener` from the task's own
+/// Calls back into `io.github.xnick417x.hatch.engine.NativeListener` from the task's own
 /// thread, which is attached to the JVM for as long as the task runs.
 struct JniListener<'a, 'l> {
     env: &'a mut JNIEnv<'l>,
@@ -280,7 +280,7 @@ impl bridge::Listener for JniListener<'_, '_> {
 /// listener hears every update, may be asked for a password or about files
 /// in the way, and always hears `onFinished` last.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_start<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_start<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     request: JString<'l>,
@@ -331,7 +331,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_start<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_progress<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_progress<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -341,7 +341,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_progress<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_stop<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_stop<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -350,7 +350,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_stop<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_free<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_free<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -359,7 +359,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_free<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressNew<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_compressNew<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
 ) -> jlong {
@@ -367,7 +367,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressNew<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressProgress<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_compressProgress<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -377,7 +377,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressProgress<'l
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressStop<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_compressStop<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -386,7 +386,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressStop<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressFree<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_compressFree<'l>(
     _: JNIEnv<'l>,
     _: JClass<'l>,
     id: jlong,
@@ -395,7 +395,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressFree<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressRun<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_compressRun<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     request: JString<'l>,
@@ -407,7 +407,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_compressRun<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_extractExtra<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_extractExtra<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     archive: JString<'l>,
@@ -421,7 +421,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_extractExtra<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_extractEntry<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_extractEntry<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
@@ -435,7 +435,7 @@ pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_extractEntry<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_hatchzip_engine_NativeBridge_extractFolder<'l>(
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_extractFolder<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,

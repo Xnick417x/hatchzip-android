@@ -6,7 +6,7 @@
     <string name="files_ftp_notif_running">Sharing files over Wi-Fi</string>
     <string name="files_ftp_notif_stop">Stop</string>
     <string name="files_op_starting">Starting</string>
-    <string name="files_op_waiting">Waiting for your choice in HatchZip</string>
+    <string name="files_op_waiting">Waiting for your choice in Hatch</string>
     <string name="files_op_cancel">Cancel</string>
     <string name="files_op_emptying">Emptying the trash</string>
     <string name="files_op_compressing">Compressing to %1$s</string>

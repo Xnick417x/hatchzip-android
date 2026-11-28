@@ -8,7 +8,7 @@
 
     <application>
         <service
-            android:name="dev.hatchzip.engine.ExtractionService"
+            android:name="io.github.xnick417x.hatch.engine.ExtractionService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

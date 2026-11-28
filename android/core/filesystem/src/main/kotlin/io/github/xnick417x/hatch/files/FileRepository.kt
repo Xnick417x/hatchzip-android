@@ -1,0 +1,343 @@
+package io.github.xnick417x.hatch.files
+
+import android.os.FileObserver
+import android.os.StatFs
+import io.github.xnick417x.hatch.engine.Archives
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+// A folder's contents counted so far; [done] once all of it is counted.
+data class FolderStats(
+    val files: Long = 0,
+    val folders: Long = 0,
+    val bytes: Long = 0,
+    val done: Boolean = false,
+    // Folders that could not be read.
+    val unreadable: Long = 0,
+)
+
+// Free and total bytes of the volume holding a path.
+data class Space(val free: Long, val total: Long)
+
+// Reading and naming files. Copying, moving and deleting go through [OperationsRepository].
+interface FileRepository {
+    suspend fun list(path: String, showHidden: Boolean): Result<List<FileItem>>
+
+    // Emits whenever something in [path] changes, debounced.
+    fun watch(path: String): Flow<Unit>
+    suspend fun stat(path: String): FileItem?
+
+    // Names containing [query], ignoring case, found under [root]; at most [limit].
+    fun search(root: String, query: String, showHidden: Boolean, limit: Int = 2000): Flow<FileItem>
+    fun folderStats(path: String): Flow<FolderStats>
+    suspend fun createFolder(parent: String, name: String): Result<FileItem>
+    suspend fun createFile(parent: String, name: String): Result<FileItem>
+    suspend fun rename(path: String, newName: String): Result<FileItem>
+    suspend fun sha256(path: String, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String>
+    fun space(path: String): Space?
+
+    // Why [name] can't be a file name in [parent], or null when it can.
+    fun nameProblem(parent: String, name: String): NameProblem?
+}
+
+enum class NameProblem {
+    EMPTY,
+    DOT,
+    SLASH,
+    TOO_LONG,
+    RESERVED_CHARACTERS,
+    EXISTS,
+}
+
+class LocalFileRepository(
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) : FileRepository {
+
+    override suspend fun list(path: String, showHidden: Boolean): Result<List<FileItem>> = withContext(io) {
+        runCatching {
+            val dir = File(path)
+            if (!dir.exists()) throw IOException("This folder no longer exists.")
+            if (!dir.isDirectory) throw IOException("This is not a folder.")
+            val direct = dir.list()
+            val names = direct ?: fallbackEntries(dir)
+                ?: throw SecurityException("HatchZip is not allowed to read this folder.")
+            val synthesized = direct == null
+            names.asSequence()
+                .filter { showHidden || !it.startsWith(".") }
+                // HatchZip's own progress files are shown only to those who show hidden files.
+                .filter { showHidden || !Archives.isSideFile(it) }
+                .map { name ->
+                    val child = File(dir, name)
+                    val item = FileItem.from(child)
+                    if (synthesized && item.isDirectory && !item.canRead && hasFallbackEntries(child)) {
+                        item.copy(canRead = true)
+                    } else {
+                        item
+                    }
+                }
+                .toList()
+        }
+    }
+
+    override fun watch(path: String): Flow<Unit> = callbackFlow {
+        val mask = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
+            FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.ATTRIB or
+            FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
+        val observer = object : FileObserver(File(path), mask) {
+            override fun onEvent(event: Int, p: String?) {
+                trySend(Unit)
+            }
+        }
+        runCatching { observer.startWatching() }
+        awaitClose { runCatching { observer.stopWatching() } }
+    }.conflate().debounce(350)
+
+    override suspend fun stat(path: String): FileItem? = withContext(io) {
+        val f = File(path)
+        if (f.exists() || runCatching { Files.isSymbolicLink(f.toPath()) }.getOrDefault(false)) FileItem.from(f) else null
+    }
+
+    override fun search(root: String, query: String, showHidden: Boolean, limit: Int): Flow<FileItem> = flow {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) return@flow
+        var found = 0
+        // Breadth first, so near matches come before deep ones.
+        val queue = ArrayDeque<File>()
+        queue.add(File(root))
+        while (queue.isNotEmpty() && found < limit) {
+            currentCoroutineContext().ensureActive()
+            val dir = queue.removeFirst()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                val name = child.name
+                if (!showHidden && (name.startsWith(".") || Archives.isSideFile(name))) continue
+                if (name.lowercase().contains(needle)) {
+                    emit(FileItem.from(child, countChildren = false))
+                    found++
+                    if (found >= limit) break
+                }
+                if (child.isDirectory && !Files.isSymbolicLink(child.toPath()) && !isOtherAppsData(child)) {
+                    queue.add(child)
+                }
+            }
+        }
+    }.flowOn(io)
+
+    override fun folderStats(path: String): Flow<FolderStats> = channelFlow {
+        var stats = FolderStats()
+        var lastEmit = 0L
+        val start = File(path).toPath()
+        val ctx = currentCoroutineContext()
+        Files.walkFileTree(
+            start,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (!ctx.isActive) return FileVisitResult.TERMINATE
+                    if (dir != start) stats = stats.copy(folders = stats.folders + 1)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (!ctx.isActive) return FileVisitResult.TERMINATE
+                    stats = stats.copy(files = stats.files + 1, bytes = stats.bytes + attrs.size())
+                    val now = System.nanoTime()
+                    if (now - lastEmit > 150_000_000L) {
+                        lastEmit = now
+                        trySend(stats)
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    stats = stats.copy(unreadable = stats.unreadable + 1)
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
+        send(stats.copy(done = true))
+    }.conflate().flowOn(io)
+
+    override suspend fun createFolder(parent: String, name: String): Result<FileItem> = withContext(io) {
+        runCatching {
+            nameProblem(parent, name)?.let { throw IllegalArgumentException(describe(it)) }
+            val dir = File(parent, name.trim())
+            if (!dir.mkdir()) throw IOException("The folder could not be created here.")
+            FileItem.from(dir)
+        }
+    }
+
+    override suspend fun createFile(parent: String, name: String): Result<FileItem> = withContext(io) {
+        runCatching {
+            nameProblem(parent, name)?.let { throw IllegalArgumentException(describe(it)) }
+            val file = File(parent, name.trim())
+            if (!file.createNewFile()) throw IOException("The file could not be created here.")
+            FileItem.from(file)
+        }
+    }
+
+    override suspend fun rename(path: String, newName: String): Result<FileItem> = withContext(io) {
+        runCatching {
+            val from = File(path)
+            val parent = from.parentFile ?: throw IOException("This can't be renamed.")
+            val trimmed = newName.trim()
+            if (trimmed == from.name) return@runCatching FileItem.from(from)
+            // Changing only the case of a name on a case-insensitive volume finds "itself". On a volume that keeps case apart, a file with that name is another file.
+            val other = File(parent, trimmed)
+            val caseOnly = trimmed.equals(from.name, ignoreCase = true) &&
+                (!other.exists() || runCatching { Files.isSameFile(other.toPath(), from.toPath()) }.getOrDefault(false))
+            if (!caseOnly) nameProblem(parent.path, trimmed)?.let { throw IllegalArgumentException(describe(it)) }
+            if (from.isDirectory && HalfExtracted.within(from)) {
+                throw IOException("${from.name} holds a half-extracted archive. Finish or restore that extraction before renaming the folder.")
+            }
+            // A half-extracted archive's progress is found by its name; renaming it would lose track of the files not extracted yet.
+            if (!from.isDirectory && HalfExtracted.isArchive(from)) {
+                throw IOException("${from.name} is half extracted. Finish or restore the extraction before renaming it.")
+            }
+            val to = File(parent, trimmed)
+            val ok = if (caseOnly) {
+                val tmp = File(parent, ".hatchzip-rename-${System.nanoTime()}")
+                from.renameTo(tmp) && (tmp.renameTo(to) || run { tmp.renameTo(from); false })
+            } else {
+                from.renameTo(to)
+            }
+            if (!ok) throw IOException("It could not be renamed. It may be in use, or the folder may be read only.")
+            FileItem.from(to)
+        }
+    }
+
+    override suspend fun sha256(path: String, onProgress: (Long, Long) -> Unit): Result<String> = withContext(io) {
+        runCatching {
+            val file = File(path)
+            val total = file.length()
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buf = ByteArray(1 shl 20)
+            var done = 0L
+            FileInputStream(file).use { input ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    digest.update(buf, 0, n)
+                    done += n
+                    onProgress(done, total)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    }
+
+    override fun space(path: String): Space? = runCatching {
+        var dir = File(path)
+        while (!dir.exists()) dir = dir.parentFile ?: return null
+        val s = StatFs(dir.path)
+        Space(free = s.availableBytes, total = s.totalBytes)
+    }.getOrNull()
+
+    override fun nameProblem(parent: String, name: String): NameProblem? {
+        val n = name.trim()
+        return when {
+            n.isEmpty() -> NameProblem.EMPTY
+            n == "." || n == ".." -> NameProblem.DOT
+            n.contains('/') || n.contains('\u0000') -> NameProblem.SLASH
+            n.toByteArray().size > 255 -> NameProblem.TOO_LONG
+            // Shared storage and SD cards are FAT-like underneath and refuse these.
+            n.any { it in "\\:*?\"<>|" } -> NameProblem.RESERVED_CHARACTERS
+            File(parent, n).exists() -> NameProblem.EXISTS
+            else -> null
+        }
+    }
+
+    companion object {
+        fun describe(p: NameProblem): String = when (p) {
+            NameProblem.EMPTY -> "Enter a name."
+            NameProblem.DOT -> "That name is reserved."
+            NameProblem.SLASH -> "Names can't contain /."
+            NameProblem.TOO_LONG -> "That name is too long."
+            NameProblem.RESERVED_CHARACTERS -> "Names can't contain \\ : * ? \" < > or |."
+            NameProblem.EXISTS -> "Something with that name is already here."
+        }
+
+        // Another app's private folders, which no app may read on Android 11 and later.
+        fun isOtherAppsData(file: File): Boolean {
+            val p = file.path
+            return p.matches(Regex(".*/Android/(data|obb)(/.*)?$"))
+        }
+
+        // Synthesizes existing child names for SELinux-restricted parents like / and /storage.
+        internal fun fallbackEntries(dir: File): Array<String>? {
+            val norm = normalizeDir(dir.path)
+            if (norm !in KNOWN_SYSTEM_CHILDREN && norm != "/apex" && norm != "/mnt") return null
+            val candidates = linkedSetOf<String>()
+            KNOWN_SYSTEM_CHILDREN[norm]?.let { candidates.addAll(it) }
+            runCatching {
+                File("/proc/mounts").bufferedReader().useLines { lines ->
+                    candidates.addAll(fallbackChildNamesFromMounts(norm, lines))
+                }
+            }
+            val present = candidates.filter { name ->
+                val child = File(dir, name)
+                child.exists() || runCatching { Files.isSymbolicLink(child.toPath()) }.getOrDefault(false)
+            }.sorted()
+            return if (present.isEmpty()) null else present.toTypedArray()
+        }
+
+        private fun hasFallbackEntries(dir: File): Boolean = fallbackEntries(dir) != null
+
+        // Extracts direct child directory names under parentPath from /proc/mounts lines.
+        internal fun fallbackChildNamesFromMounts(parentPath: String, mountLines: Sequence<String>): Set<String> {
+            val norm = normalizeDir(parentPath)
+            val prefix = if (norm == "/") "/" else "$norm/"
+            val found = linkedSetOf<String>()
+            for (line in mountLines) {
+                val firstSpace = line.indexOf(' ')
+                if (firstSpace < 0) continue
+                val secondSpace = line.indexOf(' ', firstSpace + 1)
+                if (secondSpace <= firstSpace + 1) continue
+                val mount = line.substring(firstSpace + 1, secondSpace)
+                if (!mount.startsWith(prefix) || mount.length <= prefix.length) continue
+                val rest = mount.substring(prefix.length)
+                val slash = rest.indexOf('/')
+                val child = if (slash < 0) rest else rest.substring(0, slash)
+                if (child.isNotEmpty() && child != "." && child != "..") found.add(child)
+            }
+            return found
+        }
+
+        private fun normalizeDir(path: String): String {
+            val trimmed = path.trimEnd('/')
+            return trimmed.ifEmpty { "/" }
+        }
+
+        private val KNOWN_SYSTEM_CHILDREN = mapOf(
+            "/" to listOf(
+                "apex", "bin", "cache", "config", "d", "data", "dev", "etc", "mnt", "odm", "oem",
+                "proc", "product", "sbin", "sdcard", "storage", "sys", "system", "system_dlkm",
+                "system_ext", "vendor", "vendor_dlkm",
+            ),
+            "/storage" to listOf("emulated", "self"),
+            "/storage/emulated" to listOf("0"),
+            "/data" to listOf("local", "media"),
+        )
+    }
+}

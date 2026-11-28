@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.hatchzip.ui"
+    namespace = "io.github.xnick417x.hatch.ui"
 }
 
 dependencies {

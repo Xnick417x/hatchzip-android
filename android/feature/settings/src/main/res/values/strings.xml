@@ -35,7 +35,7 @@
 
     <!-- Extraction -->
     <string name="settings_keep_free">Space to keep free</string>
-    <string name="settings_keep_free_summary">HatchZip never fills your storage past this point during an extraction.</string>
+    <string name="settings_keep_free_summary">Hatch never fills your storage past this point during an extraction.</string>
     <string name="settings_keep_free_value">%1$s GB</string>
     <string name="settings_keep_free_decrease">Keep less space free</string>
     <string name="settings_keep_free_increase">Keep more space free</string>
@@ -46,7 +46,7 @@
     <string name="settings_keep_archive_summary">Extract normally and leave the archive whole, like other extractors. This needs room for everything inside it.</string>
     <string name="settings_open_when_done">Open the folder when an extraction finishes</string>
     <string name="settings_engine_unavailable_title">The extraction engine is not available</string>
-    <string name="settings_engine_unavailable_body">It could not be loaded on this device, so archives cannot be opened or extracted. These settings are still saved. Reinstalling HatchZip from Google Play usually fixes this.</string>
+    <string name="settings_engine_unavailable_body">It could not be loaded on this device, so archives cannot be opened or extracted. These settings are still saved. Reinstalling Hatch from Google Play usually fixes this.</string>
 
     <!-- Files -->
     <string name="settings_show_hidden">Show hidden files</string>
@@ -93,8 +93,10 @@
     <string name="settings_notifications_manage">Manage in system settings</string>
 
     <!-- About -->
+    <string name="settings_about_identity">Hatch for Android (Unofficial)</string>
+    <string name="settings_about_identity_body">Independent Android file manager built on the upstream HatchZip engine.</string>
     <string name="settings_app_version">App version</string>
-    <string name="settings_engine_version">Engine version</string>
+    <string name="settings_engine_version">HatchZip engine version</string>
     <string name="settings_unknown">Unknown</string>
     <string name="settings_loading">Loading</string>
     <string name="settings_engine_not_loaded">Could not be loaded on this device</string>
@@ -102,12 +104,12 @@
     <string name="settings_rar_included">Included in this build</string>
     <string name="settings_rar_not_included">Not included in this build</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_body">HatchZip has no analytics, ads or telemetry. Network access is used only for FTP/SFTP servers you configure or the local Wi-Fi FTP server you start; credentials stay on this device.</string>
-    <string name="settings_android_repo">Android version repository</string>
+    <string name="settings_privacy_body">Hatch has no analytics, ads or telemetry. Network access is used only for FTP/SFTP servers you configure or the local Wi-Fi FTP server you start; credentials stay on this device.</string>
+    <string name="settings_android_repo">Hatch for Android repository</string>
     <string name="settings_website">HatchZip website</string>
-    <string name="settings_source_code">Upstream HatchZip engine</string>
+    <string name="settings_source_code">Built on HatchZip (upstream)</string>
     <string name="settings_licenses">Open source licenses</string>
-    <string name="settings_licenses_summary">The software HatchZip is built with</string>
+    <string name="settings_licenses_summary">The software Hatch is built with</string>
     <string name="settings_show_intro">Show the introduction again</string>
 
     <!-- Licenses -->
@@ -123,7 +125,7 @@
     <string name="settings_license_heading_bsd3">BSD 3-Clause License</string>
     <string name="settings_license_heading_unrar">UnRAR License</string>
 
-    <string name="settings_lib_hatchzip_android" translatable="false">HatchZip for Android</string>
+    <string name="settings_lib_hatchzip_android" translatable="false">Hatch for Android</string>
     <string name="settings_lib_hatchzip" translatable="false">HatchZip</string>
     <string name="settings_lib_zip" translatable="false">zip</string>
     <string name="settings_lib_sevenz" translatable="false">sevenz-rust2</string>

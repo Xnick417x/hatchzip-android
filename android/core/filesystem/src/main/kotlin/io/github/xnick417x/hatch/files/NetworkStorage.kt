@@ -1,0 +1,763 @@
+package io.github.xnick417x.hatch.files
+
+import com.jcraft.jsch.ChannelSftp
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.SftpATTRS
+import com.jcraft.jsch.UIKeyboardInteractive
+import com.jcraft.jsch.UserInfo
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Locale
+import java.util.UUID
+import java.util.Vector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.apache.commons.net.ftp.FTP
+import org.apache.commons.net.ftp.FTPClient
+import org.apache.commons.net.ftp.FTPFile
+import org.apache.commons.net.ftp.FTPReply
+import org.apache.commons.net.ftp.FTPSClient
+import org.apache.commons.net.util.TrustManagerUtils
+
+// Supported remote file transfer protocols.
+@Serializable
+enum class NetworkProtocol(val defaultPort: Int, val label: String) {
+    FTP(21, "FTP"),
+    FTPS(21, "FTPS (TLS)"),
+    SFTP(22, "SFTP (SSH)"),
+}
+
+// Saved FTP, FTPS, or SFTP server connection profile.
+@Serializable
+data class NetworkServer(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val protocol: NetworkProtocol = NetworkProtocol.SFTP,
+    val host: String = "",
+    val port: Int = protocol.defaultPort,
+    val username: String = "",
+    val password: String = "",
+    val anonymous: Boolean = false,
+    val privateKeyPath: String = "",
+    val initialPath: String = "",
+    val passiveMode: Boolean = true,
+    val implicitTls: Boolean = false,
+    val usedBytes: Long = -1L,
+    val freeBytes: Long = -1L,
+    val totalBytes: Long = -1L,
+) {
+    val effectivePort: Int
+        get() = if (port in 1..65535) port else protocol.defaultPort
+
+    val displayName: String
+        get() = name.trim().ifEmpty { host.trim() }
+
+    val endpointLabel: String
+        get() = "${protocol.name} · ${host.trim()}:$effectivePort"
+
+    val hasSpace: Boolean
+        get() = totalBytes > 0L && freeBytes >= 0L
+
+    val usedFraction: Float
+        get() = if (totalBytes > 0L && usedBytes >= 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+// Single remote file or directory returned by FTP, FTPS, or SFTP.
+data class RemoteFileItem(
+    val path: String,
+    val name: String,
+    val isDirectory: Boolean,
+    val size: Long,
+    val lastModified: Long,
+    val permissions: String = "",
+    val isSymlink: Boolean = false,
+    val kind: FileKind = FileKind.of(name, isDirectory),
+)
+
+// Remote server filesystem usage reported via SFTP statVFS or FTP AVBL.
+data class RemoteSpace(
+    val usedBytes: Long,
+    val freeBytes: Long,
+    val totalBytes: Long,
+)
+
+// Pure POSIX remote path helpers for FTP and SFTP navigation.
+object RemotePaths {
+    fun normalize(path: String): String {
+        val raw = path.trim().replace('\\', '/')
+        if (raw.isEmpty() || raw == "/") return "/"
+        val parts = raw.split('/').filter { it.isNotEmpty() && it != "." }
+        val resolved = ArrayDeque<String>()
+        for (p in parts) {
+            if (p == "..") {
+                if (resolved.isNotEmpty()) resolved.removeLast()
+            } else {
+                resolved.addLast(p)
+            }
+        }
+        return if (resolved.isEmpty()) "/" else "/" + resolved.joinToString("/")
+    }
+
+    fun join(dir: String, name: String): String {
+        val cleanName = name.trim().trim('/')
+        val base = normalize(dir)
+        if (cleanName.isEmpty()) return base
+        return if (base == "/") "/$cleanName" else "$base/$cleanName"
+    }
+
+    fun parent(path: String): String? {
+        val norm = normalize(path)
+        if (norm == "/") return null
+        val slash = norm.lastIndexOf('/')
+        return if (slash <= 0) "/" else norm.substring(0, slash)
+    }
+
+    fun nameOf(path: String): String {
+        val norm = normalize(path)
+        return if (norm == "/") "/" else norm.substringAfterLast('/')
+    }
+
+    fun crumbs(path: String, rootLabel: String): List<Pair<String, String>> {
+        val norm = normalize(path)
+        if (norm == "/") return listOf(rootLabel to "/")
+        val parts = norm.removePrefix("/").split('/').filter { it.isNotEmpty() }
+        return listOf(rootLabel to "/") + parts.mapIndexed { idx, segment ->
+            segment to "/" + parts.take(idx + 1).joinToString("/")
+        }
+    }
+}
+
+// Client repository executing FTP, FTPS, and SFTP operations off the main thread.
+class NetworkRepository {
+    @Volatile
+    var serversProvider: () -> List<NetworkServer> = { emptyList() }
+
+    fun servers(): List<NetworkServer> = serversProvider()
+
+    fun findServer(id: String): NetworkServer? = serversProvider().firstOrNull { it.id == id }
+
+    suspend fun testConnection(server: NetworkServer): Result<RemoteSpace?> = withContext(Dispatchers.IO) {
+        runCatching {
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                    val target = resolveSftpDir(sftp, server.initialPath)
+                    sftp.ls(target)
+                    readSftpSpace(sftp, target)
+                }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    val target = resolveFtpDir(ftp, server.initialPath)
+                    readFtpSpace(ftp, target)
+                }
+            }
+        }
+    }
+
+    // Resolves the server's starting directory, using the server's home folder when initialPath is blank.
+    suspend fun resolveInitialPath(server: NetworkServer): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp -> resolveSftpDir(sftp, server.initialPath) }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp -> resolveFtpDir(ftp, server.initialPath) }
+            }
+        }
+    }
+
+    suspend fun probeSpace(server: NetworkServer): Result<RemoteSpace?> = withContext(Dispatchers.IO) {
+        runCatching {
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                    readSftpSpace(sftp, resolveSftpDir(sftp, server.initialPath))
+                }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    readFtpSpace(ftp, resolveFtpDir(ftp, server.initialPath))
+                }
+            }
+        }
+    }
+
+    suspend fun list(server: NetworkServer, dir: String, showHidden: Boolean): Result<List<RemoteFileItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val target = RemotePaths.normalize(dir)
+                val raw = when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        listSftp(sftp, target, showHidden)
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        listFtp(ftp, target, showHidden)
+                    }
+                }
+                raw.sortedWith(
+                    compareBy<RemoteFileItem> { !it.isDirectory }
+                        .thenComparator { a, b -> NaturalOrder.compare(a.name, b.name) },
+                )
+            }
+        }
+
+    suspend fun createFolder(server: NetworkServer, parentDir: String, name: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val clean = name.trim()
+                require(clean.isNotEmpty() && !clean.contains('/')) { "Invalid folder name." }
+                val target = RemotePaths.join(parentDir, clean)
+                when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        sftp.mkdir(target)
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        if (!ftp.makeDirectory(target)) {
+                            throw java.io.IOException(ftp.replyString?.trim() ?: "Could not create folder.")
+                        }
+                    }
+                }
+                target
+            }
+        }
+
+    suspend fun rename(server: NetworkServer, oldPath: String, newName: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val clean = newName.trim()
+                require(clean.isNotEmpty() && !clean.contains('/')) { "Invalid name." }
+                val normOld = RemotePaths.normalize(oldPath)
+                val parent = RemotePaths.parent(normOld) ?: "/"
+                val target = RemotePaths.join(parent, clean)
+                when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        sftp.rename(normOld, target)
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        if (!ftp.rename(normOld, target)) {
+                            throw java.io.IOException(ftp.replyString?.trim() ?: "Could not rename item.")
+                        }
+                    }
+                }
+                target
+            }
+        }
+
+    suspend fun delete(server: NetworkServer, items: List<RemoteFileItem>): Result<Int> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                var count = 0
+                when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        for (item in items) {
+                            deleteSftpRecursive(sftp, item.path, item.isDirectory && !item.isSymlink)
+                            count++
+                        }
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        for (item in items) {
+                            deleteFtpRecursive(ftp, item.path, item.isDirectory && !item.isSymlink)
+                            count++
+                        }
+                    }
+                }
+                count
+            }
+        }
+
+    suspend fun downloadToLocal(
+        server: NetworkServer,
+        items: List<RemoteFileItem>,
+        destDir: String,
+        move: Boolean,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val destRoot = File(destDir).apply { mkdirs() }
+            require(destRoot.isDirectory) { "Destination folder is unavailable." }
+            var count = 0
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                    for (item in items) {
+                        val rawOut = File(destRoot, item.name)
+                        val outFile = if (rawOut.exists()) LocalOperationsRepository.uniqueName(rawOut) else rawOut
+                        downloadSftpItem(sftp, item.path, item.isDirectory && !item.isSymlink, outFile)
+                        if (move) deleteSftpRecursive(sftp, item.path, item.isDirectory && !item.isSymlink)
+                        count++
+                    }
+                }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    for (item in items) {
+                        val rawOut = File(destRoot, item.name)
+                        val outFile = if (rawOut.exists()) LocalOperationsRepository.uniqueName(rawOut) else rawOut
+                        downloadFtpItem(ftp, item.path, item.isDirectory && !item.isSymlink, outFile)
+                        if (move) deleteFtpRecursive(ftp, item.path, item.isDirectory && !item.isSymlink)
+                        count++
+                    }
+                }
+            }
+            count
+        }
+    }
+
+    suspend fun uploadLocalPaths(
+        server: NetworkServer,
+        destDir: String,
+        localPaths: List<String>,
+        move: Boolean,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val remoteRoot = RemotePaths.normalize(destDir)
+            var count = 0
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                    for (srcPath in localPaths) {
+                        val src = File(srcPath)
+                        if (!src.exists()) continue
+                        val target = RemotePaths.join(remoteRoot, src.name)
+                        uploadSftpItem(sftp, src, target)
+                        if (move) src.deleteRecursively()
+                        count++
+                    }
+                }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    for (srcPath in localPaths) {
+                        val src = File(srcPath)
+                        if (!src.exists()) continue
+                        val target = RemotePaths.join(remoteRoot, src.name)
+                        uploadFtpItem(ftp, src, target)
+                        if (move) src.deleteRecursively()
+                        count++
+                    }
+                }
+            }
+            count
+        }
+    }
+
+    suspend fun downloadToCache(server: NetworkServer, item: RemoteFileItem, cacheDir: File): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(!item.isDirectory) { "Cannot open a remote folder as a file." }
+                val dir = File(cacheDir, "network_preview").apply { mkdirs() }
+                val out = File(dir, item.name)
+                if (out.exists()) out.delete()
+                when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        BufferedOutputStream(FileOutputStream(out)).use { output ->
+                            sftp.get(item.path, output)
+                        }
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        BufferedOutputStream(FileOutputStream(out)).use { output ->
+                            if (!ftp.retrieveFile(item.path, output)) {
+                                throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
+                            }
+                        }
+                    }
+                }
+                out
+            }
+        }
+
+    suspend fun transferRemoteItems(
+        srcServer: NetworkServer,
+        items: List<RemoteFileItem>,
+        dstServer: NetworkServer,
+        dstDir: String,
+        move: Boolean,
+        cacheDir: File,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val destNorm = RemotePaths.normalize(dstDir)
+            if (move && srcServer.id == dstServer.id) {
+                var moved = 0
+                when (srcServer.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(srcServer) { sftp ->
+                        for (item in items) {
+                            val target = RemotePaths.join(destNorm, item.name)
+                            if (target == RemotePaths.normalize(item.path)) continue
+                            sftp.rename(item.path, target)
+                            moved++
+                        }
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(srcServer) { ftp ->
+                        for (item in items) {
+                            val target = RemotePaths.join(destNorm, item.name)
+                            if (target == RemotePaths.normalize(item.path)) continue
+                            if (!ftp.rename(item.path, target)) {
+                                throw java.io.IOException(ftp.replyString?.trim() ?: "Could not move ${item.name}.")
+                            }
+                            moved++
+                        }
+                    }
+                }
+                return@runCatching moved
+            }
+            val stage = File(cacheDir, "net_stage_${System.currentTimeMillis()}").apply { mkdirs() }
+            try {
+                downloadToLocal(srcServer, items, stage.path, move = false).getOrThrow()
+                val staged = stage.listFiles()?.map { it.path }.orEmpty()
+                val uploaded = uploadLocalPaths(dstServer, destNorm, staged, move = false).getOrThrow()
+                if (move) delete(srcServer, items).getOrThrow()
+                uploaded
+            } finally {
+                stage.deleteRecursively()
+            }
+        }
+    }
+
+    suspend fun exportToAppStorage(
+        server: NetworkServer,
+        items: List<RemoteFileItem>,
+        treeUri: String,
+        parentDocId: String,
+        move: Boolean,
+        appStorage: AndroidAppStorageRepository,
+        cacheDir: File,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val stage = File(cacheDir, "net_to_saf_${System.currentTimeMillis()}").apply { mkdirs() }
+            try {
+                downloadToLocal(server, items, stage.path, move = false).getOrThrow()
+                val staged = stage.listFiles()?.map { it.path }.orEmpty()
+                val imported = appStorage.importLocalPaths(treeUri, parentDocId, staged, move = true).getOrThrow()
+                if (move) delete(server, items).getOrThrow()
+                imported
+            } finally {
+                stage.deleteRecursively()
+            }
+        }
+    }
+
+    suspend fun importFromAppStorage(
+        server: NetworkServer,
+        destDir: String,
+        treeUri: String,
+        items: List<SafItem>,
+        move: Boolean,
+        appStorage: AndroidAppStorageRepository,
+        cacheDir: File,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val stage = File(cacheDir, "saf_to_net_${System.currentTimeMillis()}").apply { mkdirs() }
+            try {
+                appStorage.exportItemsToLocal(treeUri, items, stage.path, move = false).getOrThrow()
+                val staged = stage.listFiles()?.map { it.path }.orEmpty()
+                val uploaded = uploadLocalPaths(server, destDir, staged, move = false).getOrThrow()
+                if (move) {
+                    for (item in items) {
+                        appStorage.delete(treeUri, item.documentId)
+                    }
+                }
+                uploaded
+            } finally {
+                stage.deleteRecursively()
+            }
+        }
+    }
+
+    private fun <T> withFtp(server: NetworkServer, block: (FTPClient) -> T): T {
+        val host = server.host.trim()
+        require(host.isNotEmpty()) { "Host is required." }
+        val client: FTPClient = if (server.protocol == NetworkProtocol.FTPS) {
+            FTPSClient(server.implicitTls).apply {
+                trustManager = TrustManagerUtils.getAcceptAllTrustManager()
+            }
+        } else {
+            FTPClient()
+        }
+        client.controlEncoding = "UTF-8"
+        client.connectTimeout = CONNECT_TIMEOUT_MS
+        client.defaultTimeout = IO_TIMEOUT_MS
+        client.bufferSize = 64 * 1024
+        client.isRemoteVerificationEnabled = false
+        try {
+            client.connect(host, server.effectivePort)
+            if (!FTPReply.isPositiveCompletion(client.replyCode)) {
+                throw java.io.IOException("Server refused connection (${client.replyCode}).")
+            }
+            client.soTimeout = IO_TIMEOUT_MS
+            if (client is FTPSClient) {
+                client.execPBSZ(0)
+                client.execPROT("P")
+            }
+            val user = if (server.anonymous) "anonymous" else server.username.ifBlank { "anonymous" }
+            val pass = if (server.anonymous) "hatchzip@local" else server.password
+            if (!client.login(user, pass)) {
+                throw java.io.IOException("Authentication failed: ${client.replyString?.trim().orEmpty()}")
+            }
+            client.setFileType(FTP.BINARY_FILE_TYPE)
+            if (server.passiveMode) client.enterLocalPassiveMode() else client.enterLocalActiveMode()
+            runCatching { client.sendCommand("OPTS", "UTF8 ON") }
+            return block(client)
+        } finally {
+            runCatching { if (client.isConnected) client.logout() }
+            runCatching { if (client.isConnected) client.disconnect() }
+        }
+    }
+
+    private fun <T> withSftp(server: NetworkServer, block: (ChannelSftp) -> T): T {
+        val host = server.host.trim()
+        require(host.isNotEmpty()) { "Host is required." }
+        val jsch = JSch()
+        val keyPath = server.privateKeyPath.trim()
+        if (keyPath.isNotEmpty()) {
+            val keyFile = File(keyPath)
+            require(keyFile.isFile && keyFile.canRead()) { "Private key file cannot be read." }
+            if (server.password.isNotEmpty()) {
+                jsch.addIdentity(keyFile.path, server.password)
+            } else {
+                jsch.addIdentity(keyFile.path)
+            }
+        }
+        val user = server.username.trim().ifEmpty { "root" }
+        val session = jsch.getSession(user, host, server.effectivePort)
+        if (keyPath.isEmpty() && server.password.isNotEmpty()) {
+            session.setPassword(server.password)
+            session.userInfo = PasswordUserInfo(server.password)
+        }
+        session.setConfig("StrictHostKeyChecking", "no")
+        session.setConfig("PreferredAuthentications", "publickey,password,keyboard-interactive")
+        session.timeout = IO_TIMEOUT_MS
+        runCatching { session.serverAliveInterval = 30_000 }
+        var channel: ChannelSftp? = null
+        try {
+            session.connect(CONNECT_TIMEOUT_MS)
+            channel = session.openChannel("sftp") as ChannelSftp
+            channel.connect(CONNECT_TIMEOUT_MS)
+            runCatching { channel.setFilenameEncoding("UTF-8") }
+            return block(channel)
+        } finally {
+            runCatching { channel?.disconnect() }
+            runCatching { session.disconnect() }
+        }
+    }
+
+    private fun resolveSftpDir(sftp: ChannelSftp, path: String): String {
+        if (path.isBlank()) {
+            return RemotePaths.normalize(runCatching { sftp.pwd() }.getOrDefault("/"))
+        }
+        val norm = RemotePaths.normalize(path)
+        return runCatching {
+            sftp.stat(norm)
+            norm
+        }.getOrElse {
+            RemotePaths.normalize(runCatching { sftp.pwd() }.getOrDefault("/"))
+        }
+    }
+
+    private fun resolveFtpDir(ftp: FTPClient, path: String): String {
+        if (path.isNotBlank()) {
+            val norm = RemotePaths.normalize(path)
+            if (runCatching { ftp.changeWorkingDirectory(norm) }.getOrDefault(false)) {
+                return norm
+            }
+        }
+        return RemotePaths.normalize(runCatching { ftp.printWorkingDirectory() }.getOrNull() ?: "/")
+    }
+
+    private fun readSftpSpace(sftp: ChannelSftp, path: String): RemoteSpace? = runCatching {
+        val vfs = sftp.statVFS(path)
+        val total = vfs.size * 1024L
+        val avail = vfs.availForNonRoot * 1024L
+        if (total > 0L && avail >= 0L) {
+            RemoteSpace(
+                usedBytes = (total - avail).coerceAtLeast(0L),
+                freeBytes = avail.coerceAtMost(total),
+                totalBytes = total,
+            )
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun readFtpSpace(ftp: FTPClient, path: String): RemoteSpace? = runCatching {
+        val code = ftp.sendCommand("AVBL", path)
+        if (!FTPReply.isPositiveCompletion(code)) return@runCatching null
+        val reply = ftp.replyString?.trim().orEmpty()
+        val match = Regex("\\b(\\d+)\\b").findAll(reply).lastOrNull()?.groupValues?.get(1)?.toLongOrNull()
+            ?: return@runCatching null
+        if (match > 0L) RemoteSpace(usedBytes = -1L, freeBytes = match, totalBytes = -1L) else null
+    }.getOrNull()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun listSftp(sftp: ChannelSftp, dir: String, showHidden: Boolean): List<RemoteFileItem> {
+        val entries = sftp.ls(dir) as Vector<ChannelSftp.LsEntry>
+        val out = ArrayList<RemoteFileItem>(entries.size)
+        for (entry in entries) {
+            val name = entry.filename ?: continue
+            if (name == "." || name == "..") continue
+            if (!showHidden && name.startsWith(".")) continue
+            val attrs: SftpATTRS = entry.attrs ?: continue
+            val fullPath = RemotePaths.join(dir, name)
+            val isLink = attrs.isLink
+            val isDir = if (isLink) {
+                runCatching { sftp.stat(fullPath).isDir }.getOrDefault(false)
+            } else {
+                attrs.isDir
+            }
+            out.add(
+                RemoteFileItem(
+                    path = fullPath,
+                    name = name,
+                    isDirectory = isDir,
+                    size = if (isDir) 0L else attrs.size.coerceAtLeast(0L),
+                    lastModified = attrs.mTime.toLong() * 1000L,
+                    permissions = attrs.permissionsString.orEmpty(),
+                    isSymlink = isLink,
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun listFtp(ftp: FTPClient, dir: String, showHidden: Boolean): List<RemoteFileItem> {
+        val supportsMlsd = runCatching { ftp.hasFeature("MLSD") || ftp.hasFeature("MLST") }.getOrDefault(false)
+        val mlst = if (supportsMlsd) runCatching { ftp.mlistDir(dir) }.getOrNull() else null
+        val files: Array<FTPFile> = if (mlst != null && mlst.isNotEmpty()) mlst else ftp.listFiles(dir)
+        val out = ArrayList<RemoteFileItem>(files.size)
+        for (f in files) {
+            val name = f?.name ?: continue
+            if (name == "." || name == "..") continue
+            if (!showHidden && name.startsWith(".")) continue
+            val isLink = f.isSymbolicLink
+            val isDir = f.isDirectory || (isLink && isFtpDir(ftp, RemotePaths.join(dir, name)))
+            out.add(
+                RemoteFileItem(
+                    path = RemotePaths.join(dir, name),
+                    name = name,
+                    isDirectory = isDir,
+                    size = if (isDir) 0L else f.size.coerceAtLeast(0L),
+                    lastModified = f.timestamp?.timeInMillis ?: 0L,
+                    permissions = formatFtpPermissions(f),
+                    isSymlink = isLink,
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun isFtpDir(ftp: FTPClient, path: String): Boolean {
+        val cwd = runCatching { ftp.printWorkingDirectory() }.getOrNull() ?: "/"
+        val ok = runCatching { ftp.changeWorkingDirectory(path) }.getOrDefault(false)
+        if (ok) runCatching { ftp.changeWorkingDirectory(cwd) }
+        return ok
+    }
+
+    private fun formatFtpPermissions(f: FTPFile): String {
+        val sb = StringBuilder(10)
+        sb.append(if (f.isDirectory) 'd' else if (f.isSymbolicLink) 'l' else '-')
+        val access = intArrayOf(FTPFile.USER_ACCESS, FTPFile.GROUP_ACCESS, FTPFile.WORLD_ACCESS)
+        for (a in access) {
+            sb.append(if (f.hasPermission(a, FTPFile.READ_PERMISSION)) 'r' else '-')
+            sb.append(if (f.hasPermission(a, FTPFile.WRITE_PERMISSION)) 'w' else '-')
+            sb.append(if (f.hasPermission(a, FTPFile.EXECUTE_PERMISSION)) 'x' else '-')
+        }
+        return sb.toString()
+    }
+
+    private fun deleteSftpRecursive(sftp: ChannelSftp, path: String, isDir: Boolean) {
+        if (!isDir) {
+            sftp.rm(path)
+            return
+        }
+        val children = listSftp(sftp, path, showHidden = true)
+        for (child in children) {
+            deleteSftpRecursive(sftp, child.path, child.isDirectory && !child.isSymlink)
+        }
+        sftp.rmdir(path)
+    }
+
+    private fun deleteFtpRecursive(ftp: FTPClient, path: String, isDir: Boolean) {
+        if (!isDir) {
+            if (!ftp.deleteFile(path)) {
+                throw java.io.IOException(ftp.replyString?.trim() ?: "Could not delete $path.")
+            }
+            return
+        }
+        val children = listFtp(ftp, path, showHidden = true)
+        for (child in children) {
+            deleteFtpRecursive(ftp, child.path, child.isDirectory && !child.isSymlink)
+        }
+        if (!ftp.removeDirectory(path)) {
+            throw java.io.IOException(ftp.replyString?.trim() ?: "Could not remove folder $path.")
+        }
+    }
+
+    private fun downloadSftpItem(sftp: ChannelSftp, remotePath: String, isDir: Boolean, outFile: File) {
+        if (!isDir) {
+            outFile.parentFile?.mkdirs()
+            BufferedOutputStream(FileOutputStream(outFile)).use { out ->
+                sftp.get(remotePath, out)
+            }
+            return
+        }
+        outFile.mkdirs()
+        for (child in listSftp(sftp, remotePath, showHidden = true)) {
+            downloadSftpItem(sftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, child.name))
+        }
+    }
+
+    private fun downloadFtpItem(ftp: FTPClient, remotePath: String, isDir: Boolean, outFile: File) {
+        if (!isDir) {
+            outFile.parentFile?.mkdirs()
+            BufferedOutputStream(FileOutputStream(outFile)).use { out ->
+                if (!ftp.retrieveFile(remotePath, out)) {
+                    throw java.io.IOException(ftp.replyString?.trim() ?: "Could not download ${outFile.name}.")
+                }
+            }
+            return
+        }
+        outFile.mkdirs()
+        for (child in listFtp(ftp, remotePath, showHidden = true)) {
+            downloadFtpItem(ftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, child.name))
+        }
+    }
+
+    private fun uploadSftpItem(sftp: ChannelSftp, src: File, remotePath: String) {
+        if (src.isDirectory) {
+            runCatching { sftp.mkdir(remotePath) }
+            src.listFiles()?.forEach { child ->
+                uploadSftpItem(sftp, child, RemotePaths.join(remotePath, child.name))
+            }
+            return
+        }
+        BufferedInputStream(FileInputStream(src)).use { input ->
+            sftp.put(input, remotePath, ChannelSftp.OVERWRITE)
+        }
+    }
+
+    private fun uploadFtpItem(ftp: FTPClient, src: File, remotePath: String) {
+        if (src.isDirectory) {
+            ftp.makeDirectory(remotePath)
+            src.listFiles()?.forEach { child ->
+                uploadFtpItem(ftp, child, RemotePaths.join(remotePath, child.name))
+            }
+            return
+        }
+        BufferedInputStream(FileInputStream(src)).use { input ->
+            if (!ftp.storeFile(remotePath, input)) {
+                throw java.io.IOException(ftp.replyString?.trim() ?: "Could not upload ${src.name}.")
+            }
+        }
+    }
+
+    // Answers SFTP keyboard-interactive PAM prompts using the configured password.
+    private class PasswordUserInfo(private val secret: String) : UserInfo, UIKeyboardInteractive {
+        override fun getPassphrase(): String? = null
+        override fun getPassword(): String = secret
+        override fun promptPassword(message: String?): Boolean = true
+        override fun promptPassphrase(message: String?): Boolean = false
+        override fun promptYesNo(message: String?): Boolean = true
+        override fun showMessage(message: String?) = Unit
+        override fun promptKeyboardInteractive(
+            destination: String?,
+            name: String?,
+            instruction: String?,
+            prompt: Array<out String>?,
+            echo: BooleanArray?,
+        ): Array<String> = Array(prompt?.size ?: 0) { secret }
+    }
+
+    private companion object {
+        const val CONNECT_TIMEOUT_MS = 15_000
+        const val IO_TIMEOUT_MS = 30_000
+    }
+}

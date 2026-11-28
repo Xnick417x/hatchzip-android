@@ -87,7 +87,7 @@
     <string name="browser_readonly_other_apps">Android keeps this folder private to the app it belongs to, so nothing here can be changed.</string>
     <string name="browser_readonly_volume">This storage is mounted read only, so nothing here can be changed.</string>
     <string name="browser_readonly_denied">This folder doesn\'t allow changes.</string>
-    <string name="browser_engine_unavailable">The archive engine could not be loaded on this device, so archives open in other apps and can\'t be extracted here. Reinstalling HatchZip usually fixes this.</string>
+    <string name="browser_engine_unavailable">The archive engine could not be loaded on this device, so archives open in other apps and can\'t be extracted here. Reinstalling Hatch usually fixes this.</string>
     <string name="browser_cancel_operation">Cancel</string>
 
     <!-- Dialogs -->
@@ -351,7 +351,7 @@
     <string name="browser_network_space_updated">Server space updated</string>
     <string name="browser_network_space_failed">Server did not report storage space</string>
     <string name="browser_network_delete_title">Remove %1$s?</string>
-    <string name="browser_network_delete_body">This removes the saved server profile from HatchZip. Files on the server are untouched.</string>
+    <string name="browser_network_delete_body">This removes the saved server profile from Hatch. Files on the server are untouched.</string>
     <string name="browser_network_connecting">Connecting…</string>
     <string name="browser_network_empty_folder">Tap the upload button or paste copied files here.</string>
     <string name="browser_network_upload">Upload file</string>
@@ -398,4 +398,25 @@
     <string name="browser_editor_unsaved_title">Save changes?</string>
     <string name="browser_editor_unsaved_body">%1$s has unsaved edits.</string>
     <string name="browser_editor_discard">Discard</string>
+
+    <!-- Image, video, and audio viewer -->
+    <string name="browser_media_info">Details</string>
+    <string name="browser_media_rotate_left">Rotate left</string>
+    <string name="browser_media_rotate_right">Rotate right</string>
+    <string name="browser_media_fit">Fit to screen</string>
+    <string name="browser_media_fill">Fill screen</string>
+    <string name="browser_media_reset">Reset view</string>
+    <string name="browser_media_play">Play</string>
+    <string name="browser_media_pause">Pause</string>
+    <string name="browser_media_rewind">Rewind 10 seconds</string>
+    <string name="browser_media_forward">Forward 10 seconds</string>
+    <string name="browser_media_mute">Mute</string>
+    <string name="browser_media_loop">Loop</string>
+    <string name="browser_media_speed">Speed %1$s</string>
+    <string name="browser_media_load_failed">Could not display this file</string>
+    <string name="browser_media_dimensions">Dimensions</string>
+    <string name="browser_media_duration">Duration</string>
+    <string name="browser_media_bitrate">Bitrate</string>
+    <string name="browser_media_artist">Artist</string>
+    <string name="browser_media_album">Album</string>
 </resources>

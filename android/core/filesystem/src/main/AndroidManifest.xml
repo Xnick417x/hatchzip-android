@@ -15,12 +15,12 @@
 
     <application>
         <service
-            android:name="dev.hatchzip.files.FileOperationService"
+            android:name="io.github.xnick417x.hatch.files.FileOperationService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name="dev.hatchzip.files.LocalFtpService"
+            android:name="io.github.xnick417x.hatch.files.LocalFtpService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 

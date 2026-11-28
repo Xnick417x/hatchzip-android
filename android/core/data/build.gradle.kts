@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.hatchzip.data"
+    namespace = "io.github.xnick417x.hatch.data"
 }
 
 dependencies {

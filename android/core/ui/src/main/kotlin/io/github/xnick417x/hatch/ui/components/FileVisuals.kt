@@ -1,0 +1,236 @@
+package io.github.xnick417x.hatch.ui.components
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import io.github.xnick417x.hatch.files.FileKind
+import io.github.xnick417x.hatch.ui.theme.FileTints
+import io.github.xnick417x.hatch.ui.theme.LocalResolvedTheme
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+fun FileKind.icon(): ImageVector = when (this) {
+    FileKind.FOLDER -> Icons.Filled.Folder
+    FileKind.ARCHIVE -> Icons.Outlined.FolderZip
+    FileKind.IMAGE -> Icons.Outlined.Image
+    FileKind.VIDEO -> Icons.Outlined.VideoFile
+    FileKind.AUDIO -> Icons.Outlined.AudioFile
+    FileKind.PDF -> Icons.Outlined.PictureAsPdf
+    FileKind.DOCUMENT -> Icons.Outlined.Description
+    FileKind.SPREADSHEET -> Icons.Outlined.TableChart
+    FileKind.PRESENTATION -> Icons.Outlined.Slideshow
+    FileKind.TEXT -> Icons.AutoMirrored.Outlined.TextSnippet
+    FileKind.CODE -> Icons.Outlined.Code
+    FileKind.APK -> Icons.Outlined.Android
+    FileKind.FONT -> Icons.Outlined.FontDownload
+    FileKind.EBOOK -> Icons.AutoMirrored.Outlined.MenuBook
+    FileKind.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile
+}
+
+@Composable
+fun FileKind.tint(): Color {
+    val dark = LocalResolvedTheme.current.dark
+    return when (this) {
+        FileKind.FOLDER -> if (dark) FileTints.folderDark else FileTints.folderLight
+        FileKind.ARCHIVE -> if (dark) FileTints.archiveDark else FileTints.archiveLight
+        FileKind.IMAGE -> if (dark) FileTints.imageDark else FileTints.imageLight
+        FileKind.VIDEO -> if (dark) FileTints.videoDark else FileTints.videoLight
+        FileKind.AUDIO -> if (dark) FileTints.audioDark else FileTints.audioLight
+        FileKind.PDF -> if (dark) FileTints.pdfDark else FileTints.pdfLight
+        FileKind.PRESENTATION -> if (dark) FileTints.videoDark else FileTints.videoLight
+        FileKind.DOCUMENT, FileKind.TEXT, FileKind.EBOOK -> if (dark) FileTints.documentDark else FileTints.documentLight
+        FileKind.SPREADSHEET, FileKind.APK -> if (dark) FileTints.apkDark else FileTints.apkLight
+        FileKind.CODE -> if (dark) FileTints.codeDark else FileTints.codeLight
+        FileKind.FONT, FileKind.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+// Draws a file type icon on a tinted circle, or a check mark when selected.
+@Composable
+fun FileIcon(
+    kind: FileKind,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    selected: Boolean = false,
+) {
+    val dark = LocalResolvedTheme.current.dark
+    val tint = kind.tint()
+    val bgAlpha = if (kind == FileKind.ARCHIVE) 0.22f else 0.14f
+    val iconTint = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        kind == FileKind.OTHER -> if (dark) FileTints.unknownIconDark else FileTints.unknownIconLight
+        else -> tint
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (selected) MaterialTheme.colorScheme.primary else tint.copy(alpha = bgAlpha)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (selected) Icons.Filled.Check else kind.icon(),
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(size * 0.55f),
+        )
+    }
+}
+
+// Renders an image, video frame, or APK app icon, falling back to the type icon.
+@Composable
+fun FileThumbnail(
+    path: String,
+    kind: FileKind,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.small,
+) {
+    if (selected || !enabled) {
+        FileIcon(kind, modifier, size, selected)
+        return
+    }
+    if (kind == FileKind.APK && path.endsWith(".apk", ignoreCase = true)) {
+        val context = LocalContext.current
+        var bitmap by remember(path) { mutableStateOf(ApkIconCache.get(path)) }
+        LaunchedEffect(path) {
+            if (bitmap == null) {
+                bitmap = withContext(Dispatchers.IO) { loadApkIcon(context, path) }
+            }
+        }
+        val loaded = bitmap
+        if (loaded != null) {
+            Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+                Image(
+                    bitmap = loaded,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(size * 0.80f).clip(shape),
+                )
+            }
+        } else {
+            FileIcon(kind, modifier, size, selected = false)
+        }
+        return
+    }
+    if (kind != FileKind.IMAGE && kind != FileKind.VIDEO) {
+        FileIcon(kind, modifier, size, selected)
+        return
+    }
+    val context = LocalContext.current
+    SubcomposeAsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(File(path))
+            .size(256)
+            .crossfade(true)
+            .build(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.size(size).clip(shape),
+        loading = { FileIcon(kind, Modifier.fillMaxSize(), size) },
+        error = { FileIcon(kind, Modifier.fillMaxSize(), size) },
+    )
+}
+
+// Small in-memory LRU cache for extracted APK launcher icons.
+private object ApkIconCache {
+    private val cache = LruCache<String, ImageBitmap>(128)
+    fun get(path: String): ImageBitmap? = synchronized(cache) { cache.get(path) }
+    fun put(path: String, bmp: ImageBitmap) = synchronized(cache) { cache.put(path, bmp) }
+}
+
+// Extracts and caches the embedded launcher icon from an APK archive.
+private fun loadApkIcon(context: Context, path: String): ImageBitmap? = runCatching {
+    val pm = context.packageManager
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageArchiveInfo(path, 0)
+    } ?: return null
+    val appInfo = info.applicationInfo ?: return null
+    appInfo.sourceDir = path
+    appInfo.publicSourceDir = path
+    val drawable = appInfo.loadIcon(pm) ?: return null
+    val bmp = drawableToBitmap(drawable, 128).asImageBitmap()
+    ApkIconCache.put(path, bmp)
+    bmp
+}.getOrNull()
+
+private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    drawable.setBounds(0, 0, sizePx, sizePx)
+    drawable.draw(canvas)
+    return bmp
+}
+
+// A small badge, such as "Half extracted", on a row.
+@Composable
+fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.tertiaryContainer) {
+    Box(
+        modifier
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(color)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        androidx.compose.material3.Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+    }
+}

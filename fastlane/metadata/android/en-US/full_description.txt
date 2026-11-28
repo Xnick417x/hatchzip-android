@@ -1,7 +1,8 @@
-HatchZip is a Material 3 Android file manager that extracts archives in place. The archive shrinks as your files are unpacked, so you only need free space for the extracted files instead of double the space.
+Hatch for Android is an unofficial, free and open-source Material 3 file manager built on the HatchZip engine (https://github.com/xevrion/hatchzip). Archives shrink in place as your files are unpacked, so you only need free space for the extracted files instead of double the space.
 
 Extracting (FOSS build):
-- ZIP, 7z, TAR, .tar.gz, .tar.bz2, .tar.xz, .tar.zst, .tar.lz4, single-stream compressed files, and split archives (.001, .z01)
+- ZIP, 7z, TAR, .tar.gz, .tar.bz2, .tar.xz, .tar.zst, .tar.lz4, double-compressed streams, and split archives (.001, .z01)
+- Extract here, Extract to folder, or Extract to… any destination
 - Verifies available space before starting and keeps a safety margin throughout
 - Pause and resume cleanly, or restore a half-extracted archive back into a standard archive
 - Extract individual files or folders directly from inside an archive
@@ -12,6 +13,10 @@ Compressing:
 - Create ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream archives
 - Select compression levels and optional password encryption (AES-256, AES-128, ZipCrypto)
 
+Built-in viewers & editor:
+- Swipeable image, video, and audio viewer with pinch-zoom, rotate, scrubbing, playback speed, loop, mute, and details sheet
+- Built-in text editor (find, word wrap, save) and offline HTML viewer
+
 Managing files & network transfers:
 - Internal storage, SD cards, USB drives, and App Storage (SAF)
 - Copy, cut, paste, move, rename, delete, share, search, sort, Trash with undo, APK icons, and dual-pane tablet layout
@@ -21,4 +26,5 @@ Managing files & network transfers:
 Private & free software:
 Zero ads, zero analytics, zero telemetry, and zero non-free UnRAR code. Network permissions are used strictly for user-configured FTP/SFTP servers and the optional local Wi-Fi FTP server.
 
-Based on upstream HatchZip (https://github.com/xevrion/hatchzip).
+Unofficial community Android app — built on HatchZip (https://github.com/xevrion/hatchzip).
+Source code & releases: https://github.com/Xnick417x/hatchzip-android/releases

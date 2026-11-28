@@ -1,0 +1,161 @@
+package io.github.xnick417x.hatch.feature.archive
+
+import io.github.xnick417x.hatch.engine.ArchiveEntry
+import io.github.xnick417x.hatch.engine.ArchiveInfo
+import io.github.xnick417x.hatch.engine.ArchiveState
+import io.github.xnick417x.hatch.engine.ErrorKind
+import io.github.xnick417x.hatch.engine.SpacePlan
+import io.github.xnick417x.hatch.engine.TaskState
+
+// Where a fresh extraction puts its files.
+enum class Destination {
+    // Next to the archive; only offered when everything sits under one name at its top.
+    HERE,
+
+    // The folder named after the archive.
+    NEW_FOLDER,
+
+    // A folder the person picked; the files go straight into it.
+    CUSTOM,
+}
+
+// What the screen as a whole is showing.
+sealed interface ArchiveStatus {
+    // [fraction] is set while a compressed tar is read in full, null while it simply opens.
+    data class Opening(val fraction: Float? = null) : ArchiveStatus
+
+    data class Password(val wrong: Boolean) : ArchiveStatus
+
+    data class Failed(
+        val kind: ErrorKind,
+        val message: String,
+        // A RAR archive on a build without RAR support.
+        val needsRarBuild: Boolean,
+    ) : ArchiveStatus
+
+    // The native engine could not be loaded, so nothing can be opened.
+    data class Unavailable(val reason: String?) : ArchiveStatus
+
+    // Open and browsable; [ArchiveUiState.info] is set.
+    data object Ready : ArchiveStatus
+
+    // A task for this archive is queued or running, so it is not opened meanwhile.
+    data class Busy(val task: TaskState) : ArchiveStatus
+
+    // The task this screen watched extracted everything.
+    data class Extracted(val output: String?, val keptArchive: Boolean) : ArchiveStatus
+}
+
+data class ContentsState(
+    // From the archive's top, "" for the top itself.
+    val dir: String = "",
+    // Null while the folder loads.
+    val entries: List<ArchiveEntry>? = null,
+    val error: String? = null,
+) {
+    val atTop: Boolean get() = dir.isEmpty()
+}
+
+data class SearchState(
+    val active: Boolean = false,
+    val query: String = "",
+    // Null until a search ran for [query].
+    val results: List<ArchiveEntry>? = null,
+    val running: Boolean = false,
+    val error: String? = null,
+)
+
+data class ExtractOptions(
+    val destination: Destination,
+    val customFolder: String?,
+    // "Next to the archive" makes sense: the archive has one folder or file at its top.
+    val hereAvailable: Boolean,
+    // Where "Next to the archive" ends up, such as Download/Photos.
+    val hereResult: String?,
+    val hereOutput: String,
+    val newFolder: String,
+    val keepArchive: Boolean,
+    // The archive can't be extracted in place, so it is always kept.
+    val keepForced: Boolean,
+    val verifyFirst: Boolean,
+    val keepFree: Long,
+) {
+    // The folder the space plan is worked out for.
+    val planOutput: String?
+        get() = when (destination) {
+            Destination.HERE -> hereOutput
+            Destination.NEW_FOLDER -> newFolder
+            Destination.CUSTOM -> customFolder
+        }
+}
+
+data class PlanState(
+    val loading: Boolean = false,
+    val plan: SpacePlan? = null,
+    val error: String? = null,
+)
+
+// Why the main button can't be pressed right now.
+enum class StartBlock {
+    NO_ACCESS,
+    STARTING,
+    NO_FOLDER,
+    PLANNING,
+    NO_SPACE,
+    REFUSED,
+}
+
+data class ArchiveUiState(
+    val path: String,
+    val title: String,
+    val status: ArchiveStatus,
+    // Kept after the session closes, so the header still has something to show.
+    val info: ArchiveInfo? = null,
+    val contents: ContentsState = ContentsState(),
+    val search: SearchState = SearchState(),
+    val options: ExtractOptions? = null,
+    val plan: PlanState = PlanState(),
+    val passwordDraft: String = "",
+    val hasAccess: Boolean = true,
+    val starting: Boolean = false,
+    val extractingEntry: String? = null,
+) {
+    val archiveState: ArchiveState? get() = info?.state
+
+    val verdict: SpaceVerdict?
+        get() = plan.plan?.let { spaceVerdict(it, inPlaceAllowed = options?.keepForced != true) }
+
+    // Why Extract, Continue or Finish is disabled, or null when it can be pressed.
+    val startBlock: StartBlock?
+        get() {
+            if (!hasAccess) return StartBlock.NO_ACCESS
+            if (starting) return StartBlock.STARTING
+            val state = archiveState ?: return StartBlock.PLANNING
+            if (state == ArchiveState.ORPHAN) return null
+            val opts = options ?: return StartBlock.PLANNING
+            if (state == ArchiveState.FRESH && opts.destination == Destination.CUSTOM && opts.customFolder == null) {
+                return StartBlock.NO_FOLDER
+            }
+            if (plan.loading) return StartBlock.PLANNING
+            val p = plan.plan ?: return null
+            if (p.refusal != null) return StartBlock.REFUSED
+            if (!p.fits) return StartBlock.NO_SPACE
+            return null
+        }
+
+    // Testing reads the archive and changes nothing, so it only needs access.
+    val testBlock: StartBlock?
+        get() = when {
+            !hasAccess -> StartBlock.NO_ACCESS
+            starting -> StartBlock.STARTING
+            else -> null
+        }
+}
+
+// One-off things the screen does, outside its state.
+sealed interface ArchiveEffect {
+    data object Close : ArchiveEffect
+    data class OpenTask(val id: Long) : ArchiveEffect
+    data class OpenFile(val path: String, val name: String) : ArchiveEffect
+    data class Message(val text: String) : ArchiveEffect
+}

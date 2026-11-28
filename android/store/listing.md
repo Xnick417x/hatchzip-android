@@ -4,20 +4,21 @@ Text for the Play Console, kept here so it changes with the app. Limits are Play
 
 ## Title
 
-HatchZip: Files and Unzip
+Hatch: Files & Unzip
 
 ## Short description
 
-File manager that extracts huge ZIP, 7z and RAR files without double the space.
+Unofficial Android file manager built on HatchZip — unzip without double space.
 
 ## Full description
 
-HatchZip is a Material 3 file manager that extracts archives in place. The archive shrinks as your files come out, so you only need free space for the extracted files, not for the archive and the files at the same time.
+Hatch for Android is an unofficial, free and open-source Material 3 file manager built on the HatchZip engine (https://github.com/xevrion/hatchzip). Archives shrink in place as your files come out, so you only need free space for the extracted files — not for both the archive and the files at the same time.
 
-A 30 GB download that unpacks to 35 GB needs 65 GB free with other unzip apps. HatchZip needs a little over 35 GB.
+A 30 GB download that unpacks to 35 GB needs 65 GB free with other unzip apps. Hatch needs a little over 35 GB.
 
 Extracting
-- ZIP, 7z, RAR, TAR, .tar.gz, .tar.bz2, .tar.xz, .tar.zst, .tar.lz4, single-stream compressed files, and split archives (.001, .part1.rar, .r00, .z01)
+- ZIP, 7z, RAR, TAR, .tar.gz, .tar.bz2, .tar.xz, .tar.zst, .tar.lz4, double-compressed streams, and split archives (.001, .part1.rar, .r00, .z01)
+- Extract here, Extract to folder, or Extract to… any destination
 - Checks that everything fits before changing anything and keeps a safety margin of free space throughout
 - Pause at any time or resume automatically if Android stops the task — even after a restart
 - Restore a paused in-place extraction back into a normal archive that any app can open
@@ -30,6 +31,10 @@ Compressing
 - Compress files and folders into ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream formats
 - Choose compression levels (Store through Maximum)
 - Optional password encryption with AES-256, AES-128, or ZipCrypto
+
+Built-in viewers & editor
+- Swipeable image, video, and audio viewer with pinch-to-zoom, rotate, Fit/Fill, playback speed, loop, mute, scrubbing, and media metadata details
+- Built-in text editor (with find, word wrap, and save) and offline HTML viewer
 
 Managing files
 - Internal storage, SD cards, USB drives, and App Storage (SAF) for apps like Termux and emulators
@@ -48,10 +53,10 @@ Made for every screen
 - Light and dark themes following the system, dynamic Material You colors, pure black for OLED screens, and high contrast
 
 Private by design
-HatchZip contains no ads, analytics, or telemetry. It collects nothing and shares nothing. All Files Access is required for core file management and to shrink archive files in place during extraction. Network permissions are used strictly when you connect to your own FTP/FTPS/SFTP servers or start the optional local Wi-Fi FTP server.
+Hatch contains no ads, analytics, or telemetry. It collects nothing and shares nothing. All Files Access is required for core file management and to shrink archive files in place during extraction. Network permissions are used strictly when you connect to your own FTP/FTPS/SFTP servers or start the optional local Wi-Fi FTP server.
 
-Free and open source: https://github.com/Xnick417x/hatchzip-android
-Based on upstream HatchZip: https://github.com/xevrion/hatchzip
+Unofficial community Android app — built on HatchZip: https://github.com/xevrion/hatchzip
+Source code & releases (with SHA-256 checksums): https://github.com/Xnick417x/hatchzip-android/releases
 
 ## Category and tags
 
@@ -73,13 +78,13 @@ Category: Tools. Tags: File manager, Utilities.
 
 - Core feature: full local file management, and extracting archives in place, which truncates the archive file directly on disk while it is extracted.
 - Why scoped storage is not enough: the Storage Access Framework provides streams rather than direct file descriptors that can be truncated in place, and a full file manager must browse and manage files across local storage volumes.
-- Video: open HatchZip, browse internal storage, copy and delete a file, open an archive, extract it in place, and show the archive shrinking in the Tasks tab.
+- Video: open Hatch, browse internal storage, copy and delete a file, open an archive, extract it in place, and show the archive shrinking in the Tasks tab.
 
 ## Request install packages declaration
 
 - Permitted category: File sharing, transfer, or management.
-- Core feature: HatchZip is a full local file manager and archive manager; when the user explicitly taps an `.apk` file in local storage or inside an archive, HatchZip hands it to Android's system Package Installer.
-- Video: browse to an `.apk` file in HatchZip, tap it, and show Android's system Package Installer prompt appearing (do not demonstrate self-updating the Play Store build).
+- Core feature: Hatch is a full local file manager and archive manager; when the user explicitly taps an `.apk` file in local storage or inside an archive, Hatch hands it to Android's system Package Installer.
+- Video: browse to an `.apk` file in Hatch, tap it, and show Android's system Package Installer prompt appearing (do not demonstrate self-updating the Play Store build).
 
 ## Foreground service declaration
 
@@ -99,5 +104,5 @@ Phone portrait (minimum 2 required for Play; recommended 4–6), plus optional 7
 2. File browser with multi-selection and paste/action bar
 3. Archive viewer showing contents and in-place space plan
 4. Tasks tab showing an active in-place extraction shrinking an archive
-5. Network tab showing FTP/SFTP servers and local Wi-Fi FTP server
-6. Dual-pane layout on a tablet or Settings in dark/OLED theme
+5. Built-in image/video viewer or text editor
+6. Network tab showing FTP/SFTP servers and local Wi-Fi FTP server

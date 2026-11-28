@@ -2,7 +2,7 @@ plugins {
     `kotlin-dsl`
 }
 
-group = "dev.hatchzip.buildlogic"
+group = "io.github.xnick417x.hatch.buildlogic"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17

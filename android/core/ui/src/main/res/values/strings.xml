@@ -21,7 +21,7 @@
 
     <!-- All files access -->
     <string name="ui_access_title">Allow access to your files</string>
-    <string name="ui_access_body">HatchZip shrinks an archive while it extracts it, so it needs to change the archive file itself. Android only allows that with All files access. HatchZip has no analytics or telemetry; network access is used only for FTP or SFTP servers you connect to.</string>
+    <string name="ui_access_body">Hatch shrinks an archive while it extracts it, so it needs to change the archive file itself. Android only allows that with All files access. Hatch has no analytics or telemetry; network access is used only for FTP or SFTP servers you connect to.</string>
     <string name="ui_access_allow">Allow</string>
 
     <!-- Formats -->
