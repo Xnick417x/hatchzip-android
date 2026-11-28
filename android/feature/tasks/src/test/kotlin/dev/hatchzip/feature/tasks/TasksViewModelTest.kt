@@ -118,9 +118,23 @@ class TasksViewModelTest {
         ops.operations.value = listOf(OperationState(1, FileOperation.Delete(listOf("/a")), OperationStatus.DONE))
         val vm = vm()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-        assertTrue(vm.state.first { !it.loading }.canClearFinished)
+        val s = vm.state.first { !it.loading }
+        assertTrue(s.canClearFinished)
+        assertTrue(s.canClearFinishedOperations)
         vm.clearFinished()
         assertEquals(listOf("clearFinished"), tasks.calls)
+        assertEquals(listOf("clearFinished"), ops.calls)
+    }
+
+    @Test
+    fun clearFinishedOperationsOnlyClearsOperations() = runTest {
+        tasks.tasks.value = listOf(extractTask(1, phase = TaskPhase.EXTRACTED))
+        ops.operations.value = listOf(OperationState(1, FileOperation.Delete(listOf("/a")), OperationStatus.DONE))
+        val vm = vm()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        assertTrue(vm.state.first { !it.loading }.canClearFinishedOperations)
+        vm.clearFinishedOperations()
+        assertTrue(tasks.calls.isEmpty())
         assertEquals(listOf("clearFinished"), ops.calls)
     }
 

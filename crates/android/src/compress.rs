@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Cursor, Read, Write};
 use std::num::NonZeroU64;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -445,26 +445,229 @@ fn safe_rel_path(raw: &Path) -> Result<PathBuf> {
     Ok(clean)
 }
 
-fn unpack_tar_stream<R: Read>(reader: R, out_dir: &Path, state: &CompressState) -> Result<()> {
+fn unpack_tar_stream<R: Read>(
+    reader: R,
+    out_dir: &Path,
+    stop: &AtomicBool,
+) -> Result<()> {
     fs::create_dir_all(out_dir)?;
     let mut archive = tar::Archive::new(reader);
     for entry in archive.entries()? {
-        check_stop(state)?;
+        if stop.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+        }
         let mut entry = entry?;
-        let rel = safe_rel_path(&entry.path()?)?;
+        let Ok(rel) = safe_rel_path(&entry.path()?) else {
+            continue;
+        };
         let target = out_dir.join(&rel);
-        if entry.header().entry_type().is_dir() {
+        let etype = entry.header().entry_type();
+        if etype.is_dir() {
             fs::create_dir_all(&target)?;
-        } else if entry.header().entry_type().is_file() {
+        } else if etype.is_file() {
             if let Some(p) = target.parent() {
                 fs::create_dir_all(p)?;
             }
             let mut out = BufWriter::new(File::create(&target)?);
-            io::copy(&mut entry, &mut out)?;
+            let mut buf = [0u8; 64 * 1024];
+            loop {
+                if stop.load(Ordering::Relaxed) {
+                    return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+                }
+                let n = entry.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                out.write_all(&buf[..n])?;
+            }
             out.flush()?;
         }
     }
     Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StreamCodec {
+    Gz,
+    Bz2,
+    Xz,
+    Zst,
+    Lz4,
+}
+
+fn detect_stream_magic(head: &[u8]) -> Option<StreamCodec> {
+    if head.len() >= 6 && head.starts_with(b"\xFD7zXZ\x00") {
+        return Some(StreamCodec::Xz);
+    }
+    if head.len() >= 2 && head.starts_with(b"\x1F\x8B") {
+        return Some(StreamCodec::Gz);
+    }
+    if head.len() >= 3 && head.starts_with(b"BZh") {
+        return Some(StreamCodec::Bz2);
+    }
+    if head.len() >= 4 {
+        let magic = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
+        if magic == 0xFD2F_B528 || (magic & 0xFFFF_FFF0) == 0x184D_2A50 {
+            return Some(StreamCodec::Zst);
+        }
+        if magic == 0x184D_2204 {
+            return Some(StreamCodec::Lz4);
+        }
+    }
+    None
+}
+
+fn codec_from_name(lower: &str) -> Option<(StreamCodec, &'static str, bool)> {
+    for (ext, codec) in [
+        (".tar.xz", StreamCodec::Xz),
+        (".txz", StreamCodec::Xz),
+        (".tar.gz", StreamCodec::Gz),
+        (".tgz", StreamCodec::Gz),
+        (".taz", StreamCodec::Gz),
+        (".tar.bz2", StreamCodec::Bz2),
+        (".tbz2", StreamCodec::Bz2),
+        (".tbz", StreamCodec::Bz2),
+        (".tar.zst", StreamCodec::Zst),
+        (".tzst", StreamCodec::Zst),
+        (".tar.lz4", StreamCodec::Lz4),
+        (".tlz4", StreamCodec::Lz4),
+    ] {
+        if lower.ends_with(ext) {
+            return Some((codec, ext, true));
+        }
+    }
+    for (ext, codec) in [
+        (".xz", StreamCodec::Xz),
+        (".gz", StreamCodec::Gz),
+        (".bz2", StreamCodec::Bz2),
+        (".zst", StreamCodec::Zst),
+        (".lz4", StreamCodec::Lz4),
+    ] {
+        if lower.ends_with(ext) {
+            return Some((codec, ext, false));
+        }
+    }
+    None
+}
+
+fn wrap_stream_decoder<'a>(
+    codec: StreamCodec,
+    reader: Box<dyn Read + 'a>,
+) -> Result<Box<dyn Read + 'a>> {
+    Ok(match codec {
+        StreamCodec::Gz => Box::new(flate2::read::GzDecoder::new(reader)),
+        StreamCodec::Bz2 => Box::new(bzip2::read::BzDecoder::new(reader)),
+        StreamCodec::Xz => Box::new(lzma_rust2::XzReader::new(reader, true)),
+        StreamCodec::Zst => Box::new(zstd::stream::read::Decoder::new(reader)?),
+        StreamCodec::Lz4 => Box::new(lz4_flex::frame::FrameDecoder::new(reader)),
+    })
+}
+
+fn read_up_to(r: &mut dyn Read, buf: &mut [u8]) -> io::Result<usize> {
+    let mut n = 0;
+    while n < buf.len() {
+        match r.read(&mut buf[n..])? {
+            0 => break,
+            k => n += k,
+        }
+    }
+    Ok(n)
+}
+
+fn looks_like_tar(head: &[u8]) -> bool {
+    if head.len() < 512 || head[0] == 0 {
+        return false;
+    }
+    if &head[257..262] == b"ustar" {
+        return true;
+    }
+    let chk_field = &head[148..156];
+    let chk_str = std::str::from_utf8(chk_field)
+        .unwrap_or("")
+        .trim_matches(|c: char| c == '\0' || c.is_ascii_whitespace());
+    let Ok(expected) = u32::from_str_radix(chk_str, 8) else {
+        return false;
+    };
+    let sum: u32 = head
+        .iter()
+        .enumerate()
+        .map(|(i, &b)| if (148..156).contains(&i) { 32u32 } else { u32::from(b) })
+        .sum();
+    sum == expected
+}
+
+pub fn is_compressed_tar(path: &Path) -> bool {
+    let lower = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    codec_from_name(&lower).is_some_and(|(_, _, is_tar)| is_tar)
+}
+
+fn extract_stream_reader<'a>(
+    mut stream: Box<dyn Read + 'a>,
+    name: &str,
+    out_dir: &Path,
+    stop: &AtomicBool,
+    initial_codec: StreamCodec,
+    suffix: &str,
+    name_is_tar: bool,
+) -> Result<String> {
+    stream = wrap_stream_decoder(initial_codec, stream)?;
+    let mut head = vec![0u8; 512];
+    let mut n = read_up_to(&mut *stream, &mut head)?;
+    head.truncate(n);
+
+    // Unwrap nested stream compression layers (e.g. .tar.xz.gz) up to 3 levels deep.
+    for _ in 0..3 {
+        if let Some(inner_codec) = detect_stream_magic(&head) {
+            let chained: Box<dyn Read + 'a> = Box::new(Cursor::new(head).chain(stream));
+            stream = wrap_stream_decoder(inner_codec, chained)?;
+            head = vec![0u8; 512];
+            n = read_up_to(&mut *stream, &mut head)?;
+            head.truncate(n);
+        } else {
+            break;
+        }
+    }
+
+    let is_tar = name_is_tar || looks_like_tar(&head);
+    let chained = Cursor::new(head).chain(stream);
+    if is_tar {
+        unpack_tar_stream(chained, out_dir, stop)?;
+        return Ok(out_dir.to_string_lossy().into_owned());
+    }
+
+    let out_name = name
+        .get(..name.len().saturating_sub(suffix.len()))
+        .filter(|s| !s.is_empty())
+        .unwrap_or("extracted");
+    fs::create_dir_all(out_dir)?;
+    let target = out_dir.join(out_name);
+    let tmp = out_dir.join(format!(".{out_name}.hatchzip-extract"));
+    let res = (|| -> Result<()> {
+        let mut out = BufWriter::new(File::create(&tmp)?);
+        let mut chained = chained;
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+            }
+            let read = chained.read(&mut buf)?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buf[..read])?;
+        }
+        out.flush()?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    fs::rename(&tmp, &target)?;
+    Ok(target.to_string_lossy().into_owned())
 }
 
 pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64) -> Result<String> {
@@ -479,59 +682,58 @@ pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64) -> Result
         .to_string_lossy()
         .to_string();
     let lower = name.to_ascii_lowercase();
-    let reader = ProgressReader::new(BufReader::new(file), state.clone());
-
-    if lower.ends_with(".tar.lz4") || lower.ends_with(".tlz4") {
-        let dec = lz4_flex::frame::FrameDecoder::new(reader);
-        unpack_tar_stream(dec, &out_dir, &state)?;
-        return Ok(out_dir.to_string_lossy().into_owned());
-    }
-
-    let suffix = [".gz", ".bz2", ".xz", ".zst", ".lz4"]
-        .into_iter()
-        .find(|ext| lower.ends_with(ext))
+    let (codec, suffix, name_is_tar) = codec_from_name(&lower)
         .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
-    let out_name = name
-        .get(..name.len().saturating_sub(suffix.len()))
-        .filter(|s| !s.is_empty())
-        .unwrap_or("extracted");
-    fs::create_dir_all(&out_dir)?;
-    let target = out_dir.join(out_name);
-    let tmp = out_dir.join(format!(".{out_name}.hatchzip-extract"));
-    let res = (|| -> Result<()> {
-        let mut out = BufWriter::new(File::create(&tmp)?);
-        match suffix {
-            ".gz" => {
-                let mut dec = flate2::read::GzDecoder::new(reader);
-                io::copy(&mut dec, &mut out)?;
-            }
-            ".bz2" => {
-                let mut dec = bzip2::read::BzDecoder::new(reader);
-                io::copy(&mut dec, &mut out)?;
-            }
-            ".xz" => {
-                let mut dec = lzma_rust2::XzReader::new(reader, true);
-                io::copy(&mut dec, &mut out)?;
-            }
-            ".zst" => {
-                let mut dec = zstd::stream::read::Decoder::new(reader)?;
-                io::copy(&mut dec, &mut out)?;
-            }
-            ".lz4" => {
-                let mut dec = lz4_flex::frame::FrameDecoder::new(reader);
-                io::copy(&mut dec, &mut out)?;
-            }
-            _ => unreachable!(),
+    let reader: Box<dyn Read> = Box::new(ProgressReader::new(BufReader::new(file), state.clone()));
+    extract_stream_reader(reader, &name, &out_dir, &state.stop, codec, suffix, name_is_tar)
+}
+
+struct CounterReader<R> {
+    inner: R,
+    counters: Arc<hatchzip_driver::Counters>,
+}
+
+impl<R: Read> Read for CounterReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.counters.stop.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"));
         }
-        out.flush()?;
-        Ok(())
-    })();
-    if let Err(e) = res {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
+        let n = self.inner.read(buf)?;
+        if n > 0 {
+            self.counters.done.fetch_add(n as u64, Ordering::Relaxed);
+        }
+        Ok(n)
     }
-    fs::rename(&tmp, &target)?;
-    Ok(target.to_string_lossy().into_owned())
+}
+
+// Fallback streaming extractor for compressed tars that hatchzip-core refuses (e.g. SHA-256 or multi-stream xz).
+pub fn extract_compressed_tar_fallback(
+    archive: &Path,
+    out_dir: &Path,
+    counters: &Arc<hatchzip_driver::Counters>,
+) -> Result<bool> {
+    let file = File::open(archive).with_context(|| format!("opening {}", archive.display()))?;
+    let len = file.metadata()?.len();
+    counters.total.store(len, Ordering::Relaxed);
+    counters.done.store(0, Ordering::Relaxed);
+    counters.archive.store(0, Ordering::Relaxed);
+    let name = archive
+        .file_name()
+        .ok_or_else(|| anyhow!("invalid archive name"))?
+        .to_string_lossy()
+        .to_string();
+    let lower = name.to_ascii_lowercase();
+    let (codec, suffix, name_is_tar) = codec_from_name(&lower)
+        .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
+    let reader: Box<dyn Read> = Box::new(CounterReader {
+        inner: BufReader::new(file),
+        counters: counters.clone(),
+    });
+    match extract_stream_reader(reader, &name, out_dir, &counters.stop, codec, suffix, name_is_tar) {
+        Ok(_) => Ok(true),
+        Err(e) if e.chain().filter_map(|c| c.downcast_ref::<io::Error>()).any(|io| io.kind() == io::ErrorKind::Interrupted) => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 #[cfg(test)]
@@ -581,18 +783,45 @@ mod tests {
             op_free(id);
         }
 
-        // Verify tar.lz4 round-trip extraction.
-        let unpack = tmp.path().join("unpacked-lz4");
+        // Verify tar.lz4 and tar.xz round-trip extraction.
+        for (ext, dir_name) in [("out.tar.lz4", "unpacked-lz4"), ("out.tar.xz", "unpacked-xz")] {
+            let unpack = tmp.path().join(dir_name);
+            let id = op_new();
+            extract_extra(
+                &tmp.path().join(ext).to_string_lossy(),
+                &unpack.to_string_lossy(),
+                id,
+            )
+            .unwrap();
+            op_free(id);
+            assert_eq!(
+                fs::read(unpack.join("sample/hello.txt")).unwrap(),
+                b"hello hatchzip world"
+            );
+        }
+
+        // Verify double-compressed .tar.xz.gz unpacks all layers directly to files.
+        let double_path = tmp.path().join("double.tar.xz.gz");
+        {
+            let xz_bytes = fs::read(tmp.path().join("out.tar.xz")).unwrap();
+            let mut gz = flate2::write::GzEncoder::new(
+                File::create(&double_path).unwrap(),
+                flate2::Compression::fast(),
+            );
+            gz.write_all(&xz_bytes).unwrap();
+            gz.finish().unwrap();
+        }
+        let unpack_double = tmp.path().join("unpacked-double");
         let id = op_new();
         extract_extra(
-            &tmp.path().join("out.tar.lz4").to_string_lossy(),
-            &unpack.to_string_lossy(),
+            &double_path.to_string_lossy(),
+            &unpack_double.to_string_lossy(),
             id,
         )
         .unwrap();
         op_free(id);
         assert_eq!(
-            fs::read(unpack.join("sample/hello.txt")).unwrap(),
+            fs::read(unpack_double.join("sample/hello.txt")).unwrap(),
             b"hello hatchzip world"
         );
     }

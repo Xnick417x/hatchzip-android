@@ -15,7 +15,7 @@ use hatchzip_core::archive::storage::Reads;
 use hatchzip_core::archive::{PasswordNeeded, WrongPassword};
 use hatchzip_core::engine::{self, Job, Outcome, Progress, Run};
 use hatchzip_core::journal::{Journal, Paths};
-use hatchzip_core::session::{self, SpacePlan, State};
+use hatchzip_core::session::{self, Output, SpacePlan, State};
 
 #[derive(Default)]
 pub struct Counters {
@@ -214,7 +214,7 @@ struct Secret<'a> {
 fn open(
     primary: &Path,
     paths: &Paths,
-    output: Option<PathBuf>,
+    output: Output,
     writable: bool,
     secret: Secret,
     counters: &Counters,
@@ -275,7 +275,11 @@ fn extract(
     }
     // "Extract here" opens for the folder named after the archive, the safe
     // choice, and moves next to the archive once its contents allow.
-    let output = if here { None } else { output };
+    let output = if here {
+        Output::Default
+    } else {
+        output.map_or(Output::Default, Output::Named)
+    };
     let (job, journal) = match open(&primary, &paths, output, true, secret, counters, send)? {
         State::Orphan(mut journal) => {
             let _warning = engine::finish_orphaned(&mut journal, &paths)?;
@@ -303,12 +307,7 @@ fn extract(
                 }
                 _ => out,
             };
-            if !keep_archive && let Some(why) = job.in_place_refusal() {
-                anyhow::bail!(
-                    "{why}. Turn off \"Remove the archive during extraction\" to extract it and \
-                     keep the archive"
-                );
-            }
+            let keep_archive = keep_archive || job.in_place_refusal().is_some();
             let found = session::existing(&job, &out)?;
             let choices = if found.is_empty() {
                 None
@@ -393,7 +392,7 @@ fn test(
 ) -> Result<()> {
     send(Update::Checking);
     let (primary, paths) = session::locate(archive)?;
-    let job = match open(&primary, &paths, None, false, secret, counters, send)? {
+    let job = match open(&primary, &paths, Output::Default, false, secret, counters, send)? {
         State::Fresh(job, _) => job,
         _ => bail!(
             "this archive is partially extracted and cannot be tested. Resume or restore it first"

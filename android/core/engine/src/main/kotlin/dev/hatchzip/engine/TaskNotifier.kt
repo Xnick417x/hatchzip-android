@@ -14,12 +14,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-// Says how each task ended. Lives as long as the process, not the service, which stops the moment the last task does. While the app is on screen the app shows the result itself, so only failures and pauses notify then.
-class TaskNotifier(private val context: Context, tasks: TaskRepository) {
+// Says how each task ended. Lives as long as the process using applicationContext only, never an Activity or Service.
+class TaskNotifier(context: Context, tasks: TaskRepository) {
+    private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
-        ExtractionService.createChannels(context)
+        ExtractionService.createChannels(this.context)
         scope.launch { tasks.finished.collect { onFinished(it.task) } }
         // A run waits for a password or a choice about files in the way. With the app in the background nobody would see the question, so say there is one.
         scope.launch {
@@ -30,29 +31,24 @@ class TaskNotifier(private val context: Context, tasks: TaskRepository) {
                 ?: flowOf(false)
             combine(tasks.prompt, foreground) { prompt, shown -> prompt to shown }.collect { (prompt, shown) ->
                 if (prompt == null || shown) {
-                    NotificationManagerCompat.from(context).cancel(PROMPT_ID)
+                    NotificationManagerCompat.from(this@TaskNotifier.context).cancel(PROMPT_ID)
                 } else {
-                    val r = context.resources
+                    val r = this@TaskNotifier.context.resources
                     val text = when (prompt) {
                         is TaskPrompt.Password -> r.getString(R.string.engine_prompt_password, prompt.name)
                         is TaskPrompt.Replace -> r.getString(R.string.engine_prompt_replace, prompt.name)
                     }
-                    val b = NotificationCompat.Builder(context, ExtractionService.CHANNEL_RESULTS)
+                    val b = NotificationCompat.Builder(this@TaskNotifier.context, ExtractionService.CHANNEL_RESULTS)
                         .setSmallIcon(R.drawable.ic_stat_hatchzip)
                         .setContentTitle(r.getString(R.string.engine_prompt_title))
                         .setContentText(text)
                         .setAutoCancel(true)
-                        .setContentIntent(ExtractionService.openAppIntent(context, prompt.taskId))
+                        .setContentIntent(ExtractionService.openAppIntent(this@TaskNotifier.context, prompt.taskId))
                     post(PROMPT_ID, b)
                 }
             }
         }
     }
-
-    private val inForeground: Boolean
-        get() = runCatching {
-            ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        }.getOrDefault(false)
 
     private fun onFinished(task: TaskState) {
         if (task.phase == TaskPhase.EXTRACTED) {
@@ -60,7 +56,6 @@ class TaskNotifier(private val context: Context, tasks: TaskRepository) {
             scope.launch(Dispatchers.IO) { ExtractionService.scanForMedia(context, output, task.request.archive) }
         }
         if (task.phase == TaskPhase.CANCELLED) return
-        if (inForeground && task.phase.isSuccess) return
         val r = context.resources
         val (title, text) = when (task.phase) {
             TaskPhase.EXTRACTED -> r.getString(R.string.engine_done_extracted, task.name) to (task.output ?: "")

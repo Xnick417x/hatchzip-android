@@ -11,6 +11,8 @@
     <string name="files_op_emptying">Emptying the trash</string>
     <string name="files_op_compressing">Compressing to %1$s</string>
     <string name="files_op_extracting">Extracting %1$s</string>
+    <string name="files_op_finished">Finished: %1$s</string>
+    <string name="files_op_failed">Problem with: %1$s</string>
     <plurals name="files_op_copying">
         <item quantity="one">Copying %1$d item</item>
         <item quantity="other">Copying %1$d items</item>

@@ -693,9 +693,15 @@ class AndroidAppStorageRepository(
         }
     }
 
-    fun openIntent(uriStr: String, mimeType: String): Intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uriStr.toUri(), mimeType.ifBlank { "*/*" })
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openIntent(uriStr: String, mimeType: String): Intent {
+        if (mimeType.equals("application/vnd.android.package-archive", ignoreCase = true) && !app.packageManager.canRequestPackageInstalls()) {
+            return Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uriStr.toUri(), mimeType.ifBlank { "*/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
     }
 
     fun shareIntent(uriStr: String, mimeType: String): Intent {

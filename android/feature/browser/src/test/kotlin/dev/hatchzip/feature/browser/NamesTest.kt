@@ -36,6 +36,17 @@ class NamesTest {
     }
 
     @Test
+    fun archiveFolderNameStripsSplitAndDoubleExtensions() {
+        assertEquals("game", archiveFolderName("game.zip"))
+        assertEquals("logs", archiveFolderName("logs.tar.xz"))
+        assertEquals("bundle", archiveFolderName("bundle.tar.xz.gz"))
+        assertEquals("game", archiveFolderName("game.7z.001"))
+        assertEquals("movie", archiveFolderName("movie.part01.rar"))
+        assertEquals("data", archiveFolderName("data.z01"))
+        assertEquals("..zip-extracted", archiveFolderName("..zip"))
+    }
+
+    @Test
     fun zipNameComesFromTheItemOrTheFolder() {
         assertEquals("photo.zip", defaultZipName(listOf("photo.jpg" to false), "Camera"))
         assertEquals("Holiday.zip", defaultZipName(listOf("Holiday" to true), "Camera"))

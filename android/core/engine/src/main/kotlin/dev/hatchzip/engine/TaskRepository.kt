@@ -347,6 +347,7 @@ class EngineTaskRepository(
                 kick.receive()
                 continue
             }
+            onActive(true)
             run(next, running!!)
         }
     }

@@ -15,6 +15,8 @@ class ActionsTest {
         val a = actions(file("/x/a.zip", kind = FileKind.ARCHIVE))
         assertEquals(true, a[ItemAction.OPEN_ARCHIVE])
         assertEquals(true, a[ItemAction.EXTRACT_HERE])
+        assertEquals(true, a[ItemAction.EXTRACT_TO_FOLDER])
+        assertEquals(true, a[ItemAction.EXTRACT_TO])
         assertFalse(ItemAction.OPEN_AS_ARCHIVE in a)
     }
 
@@ -23,12 +25,14 @@ class ActionsTest {
         val a = actions(file("/x/app.apk", kind = FileKind.APK))
         assertEquals(true, a[ItemAction.OPEN_AS_ARCHIVE])
         assertFalse(ItemAction.EXTRACT_HERE in a)
+        assertFalse(ItemAction.EXTRACT_TO_FOLDER in a)
     }
 
     @Test
     fun extractNeedsEveryItemToBeAnArchive() {
         val a = actions(file("/x/a.zip", kind = FileKind.ARCHIVE), file("/x/b.txt"))
         assertFalse(ItemAction.EXTRACT_HERE in a)
+        assertFalse(ItemAction.EXTRACT_TO_FOLDER in a)
         assertFalse(ItemAction.RENAME in a)
     }
 
@@ -37,6 +41,7 @@ class ActionsTest {
         val a = actions(file("/x/a.zip", kind = FileKind.ARCHIVE), engine = false)
         assertEquals(false, a[ItemAction.OPEN_ARCHIVE])
         assertEquals(false, a[ItemAction.EXTRACT_HERE])
+        assertEquals(false, a[ItemAction.EXTRACT_TO_FOLDER])
     }
 
     @Test
@@ -59,5 +64,25 @@ class ActionsTest {
         assertTrue(ItemAction.OPEN_IN_OTHER_PANE in a)
         assertFalse(ItemAction.SHARE in a)
         assertFalse(ItemAction.OPEN_WITH in a)
+        assertFalse(ItemAction.EDIT_TEXT in a)
+        assertFalse(ItemAction.VIEW_HTML in a)
+    }
+
+    @Test
+    fun htmlAndTextFilesExposeBuiltInEditorAndViewer() {
+        val html = actions(file("/x/index.html"))
+        assertEquals(true, html[ItemAction.VIEW_HTML])
+        assertEquals(true, html[ItemAction.EDIT_TEXT])
+        assertEquals(true, actions(file("/x/config.ini"))[ItemAction.EDIT_TEXT])
+        assertEquals(true, actions(file("/x/hosts"))[ItemAction.EDIT_TEXT])
+        assertFalse(ItemAction.EDIT_TEXT in actions(file("/x/photo.png", kind = FileKind.IMAGE)))
+        assertFalse(ItemAction.EDIT_TEXT in actions(file("/x/app.apk", kind = FileKind.APK)))
+        assertFalse(ItemAction.EDIT_TEXT in actions(file("/x/a.zip", kind = FileKind.ARCHIVE)))
+        assertTrue(isHtmlFile("index.html"))
+        assertTrue(isHtmlFile("guide.HTM"))
+        assertTrue(isEditableTextFile("config.ini"))
+        assertTrue(isEditableTextFile(".bashrc"))
+        assertFalse(isEditableTextFile("photo.png"))
+        assertEquals(listOf(0, 7), findMatches("foo bar FOO", "foo"))
     }
 }

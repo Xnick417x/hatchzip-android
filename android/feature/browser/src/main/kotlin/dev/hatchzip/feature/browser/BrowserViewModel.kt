@@ -366,8 +366,15 @@ internal class BrowserViewModel(
         when {
             item.isDirectory -> navigate(item.path)
             item.isArchive && deps.engineAvailable -> openArchive(item.path)
+            isHtmlFile(item.name) -> openEditor(item.path, htmlPreview = true)
+            isEditableTextFile(item.name) -> openEditor(item.path, htmlPreview = false)
             else -> launch(item.path)
         }
+    }
+
+    fun openEditor(p: String, htmlPreview: Boolean) {
+        clearSelection()
+        _effects.trySend(BrowserEffect.OpenEditor(p, htmlPreview))
     }
 
     private fun launch(p: String) {
@@ -759,7 +766,17 @@ internal class BrowserViewModel(
 
     // Archives.
 
+    // Extracts selected archives directly into the current folder.
     fun extractHere(paths: List<String>) {
+        extractArchives(paths) { _, folder -> folder }
+    }
+
+    // Extracts each selected archive into its own named subfolder inside the current folder.
+    fun extractToFolder(paths: List<String>) {
+        extractArchives(paths) { archive, folder -> childOf(folder, archiveFolderName(archive.name)) }
+    }
+
+    private fun extractArchives(paths: List<String>, targetFor: (FileItem, String) -> String) {
         if (!deps.engineAvailable) {
             show(BrowserMessage.EngineUnavailable)
             return
@@ -770,19 +787,20 @@ internal class BrowserViewModel(
         val folder = _state.value.path
         var coreCount = 0
         archives.forEach { a ->
+            val target = targetFor(a, folder)
             if (Archives.isExtraArchive(a.name)) {
-                enqueue(FileOperation.ExtractExtra(a.path, folder))
+                enqueue(FileOperation.ExtractExtra(a.path, target))
             } else {
                 coreCount++
                 deps.tasks.submit(
                     TaskRequest.Extract(
                         archive = a.path,
-                        output = null,
+                        output = target,
                         keepFree = s.keepFree,
                         verifyFirst = s.verifyFirst,
                         keepArchive = s.keepArchive,
                         password = null,
-                        here = true,
+                        here = false,
                     ),
                     a.name,
                 )

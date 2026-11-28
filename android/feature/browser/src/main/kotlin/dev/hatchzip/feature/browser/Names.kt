@@ -51,6 +51,73 @@ internal fun stemOf(name: String, isDirectory: Boolean): String {
     return if (dot > 0) name.substring(0, dot) else name
 }
 
+private val archiveFolderSuffixes = listOf(
+    ".tar.xz",
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.zst",
+    ".tar.lz4",
+    ".txz",
+    ".tgz",
+    ".taz",
+    ".tbz2",
+    ".tbz",
+    ".tzst",
+    ".tlz4",
+    ".zip",
+    ".7z",
+    ".rar",
+    ".tar",
+    ".xz",
+    ".gz",
+    ".bz2",
+    ".zst",
+    ".lz4",
+    ".exe",
+)
+
+private val streamLayerSuffixes = listOf(".xz", ".gz", ".bz2", ".zst", ".lz4")
+
+// Folder name for "Extract to folder", stripping split-volume and archive extensions cleanly.
+internal fun archiveFolderName(fileName: String): String {
+    var base = fileName
+    val lastDot = base.lastIndexOf('.')
+    if (lastDot > 0) {
+        val ext = base.substring(lastDot + 1)
+        if (ext.length >= 3 && ext.all { it.isDigit() }) {
+            base = base.substring(0, lastDot)
+        } else if (ext.length >= 3 && (ext[0] == 'z' || ext[0] == 'Z') && ext.drop(1).all { it.isDigit() }) {
+            base = base.substring(0, lastDot)
+        }
+    }
+    var lower = base.lowercase(Locale.ROOT)
+    if (lower.endsWith(".rar")) {
+        val withoutRar = lower.removeSuffix(".rar")
+        val partIdx = withoutRar.lastIndexOf(".part")
+        if (partIdx > 0) {
+            val digits = withoutRar.substring(partIdx + ".part".length)
+            if (digits.isNotEmpty() && digits.all { it.isDigit() }) {
+                base = base.substring(0, partIdx)
+                lower = base.lowercase(Locale.ROOT)
+            }
+        }
+    }
+    repeat(3) {
+        val outer = streamLayerSuffixes.firstOrNull { lower.endsWith(it) && base.length > it.length }
+        if (outer != null) {
+            val inner = base.dropLast(outer.length)
+            val innerLower = inner.lowercase(Locale.ROOT)
+            if (archiveFolderSuffixes.any { innerLower.endsWith(it) && inner.length > it.length }) {
+                base = inner
+                lower = innerLower
+            }
+        }
+    }
+    val matched = archiveFolderSuffixes.firstOrNull { lower.endsWith(it) && base.length > it.length }
+    if (matched != null) base = base.dropLast(matched.length)
+    return if (base == fileName || base.all { it == '.' || it == ' ' }) "$fileName-extracted" else base
+}
+
 internal fun withZipExtension(name: String): String = withArchiveExtension(name, ArchiveFormat.ZIP)
 
 // Ensures the archive filename ends with the selected format's extension.

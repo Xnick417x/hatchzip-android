@@ -1,0 +1,5 @@
+- Updated engine to upstream HatchZip v0.1.11 (hardened progress-file security & nested split ZIP detection)
+- In-place archive extraction with pause/resume/restore and space planning
+- Multi-format compression (ZIP, 7z, TAR, GZ, BZ2, XZ, ZST, LZ4) with AES-256/AES-128/ZipCrypto encryption
+- Material 3 file manager with Trash, App Storage (SAF), APK icons, and dual-pane tablet support
+- Built-in FTP/FTPS/SFTP client and local Wi-Fi FTP server

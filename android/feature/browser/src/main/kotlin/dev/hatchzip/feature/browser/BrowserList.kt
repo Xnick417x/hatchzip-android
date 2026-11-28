@@ -29,8 +29,10 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.FolderOff
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.VerticalSplit
@@ -93,7 +96,10 @@ internal fun actionIcon(action: ItemAction): ImageVector = when (action) {
     ItemAction.OPEN_ARCHIVE -> Icons.Outlined.FolderZip
     ItemAction.OPEN_AS_ARCHIVE -> Icons.Outlined.Archive
     ItemAction.EXTRACT_HERE -> Icons.Outlined.Unarchive
+    ItemAction.EXTRACT_TO_FOLDER -> Icons.Outlined.CreateNewFolder
     ItemAction.EXTRACT_TO -> Icons.AutoMirrored.Outlined.DriveFileMove
+    ItemAction.VIEW_HTML -> Icons.Outlined.Preview
+    ItemAction.EDIT_TEXT -> Icons.Outlined.EditNote
     ItemAction.OPEN_WITH -> Icons.AutoMirrored.Outlined.OpenInNew
     ItemAction.COPY -> Icons.Outlined.ContentCopy
     ItemAction.CUT -> Icons.Outlined.ContentCut

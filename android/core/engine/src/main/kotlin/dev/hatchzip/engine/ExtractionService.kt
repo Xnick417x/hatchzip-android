@@ -23,12 +23,11 @@ import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 // Keeps extractions running with the screen off or the app in the background. A run can always be stopped here and continued later: the journal on disk is the only state that matters, so when the system ends the service (Android 15 limits data sync services to about six hours a day) the tasks are paused, not lost.
@@ -36,14 +35,18 @@ class ExtractionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
     private var foreground = false
+    private var watchJob: Job? = null
+    private var lastNotifyMs = 0L
+    private var lastPhase: TaskPhase? = null
+    private var lastTaskId: Long? = null
 
-    private val graph by lazy { EngineGraph.get(this) }
+    private val graph by lazy { EngineGraph.get(applicationContext) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        createChannels(this)
+        createChannels(applicationContext)
     }
 
     private fun act(action: String?, archive: String?, fallback: Long) {
@@ -58,40 +61,43 @@ class ExtractionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()
+        if (!foreground) return START_NOT_STICKY
+        holdWakeLock()
         val action = intent?.action
         val archive = intent?.getStringExtra(EXTRA_ARCHIVE)
         val fallback = intent?.getLongExtra(EXTRA_TASK, -1) ?: -1
-        val first = !watching
-        watching = true
         scope.launch {
             // After a restart the saved tasks come back with new ids, so the archive names the task, and they must be back before it can be found. The action runs before the idle watch starts, or the service would stop itself first.
             graph.tasks.awaitRestored()
             act(action, archive, fallback)
-            if (first) watch()
+            if (graph.tasks.tasks.value.none { it.phase.isActive }) {
+                stopWhenIdle()
+                return@launch
+            }
+            startWatching()
         }
         return START_NOT_STICKY
     }
 
-    private var watching = false
-
-    private fun watch() {
-        scope.launch {
-            graph.tasks.tasks
-                .sample(500)
-                .collectLatest { tasks -> render(tasks) }
-        }
-        scope.launch {
-            graph.tasks.tasks
-                .map { list -> list.any { it.phase.isActive } }
-                .distinctUntilChanged()
-                .collect { active -> if (!active) stopWhenIdle() }
-        }
-        // Each task that starts renews the wake lock's time limit, so a long queue never outlives it.
-        scope.launch {
-            graph.tasks.tasks
-                .map { list -> list.firstOrNull { it.phase.isRunning }?.id }
-                .distinctUntilChanged()
-                .collect { id -> if (id != null) holdWakeLock() }
+    private fun startWatching() {
+        if (watchJob?.isActive == true) return
+        watchJob = scope.launch {
+            launch {
+                graph.tasks.tasks.collect { tasks -> renderThrottled(tasks) }
+            }
+            launch {
+                graph.tasks.tasks
+                    .map { list -> list.any { it.phase.isActive } }
+                    .distinctUntilChanged()
+                    .collect { active -> if (!active) stopWhenIdle() }
+            }
+            // Each task that starts renews the wake lock's time limit, so a long queue never outlives it.
+            launch {
+                graph.tasks.tasks
+                    .map { list -> list.firstOrNull { it.phase.isRunning }?.id }
+                    .distinctUntilChanged()
+                    .collect { id -> if (id != null) holdWakeLock() }
+            }
         }
     }
 
@@ -116,25 +122,40 @@ class ExtractionService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         graph.tasks.pauseAll()
         notifySystemPause()
-        stopSelf()
+        stopWhenIdle(force = true)
     }
 
     @Deprecated("Replaced by onTimeout(Int, Int) in API 35")
     override fun onTimeout(startId: Int) {
         graph.tasks.pauseAll()
         notifySystemPause()
-        stopSelf()
+        stopWhenIdle(force = true)
     }
 
-    private fun render(tasks: List<TaskState>) {
+    private fun renderThrottled(tasks: List<TaskState>) {
         if (!foreground) return
-        if (tasks.none { it.phase.isActive }) return
+        val current = tasks.firstOrNull { it.phase.isRunning } ?: tasks.firstOrNull { it.phase.isActive } ?: return
+        val now = System.currentTimeMillis()
+        val transition = current.id != lastTaskId || current.phase != lastPhase
+        if (!transition && now - lastNotifyMs < NOTIFY_INTERVAL_MS) return
+        lastNotifyMs = now
+        lastTaskId = current.id
+        lastPhase = current.phase
         notify(PROGRESS_ID, progressNotification(tasks))
     }
 
     @SuppressLint("MissingPermission")
     private fun notify(id: Int, notification: Notification) {
         if (canNotify(this)) NotificationManagerCompat.from(this).notify(id, notification)
+    }
+
+    private fun formatPercent(fraction: Float): String {
+        val pct = fraction.coerceIn(0f, 1f) * 100f
+        if (pct > 0f && pct < 1f) {
+            val tenths = (pct * 10f).toInt().coerceAtLeast(1)
+            return "${tenths / 10}.${tenths % 10}%"
+        }
+        return "${pct.toInt().coerceIn(0, 100)}%"
     }
 
     private fun progressNotification(tasks: List<TaskState>): Notification {
@@ -151,12 +172,14 @@ class ExtractionService : Service() {
         if (current == null) {
             return b.setContentTitle(getString(R.string.engine_notification_starting)).build()
         }
-        val title = when (current.kind) {
+        val fraction = current.fraction
+        val pctLabel = if (fraction != null && current.phase != TaskPhase.QUEUED) formatPercent(fraction) else null
+        val baseTitle = when (current.kind) {
             TaskKind.EXTRACT -> getString(R.string.engine_notification_extracting, current.name)
             TaskKind.TEST -> getString(R.string.engine_notification_testing, current.name)
             TaskKind.RESTORE -> getString(R.string.engine_notification_restoring, current.name)
         }
-        b.setContentTitle(title)
+        b.setContentTitle(if (pctLabel != null) "$baseTitle · $pctLabel" else baseTitle)
         val text = when (current.phase) {
             TaskPhase.QUEUED -> getString(R.string.engine_phase_queued)
             TaskPhase.CHECKING -> if (current.readTotal > 0) {
@@ -167,6 +190,10 @@ class ExtractionService : Service() {
             TaskPhase.VERIFYING -> getString(R.string.engine_phase_verifying)
             TaskPhase.PAUSING -> getString(R.string.engine_phase_pausing)
             else -> buildString {
+                if (pctLabel != null) {
+                    append(pctLabel)
+                    append(" · ")
+                }
                 append(Formatter.formatShortFileSize(this@ExtractionService, current.bytesDone))
                 append(" / ")
                 append(Formatter.formatShortFileSize(this@ExtractionService, current.bytesTotal))
@@ -178,11 +205,10 @@ class ExtractionService : Service() {
             }
         }
         b.setContentText(if (queued > 0) "$text · ${resources.getQuantityString(R.plurals.engine_queued_more, queued, queued)}" else text)
-        val fraction = current.fraction
         if (fraction == null || current.phase == TaskPhase.QUEUED) {
             b.setProgress(0, 0, true)
         } else {
-            b.setProgress(1000, (fraction * 1000).toInt(), false)
+            b.setProgress(1000, (fraction * 1000).toInt().coerceIn(0, 1000), false)
         }
         if (current.phase.isRunning && current.phase != TaskPhase.PAUSING) {
             b.addAction(0, getString(R.string.engine_action_pause), serviceIntent(this, ACTION_PAUSE, current.id, current.request.archive))
@@ -194,7 +220,6 @@ class ExtractionService : Service() {
 
     private fun openApp(taskId: Long?): PendingIntent? = openAppIntent(this, taskId)
 
-
     private fun holdWakeLock() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HatchZip:extract").apply {
@@ -205,16 +230,31 @@ class ExtractionService : Service() {
         lock.acquire(WAKE_LOCK_MS)
     }
 
-    private fun stopWhenIdle() {
-        wakeLock?.let { if (it.isHeld) it.release() }
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) runCatching { it.release() } }
         wakeLock = null
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        foreground = false
+    }
+
+    private fun stopWhenIdle(force: Boolean = false) {
+        if (!force && graph.tasks.tasks.value.any { it.phase.isActive }) return
+        watchJob?.cancel()
+        watchJob = null
+        lastTaskId = null
+        lastPhase = null
+        lastNotifyMs = 0L
+        releaseWakeLock()
+        if (foreground) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foreground = false
+        }
         stopSelf()
     }
 
     override fun onDestroy() {
-        wakeLock?.let { if (it.isHeld) it.release() }
+        watchJob?.cancel()
+        watchJob = null
+        releaseWakeLock()
+        foreground = false
         scope.cancel()
         super.onDestroy()
     }
@@ -233,6 +273,7 @@ class ExtractionService : Service() {
         const val CHANNEL_RESULTS = "extraction-results"
         private const val PROGRESS_ID = 1001
         private const val WAKE_LOCK_MS = 8L * 60 * 60 * 1000
+        private const val NOTIFY_INTERVAL_MS = 400L
 
         fun start(context: Context) {
             try {

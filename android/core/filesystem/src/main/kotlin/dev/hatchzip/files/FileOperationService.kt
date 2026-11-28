@@ -20,26 +20,29 @@ import dev.hatchzip.engine.EngineGraph
 import dev.hatchzip.engine.ExtractionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 // Keeps copies, moves and deletes going in the background, with progress and Cancel.
 class FileOperationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var started = false
+    private var watchJob: Job? = null
     private var foreground = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var lastNotifyMs = 0L
+    private val seenActiveIds = mutableSetOf<Long>()
+    private val notifiedDoneIds = mutableSetOf<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val ops = FilesGraph.get(this).operations
+        val ops = FilesGraph.get(applicationContext).operations
         if (intent?.action == ACTION_CANCEL) ops.cancel(intent.getLongExtra(EXTRA_ID, -1))
         if (!foreground) {
-            createChannel(this)
+            createChannel(applicationContext)
+            ExtractionService.createChannels(applicationContext)
             try {
                 ServiceCompat.startForeground(this, NOTIFICATION_ID, build(ops.operations.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                 foreground = true
@@ -53,14 +56,23 @@ class FileOperationService : Service() {
                 acquire(4L * 60 * 60 * 1000)
             }
         }
-        if (!started) {
-            started = true
-            scope.launch {
-                ops.operations.sample(500).collectLatest { list ->
+        if (ops.operations.value.none { it.isActive }) {
+            stop()
+            return START_NOT_STICKY
+        }
+        if (watchJob?.isActive != true) {
+            watchJob = scope.launch {
+                ops.operations.collect { list ->
+                    list.filter { it.isActive }.forEach { seenActiveIds += it.id }
+                    notifyCompleted(list)
                     if (list.none { it.isActive }) {
                         stop()
                     } else {
-                        post(build(list))
+                        val now = System.currentTimeMillis()
+                        if (now - lastNotifyMs >= NOTIFY_INTERVAL_MS) {
+                            lastNotifyMs = now
+                            post(NOTIFICATION_ID, build(list))
+                        }
                     }
                 }
             }
@@ -68,16 +80,57 @@ class FileOperationService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun notifyCompleted(list: List<OperationState>) {
+        list.filter { it.id in seenActiveIds && !it.isActive && it.id !in notifiedDoneIds }.forEach { op ->
+            notifiedDoneIds += op.id
+            if (op.status == OperationStatus.CANCELLED) return@forEach
+            if (op.status == OperationStatus.DONE && op.operation.isSilentCompletion()) return@forEach
+            val doneTitle = if (op.status == OperationStatus.DONE) {
+                getString(R.string.files_op_finished, title(this, op))
+            } else {
+                getString(R.string.files_op_failed, title(this, op))
+            }
+            val detail = op.destination ?: op.message.orEmpty()
+            val n = NotificationCompat.Builder(this, ExtractionService.CHANNEL_RESULTS)
+                .setSmallIcon(dev.hatchzip.engine.R.drawable.ic_stat_hatchzip)
+                .setContentTitle(doneTitle)
+                .setContentText(detail)
+                .setAutoCancel(true)
+                .setContentIntent(ExtractionService.openAppIntent(this, null))
+                .build()
+            post(RESULT_BASE_ID + (op.id % 10_000).toInt(), n)
+        }
+    }
+
+    private fun FileOperation.isSilentCompletion(): Boolean = when (this) {
+        is FileOperation.Delete,
+        is FileOperation.Trash,
+        is FileOperation.EmptyTrash,
+        is FileOperation.Restore,
+        -> true
+        else -> false
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) runCatching { it.release() } }
+        wakeLock = null
+    }
+
     private fun stop() {
-        wakeLock?.let { if (it.isHeld) it.release() }
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        foreground = false
+        watchJob?.cancel()
+        watchJob = null
+        lastNotifyMs = 0L
+        releaseWakeLock()
+        if (foreground) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            foreground = false
+        }
         stopSelf()
     }
 
     @SuppressLint("MissingPermission")
-    private fun post(n: Notification) {
-        if (ExtractionService.canNotify(this)) NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, n)
+    private fun post(id: Int, n: Notification) {
+        if (ExtractionService.canNotify(this)) NotificationManagerCompat.from(this).notify(id, n)
     }
 
     private fun build(list: List<OperationState>): Notification {
@@ -89,21 +142,24 @@ class FileOperationService : Service() {
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(ExtractionService.openAppIntent(this, null))
         if (current == null) return b.setContentTitle(getString(R.string.files_op_starting)).build()
-        b.setContentTitle(title(this, current))
+        val f = current.fraction
+        val pct = f?.let { "${(it.coerceIn(0f, 1f) * 100f).toInt()}%" }
+        val baseTitle = title(this, current)
+        b.setContentTitle(if (pct != null) "$baseTitle · $pct" else baseTitle)
         if (current.status == OperationStatus.WAITING) {
             b.setContentText(getString(R.string.files_op_waiting))
         } else {
-            val text = if (current.bytesTotal > 0) {
+            val sizeText = if (current.bytesTotal > 0) {
                 "${Formatter.formatShortFileSize(this, current.bytesDone)} / ${Formatter.formatShortFileSize(this, current.bytesTotal)}"
             } else {
                 "${current.itemsDone} / ${current.itemsTotal}"
             }
-            b.setContentText(listOfNotNull(text, current.currentName).joinToString(" · "))
+            b.setContentText(listOfNotNull(pct, sizeText, current.currentName).joinToString(" · "))
         }
-        val f = current.fraction
-        if (f == null) b.setProgress(0, 0, true) else b.setProgress(1000, (f * 1000).toInt(), false)
+        if (f == null) b.setProgress(0, 0, true) else b.setProgress(1000, (f * 1000).toInt().coerceIn(0, 1000), false)
         b.addAction(
             0,
             getString(R.string.files_op_cancel),
@@ -123,7 +179,10 @@ class FileOperationService : Service() {
     }
 
     override fun onDestroy() {
-        wakeLock?.let { if (it.isHeld) it.release() }
+        watchJob?.cancel()
+        watchJob = null
+        releaseWakeLock()
+        foreground = false
         scope.cancel()
         super.onDestroy()
     }
@@ -131,6 +190,8 @@ class FileOperationService : Service() {
     companion object {
         const val CHANNEL = "file-operations"
         private const val NOTIFICATION_ID = 1101
+        private const val RESULT_BASE_ID = 30_000
+        private const val NOTIFY_INTERVAL_MS = 400L
         private const val ACTION_CANCEL = "dev.hatchzip.files.CANCEL"
         private const val EXTRA_ID = "dev.hatchzip.files.ID"
 

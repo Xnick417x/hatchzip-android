@@ -1,0 +1,531 @@
+package dev.hatchzip.feature.browser
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Preview
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.hatchzip.files.extensionOf
+import dev.hatchzip.ui.components.rememberFormats
+import java.io.File
+import java.io.FileInputStream
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Maximum file size loaded into the built-in editor so giant logs never exhaust memory.
+private const val MAX_EDITOR_BYTES = 2 * 1024 * 1024
+
+private val htmlExtensions = setOf("html", "htm", "xhtml", "svg")
+
+private val editableTextExtensions = setOf(
+    "txt", "ini", "cfg", "conf", "config", "properties", "prop", "json", "xml", "yaml", "yml",
+    "toml", "log", "md", "markdown", "csv", "tsv", "srt", "vtt", "nfo", "rtf", "sh", "bash",
+    "zsh", "bat", "cmd", "ps1", "py", "kt", "kts", "java", "c", "h", "cpp", "hpp", "cc", "rs",
+    "go", "js", "ts", "jsx", "tsx", "css", "scss", "sql", "lua", "rb", "php", "dart", "cs",
+    "swift", "gradle", "reg", "inf", "desktop", "plist", "rc", "env", "gitignore", "editorconfig",
+)
+
+private val editableDotfiles = setOf(".bashrc", ".zshrc", ".profile", ".gitignore", ".gitattributes", ".editorconfig", ".env")
+
+internal fun isHtmlFile(name: String): Boolean = extensionOf(name) in htmlExtensions
+
+internal fun isEditableTextFile(name: String): Boolean {
+    val lower = name.lowercase(Locale.ROOT)
+    if (lower in editableDotfiles) return true
+    return extensionOf(name) in editableTextExtensions
+}
+
+private data class LoadedFile(
+    val content: String,
+    val totalBytes: Long,
+    val truncated: Boolean,
+    val writable: Boolean,
+    val error: String? = null,
+)
+
+private fun loadEditorFile(path: String): LoadedFile {
+    val file = File(path)
+    if (!file.exists() || !file.isFile) {
+        return LoadedFile("", 0, false, false, "File not found.")
+    }
+    return runCatching {
+        val total = file.length()
+        val truncated = total > MAX_EDITOR_BYTES
+        val toRead = total.coerceAtMost(MAX_EDITOR_BYTES.toLong()).toInt()
+        val bytes = ByteArray(toRead)
+        var offset = 0
+        FileInputStream(file).use { input ->
+            while (offset < toRead) {
+                val n = input.read(bytes, offset, toRead - offset)
+                if (n <= 0) break
+                offset += n
+            }
+        }
+        val text = String(bytes, 0, offset, Charsets.UTF_8)
+        LoadedFile(
+            content = text,
+            totalBytes = total,
+            truncated = truncated,
+            writable = file.canWrite() && !truncated,
+        )
+    }.getOrElse { e ->
+        LoadedFile("", 0, false, false, e.message ?: "Could not read file.")
+    }
+}
+
+private fun saveEditorFile(path: String, content: String): Result<Unit> = runCatching {
+    val target = File(path)
+    val parent = target.parentFile
+    val bytes = content.toByteArray(Charsets.UTF_8)
+    val tmp = if (parent != null) File(parent, ".${target.name}.hatchzip-edit") else null
+    if (tmp != null) {
+        try {
+            tmp.writeBytes(bytes)
+            if (tmp.renameTo(target)) return@runCatching
+        } catch (_: Exception) {
+            runCatching { tmp.delete() }
+        }
+    }
+    target.writeBytes(bytes)
+}
+
+internal fun findMatches(text: String, query: String): List<Int> {
+    if (query.isEmpty()) return emptyList()
+    val out = mutableListOf<Int>()
+    var idx = text.indexOf(query, startIndex = 0, ignoreCase = true)
+    while (idx >= 0) {
+        out += idx
+        idx = text.indexOf(query, startIndex = idx + query.length, ignoreCase = true)
+    }
+    return out
+}
+
+// Full-screen Material 3 text editor and offline HTML viewer for local files.
+@Composable
+internal fun FileEditorDialog(
+    path: String,
+    initialHtmlPreview: Boolean,
+    onOpenWith: (String) -> Unit,
+    onSaved: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val name = remember(path) { File(path).name }
+    val supportsHtml = remember(name) { isHtmlFile(name) }
+    val formats = rememberFormats()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    var loaded by remember(path) { mutableStateOf<LoadedFile?>(null) }
+    var savedText by remember(path) { mutableStateOf("") }
+    var value by remember(path) { mutableStateOf(TextFieldValue("")) }
+    var htmlPreview by remember(path) { mutableStateOf(initialHtmlPreview && supportsHtml) }
+    var wordWrap by remember(path) { mutableStateOf(true) }
+    var showFind by remember(path) { mutableStateOf(false) }
+    var findQuery by remember(path) { mutableStateOf("") }
+    var matchIndex by remember(path) { mutableIntStateOf(0) }
+    var saving by remember(path) { mutableStateOf(false) }
+    var confirmDiscard by remember(path) { mutableStateOf(false) }
+
+    val dirty = loaded != null && loaded?.error == null && value.text != savedText
+    val matches = remember(value.text, findQuery, showFind) {
+        if (showFind && findQuery.isNotEmpty()) findMatches(value.text, findQuery) else emptyList()
+    }
+    val savedLabel = stringResource(R.string.browser_editor_saved)
+    val saveErrorLabel = stringResource(R.string.browser_editor_save_failed)
+
+    LaunchedEffect(path) {
+        val result = withContext(Dispatchers.IO) { loadEditorFile(path) }
+        loaded = result
+        savedText = result.content
+        value = TextFieldValue(result.content)
+    }
+
+    fun requestClose() {
+        if (dirty) confirmDiscard = true else onDismiss()
+    }
+
+    fun saveNow(closeAfter: Boolean = false) {
+        if (saving || loaded?.writable != true) return
+        saving = true
+        val contentToWrite = value.text
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { saveEditorFile(path, contentToWrite) }
+            saving = false
+            result.fold(
+                onSuccess = {
+                    savedText = contentToWrite
+                    onSaved()
+                    if (closeAfter) {
+                        onDismiss()
+                    } else {
+                        snackbar.showSnackbar(savedLabel)
+                    }
+                },
+                onFailure = { e ->
+                    snackbar.showSnackbar(e.message ?: saveErrorLabel)
+                },
+            )
+        }
+    }
+
+    fun jumpToMatch(index: Int) {
+        if (matches.isEmpty()) return
+        val safe = ((index % matches.size) + matches.size) % matches.size
+        matchIndex = safe
+        val pos = matches[safe]
+        value = value.copy(selection = TextRange(pos, (pos + findQuery.length).coerceAtMost(value.text.length)))
+    }
+
+    Dialog(
+        onDismissRequest = ::requestClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        BackHandler { requestClose() }
+        Scaffold(
+            modifier = Modifier.fillMaxSize().imePadding(),
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = ::requestClose) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
+                        }
+                    },
+                    title = {
+                        Column {
+                            Text(
+                                text = if (dirty) "$name •" else name,
+                                maxLines = 1,
+                                overflow = TextOverflow.MiddleEllipsis,
+                            )
+                            val subtitle = when {
+                                loaded == null -> stringResource(R.string.browser_editor_loading)
+                                htmlPreview -> stringResource(R.string.browser_editor_html_preview)
+                                loaded?.writable == false -> stringResource(R.string.browser_editor_read_only)
+                                else -> stringResource(R.string.browser_editor_text_mode)
+                            }
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    },
+                    actions = {
+                        if (supportsHtml) {
+                            IconButton(onClick = { htmlPreview = !htmlPreview }) {
+                                Icon(
+                                    if (htmlPreview) Icons.Outlined.Code else Icons.Outlined.Preview,
+                                    contentDescription = stringResource(
+                                        if (htmlPreview) R.string.browser_editor_edit_source else R.string.browser_editor_view_html,
+                                    ),
+                                )
+                            }
+                        }
+                        if (!htmlPreview && loaded?.error == null) {
+                            IconButton(onClick = {
+                                showFind = !showFind
+                                if (!showFind) findQuery = ""
+                            }) {
+                                Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.browser_editor_find))
+                            }
+                            IconButton(onClick = { wordWrap = !wordWrap }) {
+                                Icon(Icons.AutoMirrored.Outlined.WrapText, contentDescription = stringResource(R.string.browser_editor_wrap))
+                            }
+                            if (loaded?.writable == true) {
+                                IconButton(onClick = { saveNow() }, enabled = dirty && !saving) {
+                                    Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.browser_editor_save))
+                                }
+                            }
+                        }
+                        IconButton(onClick = { onOpenWith(path) }) {
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(R.string.browser_open_with))
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                val info = loaded ?: return@Scaffold
+                if (info.error != null) return@Scaffold
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column {
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val lines = remember(value.text) { if (value.text.isEmpty()) 0 else value.text.count { it == '\n' } + 1 }
+                            Text(
+                                text = stringResource(R.string.browser_editor_stats, lines, value.text.length, formats.shortSize(info.totalBytes)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = when {
+                                    info.truncated -> stringResource(R.string.browser_editor_truncated_badge)
+                                    dirty -> stringResource(R.string.browser_editor_modified)
+                                    !info.writable -> stringResource(R.string.browser_editor_read_only)
+                                    else -> "UTF-8"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (dirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                val info = loaded
+                if (info == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    return@Column
+                }
+                if (info.error != null) {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(info.error, color = MaterialTheme.colorScheme.error)
+                    }
+                    return@Column
+                }
+                if (info.truncated) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.browser_editor_truncated_banner, formats.shortSize(info.totalBytes)),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                if (showFind && !htmlPreview) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = findQuery,
+                            onValueChange = {
+                                findQuery = it
+                                matchIndex = 0
+                            },
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.browser_editor_find_hint)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (findQuery.isNotEmpty()) {
+                            Text(
+                                text = if (matches.isEmpty()) "0" else "${(matchIndex % matches.size) + 1}/${matches.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            IconButton(onClick = { jumpToMatch(matchIndex - 1) }, enabled = matches.isNotEmpty()) {
+                                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = null)
+                            }
+                            IconButton(onClick = { jumpToMatch(matchIndex + 1) }, enabled = matches.isNotEmpty()) {
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null)
+                            }
+                        }
+                        IconButton(onClick = {
+                            showFind = false
+                            findQuery = ""
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.browser_close))
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                if (htmlPreview) {
+                    HtmlViewerPane(
+                        html = value.text,
+                        baseDir = File(path).parent ?: "/",
+                        isSvg = extensionOf(name) == "svg",
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    val vScroll = rememberScrollState()
+                    val hScroll = rememberScrollState()
+                    val editorModifier = if (wordWrap) {
+                        Modifier.fillMaxSize().verticalScroll(vScroll).padding(16.dp)
+                    } else {
+                        Modifier.fillMaxSize().verticalScroll(vScroll).horizontalScroll(hScroll).padding(16.dp)
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { if (info.writable) value = it },
+                        readOnly = !info.writable,
+                        textStyle = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = editorModifier,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.browser_editor_unsaved_title)) },
+            text = { Text(stringResource(R.string.browser_editor_unsaved_body, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    saveNow(closeAfter = true)
+                }) { Text(stringResource(R.string.browser_editor_save)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.browser_cancel)) }
+                    TextButton(onClick = {
+                        confirmDiscard = false
+                        onDismiss()
+                    }) { Text(stringResource(R.string.browser_editor_discard)) }
+                }
+            },
+        )
+    }
+}
+
+// Offline, sandboxed WebView that tears down cleanly on dispose to prevent WebView leaks.
+@Composable
+private fun HtmlViewerPane(
+    html: String,
+    baseDir: String,
+    isSvg: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val webViewRef = remember { mutableStateOf<WebView?>(null) }
+    val baseUrl = remember(baseDir) { "file://${baseDir.trimEnd('/')}/" }
+    val mime = if (isSvg) "image/svg+xml" else "text/html"
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef.value?.let { wv ->
+                wv.stopLoading()
+                wv.loadUrl("about:blank")
+                wv.clearHistory()
+                wv.removeAllViews()
+                wv.destroy()
+            }
+            webViewRef.value = null
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = false
+                settings.allowFileAccess = true
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                        val url = request?.url ?: return false
+                        if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                            return true
+                        }
+                        return false
+                    }
+                }
+                webViewRef.value = this
+            }
+        },
+        update = { wv ->
+            wv.loadDataWithBaseURL(baseUrl, html, mime, "UTF-8", null)
+        },
+    )
+}

@@ -83,11 +83,13 @@ internal fun BrowserPane(
     val focusPane by rememberUpdatedState(onFocus)
     val otherPane by rememberUpdatedState(other)
     val current by rememberUpdatedState(state)
+    val editorTarget = remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     LaunchedEffect(vm, snackbar) {
         vm.effects.collect { effect ->
             when (effect) {
                 is BrowserEffect.OpenArchive -> openArchive(effect.path)
+                is BrowserEffect.OpenEditor -> editorTarget.value = effect.path to effect.htmlPreview
                 is BrowserEffect.Show -> launch {
                     val text = messageText(res, effect.message)
                     val result = snackbar.showSnackbar(
@@ -190,6 +192,19 @@ internal fun BrowserPane(
         onEvent = onEvent,
         modifier = modifier,
     )
+
+    editorTarget.value?.let { (editorPath, htmlMode) ->
+        FileEditorDialog(
+            path = editorPath,
+            initialHtmlPreview = htmlMode,
+            onOpenWith = { p ->
+                editorTarget.value = null
+                vm.openWith(p)
+            },
+            onSaved = { vm.refresh(silent = true) },
+            onDismiss = { editorTarget.value = null },
+        )
+    }
 }
 
 private fun act(vm: BrowserViewModel, action: ItemAction, paths: List<String>, other: OtherPane?, compressFallback: String) {
@@ -197,7 +212,10 @@ private fun act(vm: BrowserViewModel, action: ItemAction, paths: List<String>, o
     when (action) {
         ItemAction.OPEN_ARCHIVE, ItemAction.OPEN_AS_ARCHIVE -> single?.let(vm::openArchive)
         ItemAction.EXTRACT_HERE -> vm.extractHere(paths)
+        ItemAction.EXTRACT_TO_FOLDER -> vm.extractToFolder(paths)
         ItemAction.EXTRACT_TO -> vm.requestExtractTo(paths, start = other?.path)
+        ItemAction.VIEW_HTML -> single?.let { vm.openEditor(it, htmlPreview = true) }
+        ItemAction.EDIT_TEXT -> single?.let { vm.openEditor(it, htmlPreview = false) }
         ItemAction.OPEN_WITH -> single?.let(vm::openWith)
         ItemAction.COPY -> vm.copyToClipboard(paths)
         ItemAction.CUT -> vm.cutToClipboard(paths)

@@ -276,12 +276,15 @@ class BrowserViewModelTest {
         assertEquals(BrowserEffect.OpenArchive("$ROOT/game.zip"), effects.single())
         assertTrue(places.recentList.value.first().isArchive)
 
-        launcher.opens = false
         vm.open(vm.state.value.items.first { it.name == "a.txt" })
+        assertEquals(BrowserEffect.OpenEditor("$ROOT/a.txt", htmlPreview = false), effects.last())
+
+        launcher.opens = false
+        vm.open(vm.state.value.items.first { it.name == "c.bin" })
         val message = (effects.last() as BrowserEffect.Show).message
-        assertEquals(BrowserMessage.NoAppToOpen("$ROOT/a.txt"), message)
+        assertEquals(BrowserMessage.NoAppToOpen("$ROOT/c.bin"), message)
         vm.onMessageAction(message)
-        assertEquals("$ROOT/a.txt" to "*/*", launcher.openedWith.single())
+        assertEquals("$ROOT/c.bin" to "*/*", launcher.openedWith.single())
     }
 
     @Test
@@ -300,9 +303,20 @@ class BrowserViewModelTest {
         vm.extractHere(listOf("$ROOT/game.zip"))
         val (request, name) = tasks.submitted.single()
         assertEquals("game.zip", name)
-        assertEquals(TaskRequest.Extract("$ROOT/game.zip", null, 7, verifyFirst = true, keepArchive = true, password = null, here = true), request)
+        assertEquals(TaskRequest.Extract("$ROOT/game.zip", ROOT, 7, verifyFirst = true, keepArchive = true, password = null, here = false), request)
         vm.extractHere(listOf("$ROOT/a.txt"))
         assertEquals(1, tasks.submitted.size)
+    }
+
+    @Test
+    fun extractToFolderTargetsArchiveNamedSubfolder() = runTest(dispatcher) {
+        files.put(file("$ROOT/bundle.tar.xz", kind = FileKind.ARCHIVE))
+        settings.flow.value = Settings(keepFree = 5, verifyFirst = false, keepArchive = true)
+        val vm = vm()
+        vm.extractToFolder(listOf("$ROOT/bundle.tar.xz"))
+        val (request, name) = tasks.submitted.single()
+        assertEquals("bundle.tar.xz", name)
+        assertEquals(TaskRequest.Extract("$ROOT/bundle.tar.xz", "$ROOT/bundle", 5, verifyFirst = false, keepArchive = true, password = null, here = false), request)
     }
 
     @Test

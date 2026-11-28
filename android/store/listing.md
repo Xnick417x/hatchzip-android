@@ -12,36 +12,46 @@ File manager that extracts huge ZIP, 7z and RAR files without double the space.
 
 ## Full description
 
-HatchZip is a file manager that extracts archives in place. The archive shrinks as your files come out, so you only need free space for the extracted files, not for the archive and the files at the same time.
+HatchZip is a Material 3 file manager that extracts archives in place. The archive shrinks as your files come out, so you only need free space for the extracted files, not for the archive and the files at the same time.
 
-A 30 GB game download that unpacks to 35 GB needs 65 GB free with other unzip apps. HatchZip needs a little over 35 GB.
+A 30 GB download that unpacks to 35 GB needs 65 GB free with other unzip apps. HatchZip needs a little over 35 GB.
 
 Extracting
-- ZIP, 7z, tar, .tar.gz, .tar.xz, RAR and split archives (.001, .part1.rar, .r00)
-- Checks that everything fits before it changes anything, and keeps a safety margin of free space the whole way
-- Pause at any time, or let Android stop it: it continues where it left off, even after a restart
-- Turns a half-extracted archive back into a normal one that any app can open
-- Password-protected ZIP, 7z and RAR archives
-- Prefer the usual way? Turn on "Keep archives" and HatchZip extracts like any other app
+- ZIP, 7z, RAR, TAR, .tar.gz, .tar.bz2, .tar.xz, .tar.zst, .tar.lz4, single-stream compressed files, and split archives (.001, .part1.rar, .r00, .z01)
+- Checks that everything fits before changing anything and keeps a safety margin of free space throughout
+- Pause at any time or resume automatically if Android stops the task — even after a restart
+- Restore a paused in-place extraction back into a normal archive that any app can open
+- Extract single files or folders directly from inside an archive, or install an APK inside an archive
+- Password-protected ZIP, 7z, and RAR archives
+- Prefer the usual way? Enable "Keep archives" to extract without modifying the original archive
 - Test an archive without extracting it
 
+Compressing
+- Compress files and folders into ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream formats
+- Choose compression levels (Store through Maximum)
+- Optional password encryption with AES-256, AES-128, or ZipCrypto
+
 Managing files
-- Internal storage, SD cards and USB drives, with how much space each has left
-- Copy, cut, paste, move, rename, delete and share, with progress and cancel
-- Trash, so a delete can be undone
-- Compress files and folders to ZIP
-- Search by name, sort, list or grid, thumbnails, hidden files
+- Internal storage, SD cards, USB drives, and App Storage (SAF) for apps like Termux and emulators
+- Copy, cut, paste, move, rename, delete, and share with live progress and cancel
+- Trash with undo, plus an option to delete permanently
+- Search by name, sort, list or grid view, image/video thumbnails, APK app icons, and hidden files
 - Bookmarks and recent folders and archives
-- Two folders side by side on tablets and foldables, and the archive next to the folder it is in
+- Dual-pane layout on tablets and foldables
+
+Network & Wi-Fi transfer
+- Connect to FTP, FTPS, and SFTP servers and copy or move files directly between local and remote storage
+- Built-in local Wi-Fi FTP server so you can transfer files from a PC or another device without cables
 
 Made for every screen
-- Phones and tablets, portrait and landscape
-- Light and dark theme following the system, colors from your wallpaper, a pure black option for OLED screens, and high contrast
+- Phones, tablets, and foldables in portrait and landscape
+- Light and dark themes following the system, dynamic Material You colors, pure black for OLED screens, and high contrast
 
 Private by design
-HatchZip has no internet access. It collects nothing and sends nothing. It asks for All files access because it has to shorten the archive file itself while extracting, and because it is a file manager.
+HatchZip contains no ads, analytics, or telemetry. It collects nothing and shares nothing. All Files Access is required for core file management and to shrink archive files in place during extraction. Network permissions are used strictly when you connect to your own FTP/FTPS/SFTP servers or start the optional local Wi-Fi FTP server.
 
-Free and open source: https://github.com/xevrion/hatchzip
+Free and open source: https://github.com/Xnick417x/hatchzip-android
+Based on upstream HatchZip: https://github.com/xevrion/hatchzip
 
 ## Category and tags
 
@@ -49,8 +59,9 @@ Category: Tools. Tags: File manager, Utilities.
 
 ## Contact and policies
 
-- Website: https://hatchzip.dev
-- Privacy policy: https://hatchzip.dev/android-privacy.html
+- Website: https://github.com/Xnick417x/hatchzip-android
+- Privacy policy: https://github.com/Xnick417x/hatchzip-android/blob/android/PRIVACY.md
+- Support / issues: https://github.com/Xnick417x/hatchzip-android/issues
 
 ## Data safety form
 
@@ -60,24 +71,33 @@ Category: Tools. Tags: File manager, Utilities.
 
 ## All files access declaration
 
-- Core feature: file management, and extracting archives in place, which shortens the archive file while it is extracted.
-- Why scoped storage is not enough: the Storage Access Framework gives streams, not files that can be truncated in place, and a file manager must reach every folder.
-- Video: open the app, browse internal storage and an SD card, copy and delete a file, open an archive, extract it in place, show the archive shrinking in the task list.
+- Core feature: full local file management, and extracting archives in place, which truncates the archive file directly on disk while it is extracted.
+- Why scoped storage is not enough: the Storage Access Framework provides streams rather than direct file descriptors that can be truncated in place, and a full file manager must browse and manage files across local storage volumes.
+- Video: open HatchZip, browse internal storage, copy and delete a file, open an archive, extract it in place, and show the archive shrinking in the Tasks tab.
+
+## Request install packages declaration
+
+- Permitted category: File sharing, transfer, or management.
+- Core feature: HatchZip is a full local file manager and archive manager; when the user explicitly taps an `.apk` file in local storage or inside an archive, HatchZip hands it to Android's system Package Installer.
+- Video: browse to an `.apk` file in HatchZip, tap it, and show Android's system Package Installer prompt appearing (do not demonstrate self-updating the Play Store build).
 
 ## Foreground service declaration
 
-- Type: data sync, for processing files on the device; nothing is sent anywhere.
-- ExtractionService runs an extraction in place, a test or a restore. FileOperationService runs a copy, move, delete, trash or compress.
-- Both start only when the person starts that work, show an ongoing notification with progress and Pause or Cancel, and stop when it ends. When Android ends them (the daily limit on Android 15 and later), the work pauses and continues later from where it stopped.
-- Video: start an extraction and a copy, turn the screen off and on, and show both still running in their notifications.
+- Type: `dataSync`, used only for user-initiated local file processing, user-configured FTP/SFTP transfers, and the optional local Wi-Fi FTP server. No data is sent to the developer or any third party.
+- Services:
+  - `ExtractionService` runs in-place archive extraction, archive testing, or restore.
+  - `FileOperationService` runs copy, move, delete, trash, compression, and FTP/SFTP file transfers.
+  - `LocalFtpService` runs the optional local Wi-Fi FTP server when manually started by the user.
+- All three start only on explicit user action, display an ongoing notification with progress and Pause/Cancel/Stop controls, and stop automatically when finished or stopped by the user. If Android stops an extraction due to background time limits, progress is saved so it resumes cleanly from where it stopped.
+- Video: start an extraction or file copy (and optionally start the Wi-Fi FTP server), turn the screen off and back on, and show the active notification with Pause/Cancel/Stop controls.
 
 ## Screenshots to take
 
-Phone portrait and landscape, 7 inch and 10 inch tablet, light and dark:
+Phone portrait (minimum 2 required for Play; recommended 4–6), plus optional 7-inch and 10-inch tablet screenshots:
 
-1. Home with storage and a running extraction
-2. Browser with selection and the paste button
-3. Archive contents with the space plan
-4. Task list with an extraction in place, archive shrinking
-5. Two panes on a tablet
-6. Settings, dark theme
+1. Home screen showing storage cards and quick access
+2. File browser with multi-selection and paste/action bar
+3. Archive viewer showing contents and in-place space plan
+4. Tasks tab showing an active in-place extraction shrinking an archive
+5. Network tab showing FTP/SFTP servers and local Wi-Fi FTP server
+6. Dual-pane layout on a tablet or Settings in dark/OLED theme

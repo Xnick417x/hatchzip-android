@@ -30,9 +30,10 @@ class FileOpener(private val context: Context) {
 
     fun uriFor(path: String): Uri = FileProvider.getUriForFile(context, authority, File(path))
 
-    // Opens with the default app; false when no app can.
+    // Opens with the default app; routes APK installs through Android's unknown-sources gate when needed.
     fun open(path: String, mimeType: String = mimeTypeOf(File(path).name)): Boolean {
         val uri = uriFor(path)
+        if (mimeType.equals(APK_MIME, ignoreCase = true)) return installApk(uri)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -41,10 +42,28 @@ class FileOpener(private val context: Context) {
 
     // Always asks which app, as "Open with" does; a [mimeType] of any type offers every app.
     fun openWith(path: String, mimeType: String = mimeTypeOf(File(path).name), title: CharSequence? = null): Boolean {
+        val uri = uriFor(path)
+        if (mimeType.equals(APK_MIME, ignoreCase = true) && !context.packageManager.canRequestPackageInstalls()) {
+            return openUnknownSourcesSettings()
+        }
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uriFor(path), mimeType)
+            .setDataAndType(uri, mimeType)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return start(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun installApk(uri: Uri): Boolean {
+        if (!context.packageManager.canRequestPackageInstalls()) return openUnknownSourcesSettings()
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, APK_MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return start(intent) || start(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun openUnknownSourcesSettings(): Boolean {
+        val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return start(settings)
     }
 
     fun share(paths: List<String>, title: CharSequence? = null): Boolean {
@@ -74,5 +93,9 @@ class FileOpener(private val context: Context) {
     } catch (e: IllegalArgumentException) {
         // A path outside what the provider may serve.
         false
+    }
+
+    private companion object {
+        const val APK_MIME = "application/vnd.android.package-archive"
     }
 }

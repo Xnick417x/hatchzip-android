@@ -37,6 +37,7 @@ data class TasksUiState(
     val tasks: List<TaskCard> = emptyList(),
     val operations: List<OperationCard> = emptyList(),
     val canClearFinished: Boolean = false,
+    val canClearFinishedOperations: Boolean = false,
     // Why the engine could not be loaded; extraction actions are off while it is set.
     val engineError: String? = null,
     // The task whose restore waits for a yes.
@@ -103,6 +104,7 @@ class TasksViewModel(
             tasks = cards,
             operations = opList.map { OperationCard(it, operationActions(it), showFolder(it)) },
             canClearFinished = hasFinished(taskList, opList),
+            canClearFinishedOperations = opList.any { !it.isActive },
             engineError = engineError,
             confirmRestore = restoring?.let { id -> cards.firstOrNull { it.task.id == id && TaskAction.RESTORE in it.actions } },
         )
@@ -144,6 +146,8 @@ class TasksViewModel(
     fun cancelOperation(id: Long) = operations.cancel(id)
 
     fun dismissOperation(id: Long) = operations.dismiss(id)
+
+    fun clearFinishedOperations() = operations.clearFinished()
 
     fun clearFinished() {
         tasks.clearFinished()

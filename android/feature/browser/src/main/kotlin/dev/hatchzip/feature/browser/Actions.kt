@@ -2,13 +2,17 @@ package dev.hatchzip.feature.browser
 
 import dev.hatchzip.engine.Archives
 import dev.hatchzip.files.FileItem
+import dev.hatchzip.files.FileKind
 
 // What can be done to the items picked, in a row's menu or the selection bar.
 internal enum class ItemAction {
     OPEN_ARCHIVE,
     OPEN_AS_ARCHIVE,
     EXTRACT_HERE,
+    EXTRACT_TO_FOLDER,
     EXTRACT_TO,
+    VIEW_HTML,
+    EDIT_TEXT,
     OPEN_WITH,
     COPY,
     CUT,
@@ -47,9 +51,14 @@ internal fun availableActions(
         }
         if (items.all { it.isArchive }) {
             add(AvailableAction(ItemAction.EXTRACT_HERE, engineAvailable && canChange))
+            add(AvailableAction(ItemAction.EXTRACT_TO_FOLDER, engineAvailable && canChange))
             add(AvailableAction(ItemAction.EXTRACT_TO, engineAvailable && !anyBusy))
         }
-        if (single != null && !single.isDirectory) add(AvailableAction(ItemAction.OPEN_WITH))
+        if (single != null && !single.isDirectory) {
+            if (isHtmlFile(single.name)) add(AvailableAction(ItemAction.VIEW_HTML))
+            if (canOfferTextEdit(single)) add(AvailableAction(ItemAction.EDIT_TEXT))
+            add(AvailableAction(ItemAction.OPEN_WITH))
+        }
         add(AvailableAction(ItemAction.COPY))
         add(AvailableAction(ItemAction.CUT, canChange))
         add(AvailableAction(ItemAction.DELETE, canChange))
@@ -67,6 +76,14 @@ internal fun availableActions(
         add(AvailableAction(ItemAction.PROPERTIES))
     }
 }
+
+// Only show "Edit as text" for text, code, HTML, and extensionless config files.
+private fun canOfferTextEdit(item: FileItem): Boolean =
+    isEditableTextFile(item.name) ||
+        isHtmlFile(item.name) ||
+        item.kind == FileKind.TEXT ||
+        item.kind == FileKind.CODE ||
+        item.extension.isEmpty()
 
 // Shown as buttons in the selection bar; everything else goes in its overflow menu.
 internal val primaryActions = listOf(ItemAction.COPY, ItemAction.CUT, ItemAction.DELETE, ItemAction.SHARE)

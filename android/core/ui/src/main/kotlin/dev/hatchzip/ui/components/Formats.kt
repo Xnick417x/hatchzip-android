@@ -54,7 +54,15 @@ class Formats(private val context: Context) {
         }
     }
 
-    fun percent(fraction: Float): String = "${(fraction * 100).toInt().coerceIn(0, 100)}%"
+    fun percent(fraction: Float): String {
+        val clamped = fraction.coerceIn(0f, 1f)
+        val pct = clamped * 100f
+        if (pct > 0f && pct < 1f) {
+            val tenths = (pct * 10f).toInt().coerceAtLeast(1)
+            return "${tenths / 10}.${tenths % 10}%"
+        }
+        return "${pct.toInt().coerceIn(0, 100)}%"
+    }
 }
 
 @Composable

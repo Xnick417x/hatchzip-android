@@ -54,6 +54,11 @@ pub fn open(
         {
             inconsistent()
         }
+        Error::Other(m) if m.contains("next header offset out of range") => {
+            anyhow!(
+                "this 7z archive appears truncated or incomplete (header offset is past the end of the file)"
+            )
+        }
         // An encrypted header that won't parse is almost always the wrong
         // password; damage can't be told apart from it.
         _ if !password.is_empty() => anyhow::Error::new(WrongPassword),
@@ -403,8 +408,14 @@ impl Worker for SevenZWorker<'_> {
         if unit.encrypted && self.fmt.password.is_empty() {
             return Err(PasswordNeeded.into());
         }
+        // Single-threaded LZMA2 on Android streams bytes immediately and avoids multi-GB MT chunk buffers that trigger LMKD kills.
+        let threads = if cfg!(target_os = "android") {
+            1
+        } else {
+            self.threads
+        };
         let decoder = BlockDecoder::new(
-            self.threads,
+            threads,
             unit.key,
             &self.fmt.archive,
             &self.fmt.password,

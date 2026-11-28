@@ -16,7 +16,7 @@ use hatchzip_core::archive::{Damaged, PasswordNeeded, Unsupported, WrongPassword
 use hatchzip_core::engine::Job;
 use hatchzip_core::journal::Journal;
 use hatchzip_core::replace::Choices;
-use hatchzip_core::session::{self, SpacePlan, State};
+use hatchzip_core::session::{self, Output, SpacePlan, State};
 use hatchzip_driver::{Counters, Request, Update, sentence};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -189,7 +189,7 @@ pub fn open(path: &str, password: Option<String>, reads: i64) -> Result<Opening>
     let (primary, paths) = session::locate(Path::new(path))?;
     let given = password.clone();
     let (state, used) =
-        session::open_encrypted(&primary, &paths, None, None, false, password, &reads, |_| None)?;
+        session::open_encrypted(&primary, &paths, Output::Default, None, false, password, &reads, |_| None)?;
     let default = session::default_output(&primary);
     let (job, journal, output, state_name) = match state {
         State::Fresh(job, out) => (Some(job), None, out, "fresh"),
@@ -541,7 +541,19 @@ pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listene
     // The three callbacks all need the listener; they run one at a time on
     // this thread, so a RefCell shares it.
     let listener = std::cell::RefCell::new(listener);
-    let send = |u: Update| listener.borrow_mut().update(&update_json(&u).to_string());
+    let fallback_failed: std::cell::RefCell<Option<Update>> = std::cell::RefCell::new(None);
+    let started_working = std::cell::Cell::new(false);
+    let can_fallback = matches!(request, Request::Extract { archive, .. } if crate::compress::is_compressed_tar(archive));
+    let send = |u: Update| {
+        if matches!(&u, Update::Working { .. }) {
+            started_working.set(true);
+        }
+        if can_fallback && !started_working.get() && matches!(&u, Update::Failed(f) if !f.resumable) {
+            *fallback_failed.borrow_mut() = Some(u);
+            return;
+        }
+        listener.borrow_mut().update(&update_json(&u).to_string());
+    };
     let mut ask = |wrong: bool| listener.borrow_mut().ask_password(wrong);
     let mut confirm = |found: &[PathBuf], out: &Path, removes: bool| {
         let q = replace_question(found, out, removes);
@@ -551,6 +563,49 @@ pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listene
             .and_then(|a| replace_answer(&a))
     };
     hatchzip_driver::run(request, &state.counters, &send, &mut ask, &mut confirm);
+    match (fallback_failed.into_inner(), request) {
+        (Some(original_fail), Request::Extract { archive, output, here, .. }) => {
+            let dest = output.clone().unwrap_or_else(|| {
+                if *here {
+                    archive
+                        .parent()
+                        .unwrap_or_else(|| Path::new("."))
+                        .to_path_buf()
+                } else {
+                    session::default_output(archive)
+                }
+            });
+            listener.borrow_mut().update(
+                &update_json(&Update::Working {
+                    output: dest.clone(),
+                    keep: true,
+                })
+                .to_string(),
+            );
+            match crate::compress::extract_compressed_tar_fallback(archive, &dest, &state.counters)
+            {
+                Ok(true) => listener.borrow_mut().update(
+                    &update_json(&Update::Extracted {
+                        output: dest,
+                        keep: true,
+                    })
+                    .to_string(),
+                ),
+                Ok(false) => listener
+                    .borrow_mut()
+                    .update(&update_json(&Update::Paused).to_string()),
+                Err(_) => listener
+                    .borrow_mut()
+                    .update(&update_json(&original_fail).to_string()),
+            }
+        }
+        (Some(original_fail), _) => {
+            listener
+                .borrow_mut()
+                .update(&update_json(&original_fail).to_string());
+        }
+        (None, _) => {}
+    }
     state.running.store(false, Ordering::Release);
 }
 

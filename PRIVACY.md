@@ -1,0 +1,38 @@
+# Privacy Policy for HatchZip (Android)
+
+**Effective date:** November 28, 2026
+**Package ID:** `io.github.xnick417x.hatchzip`
+**Source code:** https://github.com/Xnick417x/hatchzip-android
+
+## Summary
+
+HatchZip does **not** collect, store on external servers, sell, or share any personal data. There are no ads, no analytics SDKs, no crash-reporting trackers, and no third-party telemetry.
+
+## Data Handled on Your Device
+
+- **Local files and archives:** HatchZip reads, extracts, compresses, copies, moves, renames, and deletes files only when you explicitly request those actions. All file processing happens locally on your device.
+- **App preferences & saved connections:** Settings, bookmarks, and any FTP/FTPS/SFTP server profiles you choose to save are stored solely in your device's private app storage. They are never transmitted to the developer or any third party.
+
+## Permissions Used
+
+- **All Files Access (`MANAGE_EXTERNAL_STORAGE`):** Required for core file manager functionality and in-place archive extraction, which shrinks the archive file directly on disk as entries are extracted.
+- **Request Install Packages (`REQUEST_INSTALL_PACKAGES`):** Used strictly when you explicitly tap an `.apk` file in the file manager or inside an archive to hand it to Android's system Package Installer. HatchZip never installs apps automatically or silently.
+- **Network (`INTERNET`, `ACCESS_NETWORK_STATE`):** Used strictly when you explicitly connect to a user-configured FTP, FTPS, or SFTP server, or when you manually start the optional local Wi-Fi FTP server. HatchZip never initiates background connections to developer or third-party servers.
+- **Foreground Services & Notifications (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS`, `WAKE_LOCK`):** Used only while an active user-initiated task is running (`ExtractionService`, `FileOperationService`, or `LocalFtpService`) so long file operations can show progress and continue reliably when the screen is off.
+
+## Third-Party Services
+
+HatchZip includes no third-party analytics, advertising, or account services. When you connect to an FTP/FTPS/SFTP server you configure, your device communicates directly with that server.
+
+## Children's Privacy
+
+HatchZip does not knowingly collect personal information from anyone, including children under 13.
+
+## Changes to This Policy
+
+Updates to this policy will be published at this URL in the public repository with an updated effective date.
+
+## Contact
+
+If you have questions about this privacy policy, please open an issue at:
+https://github.com/Xnick417x/hatchzip-android/issues

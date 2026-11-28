@@ -56,6 +56,9 @@ use crate::{folders, fsutil, platform, replace};
 /// after a crash and keep the archive shrinking in fine steps.
 const BATCH_MAX_UNITS: usize = 512;
 const BATCH_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+#[cfg(target_os = "android")]
+const BUF_SIZE: usize = 128 * 1024;
+#[cfg(not(target_os = "android"))]
 const BUF_SIZE: usize = 1024 * 1024;
 const MAX_SYMLINK: u64 = 64 * 1024;
 
@@ -629,10 +632,6 @@ impl Job {
                 storage.primary().display()
             );
         }
-        if current > journal.committed_len && writable && !journal.keep {
-            // The last run committed a batch but stopped before truncating.
-            storage.set_len(journal.committed_len)?;
-        }
         let point = journal.resume.as_ref();
         let opened = archive::open(&storage, Some((&journal.format, tail, point)), password)?;
         let mut job = Self::build(storage, opened, journal.committed_len)?;
@@ -661,6 +660,12 @@ impl Job {
                 );
             }
             job.resume = Some(r.clone());
+        }
+        // The last run committed a batch but stopped before truncating. Cut
+        // only once everything above agrees with the journal: one that does
+        // not belong to this archive must leave it as it was.
+        if current > journal.committed_len && writable && !journal.keep {
+            job.storage.set_len(journal.committed_len)?;
         }
         Ok(job)
     }
@@ -871,7 +876,8 @@ impl Job {
     /// the archive is gone, so without this such an archive fails after it
     /// has been consumed. Paths that differ only in case depend on the
     /// destination, so they are returned for [`Job::check_case`]. Names
-    /// ending in [`PART_SUFFIX`] are compared ignoring case everywhere.
+    /// ending in [`PART_SUFFIX`] or a [`PROGRESS_SUFFIXES`] one are compared
+    /// ignoring case everywhere.
     ///
     /// Only a fresh archive is checked: a resumed run no longer lists the
     /// entries it has extracted, and one an older release started on has to
@@ -891,6 +897,26 @@ impl Job {
                 "'{}' uses a name ending in {PART_SUFFIX}, which HatchZip gives a file while it \
                  writes it, so extraction is refused. Extract this archive with another program. \
                  Nothing was modified",
+                item.path.display()
+            );
+        }
+        // HatchZip keeps an extraction's progress in files named after the
+        // archive, and resumes from whatever it finds there. An archive that
+        // brought its own would have them trusted for an archive next to
+        // them, the person's or one it also holds.
+        if let Some((item, suffix)) = items().find_map(|i| {
+            i.path.iter().find_map(|c| {
+                let name = c.to_string_lossy().to_lowercase();
+                PROGRESS_SUFFIXES
+                    .into_iter()
+                    .find(|s| name.ends_with(*s))
+                    .map(|s| (i, s))
+            })
+        }) {
+            bail!(
+                "'{}' uses a name ending in {suffix}, which HatchZip gives the progress files of \
+                 an extraction, so extraction is refused. Extract this archive with another \
+                 program. Nothing was modified",
                 item.path.display()
             );
         }
@@ -1360,11 +1386,20 @@ impl Job {
 
 fn threads_per_unit(units: usize) -> u32 {
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    (cores / units.max(1)).max(1) as u32
+    let capped = if cfg!(target_os = "android") {
+        cores.min(2)
+    } else {
+        cores
+    };
+    (capped / units.max(1)).max(1) as u32
 }
 
 /// Added to a file's name while it is written.
 const PART_SUFFIX: &str = ".hatchzip-part";
+
+/// Added to an archive's name for its journal, saved tail and folder list,
+/// and to a split ZIP's `.zip` for its stub; see [`crate::journal::Paths`].
+const PROGRESS_SUFFIXES: [&str; 3] = [".hatchzip", ".hatchzip-tail", ".hatchzip-folders"];
 
 pub(crate) fn part_path(dest: &Path) -> PathBuf {
     let mut part = dest.as_os_str().to_owned();
@@ -2137,7 +2172,7 @@ impl Run<'_> {
     /// archive has been touched at that point, so the batch simply reruns.
     fn extract_batch(&self, batch: &[Unit], out: &Path) -> Result<Option<Vec<Link>>> {
         let on_bytes = &*self.progress.on_bytes;
-        if self.job.format.serial() {
+        if self.job.format.serial() || (cfg!(target_os = "android") && self.job.format_name == "7z") {
             let mut sink = DiskSink {
                 out,
                 stop: self.stop,
@@ -2151,12 +2186,22 @@ impl Run<'_> {
                 .format
                 .worker(1)
                 .map_err(|e| anyhow!("opening the archive: {e:#}"))?;
-            // Lowest first, so the worker reads the archive front to back.
-            for unit in batch.iter().rev() {
-                match worker.extract(self.job.decodable(unit), &mut sink) {
-                    Ok(()) => {}
-                    Err(e) if is_interrupt(&e) => return Ok(None),
-                    Err(e) => return Err(e),
+            // Lowest first for serial formats (RAR); highest first keeps in-place order on sequential 7z.
+            if self.job.format.serial() {
+                for unit in batch.iter().rev() {
+                    match worker.extract(self.job.decodable(unit), &mut sink) {
+                        Ok(()) => {}
+                        Err(e) if is_interrupt(&e) => return Ok(None),
+                        Err(e) => return Err(e),
+                    }
+                }
+            } else {
+                for unit in batch {
+                    match worker.extract(self.job.decodable(unit), &mut sink) {
+                        Ok(()) => {}
+                        Err(e) if is_interrupt(&e) => return Ok(None),
+                        Err(e) => return Err(e),
+                    }
                 }
             }
             return Ok(Some(sink.links));

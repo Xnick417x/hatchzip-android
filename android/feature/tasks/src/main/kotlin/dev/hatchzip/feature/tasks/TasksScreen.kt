@@ -26,9 +26,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
@@ -69,6 +72,7 @@ import dev.hatchzip.ui.components.SectionHeader
 import dev.hatchzip.ui.components.WidthClass
 import dev.hatchzip.ui.components.WindowLayout
 import dev.hatchzip.ui.components.rememberAllFilesAccess
+import dev.hatchzip.ui.components.rememberNotificationPermission
 import dev.hatchzip.ui.components.rememberWindowLayout
 import kotlinx.coroutines.delay
 
@@ -107,6 +111,7 @@ fun TasksScreen(
             }
         }
     }
+    val (notificationsGranted, requestNotifications) = rememberNotificationPermission()
     TasksContent(
         state = state,
         hasFileAccess = rememberAllFilesAccess(),
@@ -132,10 +137,13 @@ fun TasksScreen(
                 }
             },
             onClearFinished = vm::clearFinished,
+            onClearFinishedOperations = vm::clearFinishedOperations,
             onConfirmRestore = vm::confirmRestore,
             onCancelRestore = vm::cancelRestore,
         ),
         modifier = modifier,
+        notificationsGranted = notificationsGranted,
+        onRequestNotifications = requestNotifications,
     )
 }
 
@@ -146,6 +154,7 @@ class TasksCallbacks(
     val onClearFinished: () -> Unit,
     val onConfirmRestore: () -> Unit,
     val onCancelRestore: () -> Unit,
+    val onClearFinishedOperations: () -> Unit = {},
 )
 
 @Composable
@@ -157,6 +166,8 @@ fun TasksContent(
     callbacks: TasksCallbacks,
     modifier: Modifier = Modifier,
     layout: WindowLayout = rememberWindowLayout(),
+    notificationsGranted: Boolean = true,
+    onRequestNotifications: () -> Unit = {},
 ) {
     // Kept here rather than in each layout, so turning the device doesn't flash the same card again.
     val handled = rememberSaveable { mutableStateOf<Long?>(null) }
@@ -185,8 +196,8 @@ fun TasksContent(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading -> LoadingPane(text = stringResource(R.string.tasks_loading))
-                state.isEmpty && hasFileAccess && state.engineError == null -> ScrollingEmptyState()
-                else -> TasksBody(state, hasFileAccess, highlight, layout, callbacks)
+                state.isEmpty && hasFileAccess && state.engineError == null && notificationsGranted -> ScrollingEmptyState()
+                else -> TasksBody(state, hasFileAccess, notificationsGranted, onRequestNotifications, highlight, layout, callbacks)
             }
         }
     }
@@ -233,14 +244,16 @@ private val ReadingWidth = 720.dp
 private fun TasksBody(
     state: TasksUiState,
     hasFileAccess: Boolean,
+    notificationsGranted: Boolean,
+    onRequestNotifications: () -> Unit,
     highlight: Highlight,
     layout: WindowLayout,
     callbacks: TasksCallbacks,
 ) {
     if (layout.width == WidthClass.EXPANDED) {
-        ExpandedBody(state, hasFileAccess, highlight, callbacks)
+        ExpandedBody(state, hasFileAccess, notificationsGranted, onRequestNotifications, highlight, callbacks)
     } else {
-        StackedBody(state, hasFileAccess, highlight, layout, callbacks)
+        StackedBody(state, hasFileAccess, notificationsGranted, onRequestNotifications, highlight, layout, callbacks)
     }
 }
 
@@ -249,12 +262,14 @@ private fun TasksBody(
 private fun StackedBody(
     state: TasksUiState,
     hasFileAccess: Boolean,
+    notificationsGranted: Boolean,
+    onRequestNotifications: () -> Unit,
     highlight: Highlight,
     layout: WindowLayout,
     callbacks: TasksCallbacks,
 ) {
     val grid: LazyStaggeredGridState = rememberLazyStaggeredGridState()
-    val headerCount = (if (hasFileAccess) 0 else 1) + (if (state.engineError != null) 1 else 0)
+    val headerCount = (if (hasFileAccess) 0 else 1) + (if (notificationsGranted) 0 else 1) + (if (state.engineError != null) 1 else 0)
     val highlighted = rememberHighlight(
         highlight = highlight,
         state = state,
@@ -275,6 +290,9 @@ private fun StackedBody(
             if (!hasFileAccess) {
                 item(key = "access", span = StaggeredGridItemSpan.FullLine) { AllFilesAccessCard() }
             }
+            if (!notificationsGranted) {
+                item(key = "notifications", span = StaggeredGridItemSpan.FullLine) { NotificationAccessCard(onRequestNotifications) }
+            }
             state.engineError?.let { error ->
                 item(key = "engine", span = StaggeredGridItemSpan.FullLine) { EngineUnavailableCard(error) }
             }
@@ -292,7 +310,7 @@ private fun StackedBody(
                 )
             }
             item(key = "h-ops", span = StaggeredGridItemSpan.FullLine) {
-                SectionHeader(stringResource(R.string.tasks_section_operations))
+                OperationsSectionHeader(state.canClearFinishedOperations, callbacks.onClearFinishedOperations)
             }
             if (state.operations.isEmpty()) {
                 item(key = "none-ops", span = StaggeredGridItemSpan.FullLine) { NoneText(stringResource(R.string.tasks_none_operations)) }
@@ -309,11 +327,13 @@ private fun StackedBody(
 private fun ExpandedBody(
     state: TasksUiState,
     hasFileAccess: Boolean,
+    notificationsGranted: Boolean,
+    onRequestNotifications: () -> Unit,
     highlight: Highlight,
     callbacks: TasksCallbacks,
 ) {
     val taskList: LazyListState = rememberLazyListState()
-    val headerCount = (if (hasFileAccess) 0 else 1) + (if (state.engineError != null) 1 else 0)
+    val headerCount = (if (hasFileAccess) 0 else 1) + (if (notificationsGranted) 0 else 1) + (if (state.engineError != null) 1 else 0)
     val highlighted = rememberHighlight(
         highlight = highlight,
         state = state,
@@ -332,6 +352,7 @@ private fun ExpandedBody(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!hasFileAccess) item(key = "access") { AllFilesAccessCard() }
+                if (!notificationsGranted) item(key = "notifications") { NotificationAccessCard(onRequestNotifications) }
                 state.engineError?.let { error -> item(key = "engine") { EngineUnavailableCard(error) } }
                 item(key = "h-tasks") { SectionHeader(stringResource(R.string.tasks_section_extractions)) }
                 if (state.tasks.isEmpty()) item(key = "none-tasks") { NoneText(stringResource(R.string.tasks_none_extractions)) }
@@ -348,7 +369,7 @@ private fun ExpandedBody(
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "h-ops") { SectionHeader(stringResource(R.string.tasks_section_operations)) }
+                item(key = "h-ops") { OperationsSectionHeader(state.canClearFinishedOperations, callbacks.onClearFinishedOperations) }
                 if (state.operations.isEmpty()) item(key = "none-ops") { NoneText(stringResource(R.string.tasks_none_operations)) }
                 items(state.operations, key = { "o${it.operation.id}" }, contentType = { "operation" }) { card ->
                     OperationCardView(card = card, onAction = { callbacks.onOperationAction(card, it) })
@@ -375,6 +396,22 @@ private fun ScrollingEmptyState() {
 }
 
 @Composable
+private fun OperationsSectionHeader(canDismissAll: Boolean, onDismissAll: () -> Unit) {
+    SectionHeader(
+        stringResource(R.string.tasks_section_operations),
+        action = if (canDismissAll) {
+            {
+                TextButton(onClick = onDismissAll) {
+                    Text(stringResource(R.string.tasks_ops_dismiss_all))
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
 private fun NoneText(text: String) {
     Text(
         text,
@@ -382,6 +419,28 @@ private fun NoneText(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     )
+}
+
+@Composable
+private fun NotificationAccessCard(onAllow: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.NotificationsActive, contentDescription = null)
+                Text(stringResource(R.string.tasks_notifications_title), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.tasks_notifications_body), style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(onClick = onAllow) {
+                Text(stringResource(R.string.tasks_notifications_allow))
+            }
+        }
+    }
 }
 
 @Composable

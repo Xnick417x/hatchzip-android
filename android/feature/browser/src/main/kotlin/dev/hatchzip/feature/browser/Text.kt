@@ -100,7 +100,10 @@ internal fun actionLabel(action: ItemAction): Int = when (action) {
     ItemAction.OPEN_ARCHIVE -> R.string.browser_open_archive
     ItemAction.OPEN_AS_ARCHIVE -> R.string.browser_open_as_archive
     ItemAction.EXTRACT_HERE -> R.string.browser_extract_here
+    ItemAction.EXTRACT_TO_FOLDER -> R.string.browser_extract_to_folder
     ItemAction.EXTRACT_TO -> R.string.browser_extract_to
+    ItemAction.VIEW_HTML -> R.string.browser_view_html
+    ItemAction.EDIT_TEXT -> R.string.browser_edit_text
     ItemAction.OPEN_WITH -> R.string.browser_open_with
     ItemAction.COPY -> R.string.browser_copy
     ItemAction.CUT -> R.string.browser_cut
