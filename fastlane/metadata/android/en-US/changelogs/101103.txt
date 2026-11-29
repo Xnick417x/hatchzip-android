@@ -1,0 +1,5 @@
+- Added Dual Pane Mode with cross-storage switching, direct copy/move, and independent pane views
+- Added XAPK/APKS/APKM inspector, split matcher, extractor, packer, installer, and real list icons
+- Upgraded Local App Storage (SAF) and FTP/SFTP with multi-select, inline folder sizes, and shared text/HTML editor
+- Added toolbar View menu (List, Two column, Grid + sizes) and persisted Show hidden
+- Added compression options, remembered format, overwrite/rename prompt, and multi-threaded speedups
