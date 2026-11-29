@@ -23,8 +23,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // One file in a list. Tap opens or toggles selection, long press starts selecting. [leading] is usually a [FileThumbnail]; [trailing] holds a menu button or a badge.
@@ -37,6 +39,11 @@ fun FileRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     dimmed: Boolean = false,
+    minHeight: Dp = 64.dp,
+    verticalPadding: Dp = 8.dp,
+    horizontalPadding: Dp = 12.dp,
+    iconGap: Dp = 16.dp,
+    titleStyle: TextStyle? = null,
     leading: @Composable () -> Unit,
     badge: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -45,7 +52,7 @@ fun FileRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = minHeight)
             .clip(MaterialTheme.shapes.medium)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f))
             .semantics { this.selected = selected }
@@ -57,14 +64,14 @@ fun FileRow(
                     onLongClick()
                 },
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(end = 16.dp)) { leading() }
+        Box(Modifier.padding(end = iconGap)) { leading() }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = titleStyle ?: MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
                 color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -97,6 +104,7 @@ fun FileGridCell(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     dimmed: Boolean = false,
+    compact: Boolean = false,
     thumbnail: @Composable () -> Unit,
     badge: (@Composable () -> Unit)? = null,
 ) {
@@ -114,7 +122,7 @@ fun FileGridCell(
                     onLongClick()
                 },
             )
-            .padding(8.dp),
+            .padding(if (compact) 4.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
@@ -123,20 +131,22 @@ fun FileGridCell(
         }
         Text(
             title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.MiddleEllipsis,
             textAlign = TextAlign.Center,
             color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = if (compact) 4.dp else 6.dp),
         )
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (subtitle.isNotEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

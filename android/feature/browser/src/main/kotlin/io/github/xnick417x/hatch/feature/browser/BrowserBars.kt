@@ -1,5 +1,6 @@
 package io.github.xnick417x.hatch.feature.browser
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -30,6 +34,8 @@ import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Checkbox
@@ -92,15 +98,57 @@ internal fun PaneTopBar(
     highlighted: Boolean,
     insets: WindowInsets,
     onEvent: (PaneEvent) -> Unit,
+    compactPane: Boolean = false,
+    directDualPane: Boolean = false,
+    onSwitchLocation: (() -> Unit)? = null,
 ) {
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
     )
     val barInsets = insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     val segments = crumbs(state.path, state.volume?.path, state.volume?.label ?: if (state.volume == null) stringResource(R.string.browser_device_root) else null)
+    if (compactPane && onSwitchLocation != null) {
+        if (state.selecting) {
+            CompactSelectionTopBar(state, highlighted, barInsets, onEvent)
+        } else {
+            var sortMenuOpen by remember { mutableStateOf(false) }
+            CompactPaneHeader(
+                title = folderTitle(state),
+                subtitle = null,
+                highlighted = highlighted,
+                insets = insets,
+                onSwitchLocation = onSwitchLocation,
+                actions = {
+                    ViewModeMenu(
+                        viewMode = state.settings.viewMode,
+                        listSize = state.settings.listSize,
+                        gridSize = state.settings.gridSize,
+                        onSetViewMode = { onEvent(PaneEvent.SetViewMode(it)) },
+                        onSetListSize = { onEvent(PaneEvent.SetListSize(it)) },
+                        onSetGridSize = { onEvent(PaneEvent.SetGridSize(it)) },
+                        compact = true,
+                        allowDualList = !dualPane,
+                    )
+                    CompactFolderOverflow(
+                        state = state,
+                        onSwitchLocation = onSwitchLocation,
+                        sortMenuOpen = sortMenuOpen,
+                        onSortMenuOpenChange = { sortMenuOpen = it },
+                        onEvent = onEvent,
+                    )
+                },
+                breadcrumbs = if (!shortHeight) {
+                    { Breadcrumbs(segments = segments, onClick = { onEvent(PaneEvent.Navigate(it)) }) }
+                } else {
+                    null
+                },
+            )
+        }
+        return
+    }
     Column {
         if (state.selecting) {
-            SelectionTopBar(state, wide, dualPane, colors, barInsets, onEvent)
+            SelectionTopBar(state, wide, dualPane, directDualPane, colors, barInsets, onEvent)
         } else {
             TopAppBar(
                 colors = colors,
@@ -109,6 +157,14 @@ internal fun PaneTopBar(
                     // A phone on its side has little height, so the path takes the title's place instead of a row of its own.
                     if (shortHeight) {
                         Breadcrumbs(segments = segments, onClick = { onEvent(PaneEvent.Navigate(it)) })
+                    } else if (onSwitchLocation != null) {
+                        Row(
+                            modifier = Modifier.clickable(onClick = onSwitchLocation),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(folderTitle(state), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.browser_switch_storage))
+                        }
                     } else {
                         Text(folderTitle(state), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -120,7 +176,7 @@ internal fun PaneTopBar(
                         }
                     }
                 },
-                actions = { FolderActions(state, expanded, onEvent) },
+                actions = { FolderActions(state, expanded, dualPane, onSwitchLocation, onEvent) },
             )
         }
         if (!shortHeight) {
@@ -137,7 +193,146 @@ internal fun PaneTopBar(
 }
 
 @Composable
-private fun FolderActions(state: BrowserUiState, expanded: Boolean, onEvent: (PaneEvent) -> Unit) {
+private fun CompactSelectionTopBar(
+    state: BrowserUiState,
+    highlighted: Boolean,
+    insets: WindowInsets,
+    onEvent: (PaneEvent) -> Unit,
+) {
+    val container = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
+    val count = state.selection.size
+    Surface(color = container, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.windowInsetsPadding(insets)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { onEvent(PaneEvent.ClearSelection) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_close_selection))
+                }
+                Text(
+                    count.toString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                )
+                IconButton(onClick = { onEvent(PaneEvent.SelectAll) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+                }
+                IconButton(onClick = { onEvent(PaneEvent.InvertSelection) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
+                }
+            }
+            if (highlighted) {
+                HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary)
+            } else {
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactFolderOverflow(
+    state: BrowserUiState,
+    onSwitchLocation: () -> Unit,
+    sortMenuOpen: Boolean,
+    onSortMenuOpenChange: (Boolean) -> Unit,
+    onEvent: (PaneEvent) -> Unit,
+) {
+    var more by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { more = true }, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+        }
+        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+            fun pick(event: PaneEvent) {
+                more = false
+                onEvent(event)
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_switch_storage)) },
+                leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                onClick = {
+                    more = false
+                    onSwitchLocation()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_search)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                onClick = { pick(PaneEvent.Search) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_sort)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null) },
+                onClick = {
+                    more = false
+                    onSortMenuOpenChange(true)
+                },
+            )
+            HorizontalDivider()
+            CheckboxItem(
+                text = stringResource(R.string.browser_show_hidden),
+                checked = state.settings.showHidden,
+                leadingIcon = { Icon(Icons.Outlined.Visibility, contentDescription = null) },
+                onClick = { pick(PaneEvent.SetShowHidden(!state.settings.showHidden)) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_select_all)) },
+                leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
+                enabled = state.items.isNotEmpty(),
+                onClick = { pick(PaneEvent.SelectAll) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_new_folder)) },
+                leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                enabled = state.writable,
+                onClick = { pick(PaneEvent.New(folder = true)) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_new_file)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null) },
+                enabled = state.writable,
+                onClick = { pick(PaneEvent.New(folder = false)) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_bookmark_folder)) },
+                leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                onClick = { pick(PaneEvent.BookmarkFolder) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_folder_properties)) },
+                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                onClick = { pick(PaneEvent.FolderProperties) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_settings)) },
+                leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                onClick = { pick(PaneEvent.Settings) },
+            )
+        }
+        SortDropdown(
+            expanded = sortMenuOpen,
+            state = state,
+            onDismiss = { onSortMenuOpenChange(false) },
+            onEvent = onEvent,
+        )
+    }
+}
+
+@Composable
+private fun FolderActions(
+    state: BrowserUiState,
+    expanded: Boolean,
+    dualPane: Boolean,
+    onSwitchLocation: (() -> Unit)?,
+    onEvent: (PaneEvent) -> Unit,
+) {
     IconButton(onClick = { onEvent(PaneEvent.Search) }) {
         Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.browser_search))
     }
@@ -146,14 +341,15 @@ private fun FolderActions(state: BrowserUiState, expanded: Boolean, onEvent: (Pa
             Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
         }
     }
-    val grid = state.settings.viewMode == ViewMode.GRID
-    IconButton(onClick = { onEvent(PaneEvent.SetViewMode(if (grid) ViewMode.LIST else ViewMode.GRID)) }) {
-        if (grid) {
-            Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = stringResource(R.string.browser_view_list))
-        } else {
-            Icon(Icons.Outlined.GridView, contentDescription = stringResource(R.string.browser_view_grid))
-        }
-    }
+    ViewModeMenu(
+        viewMode = state.settings.viewMode,
+        listSize = state.settings.listSize,
+        gridSize = state.settings.gridSize,
+        onSetViewMode = { onEvent(PaneEvent.SetViewMode(it)) },
+        onSetListSize = { onEvent(PaneEvent.SetListSize(it)) },
+        onSetGridSize = { onEvent(PaneEvent.SetGridSize(it)) },
+        allowDualList = !dualPane,
+    )
     SortMenu(state, onEvent)
     var more by remember { mutableStateOf(false) }
     Box {
@@ -164,6 +360,16 @@ private fun FolderActions(state: BrowserUiState, expanded: Boolean, onEvent: (Pa
             fun pick(event: PaneEvent) {
                 more = false
                 onEvent(event)
+            }
+            if (onSwitchLocation != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_switch_storage)) },
+                    leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                    onClick = {
+                        more = false
+                        onSwitchLocation()
+                    },
+                )
             }
             CheckboxItem(
                 text = stringResource(R.string.browser_show_hidden),
@@ -209,33 +415,104 @@ private fun FolderActions(state: BrowserUiState, expanded: Boolean, onEvent: (Pa
 }
 
 @Composable
+internal fun ViewModeMenu(
+    viewMode: ViewMode,
+    listSize: Int,
+    gridSize: Int,
+    onSetViewMode: (ViewMode) -> Unit,
+    onSetListSize: (Int) -> Unit,
+    onSetGridSize: (Int) -> Unit,
+    compact: Boolean = false,
+    allowDualList: Boolean = true,
+) {
+    var open by remember { mutableStateOf(false) }
+    val effectiveMode = if (!allowDualList && viewMode == ViewMode.DUAL_LIST) ViewMode.LIST else viewMode
+    val icon = when (effectiveMode) {
+        ViewMode.LIST -> Icons.AutoMirrored.Outlined.ViewList
+        ViewMode.DUAL_LIST -> Icons.Outlined.ViewColumn
+        ViewMode.GRID -> Icons.Outlined.GridView
+    }
+    Box {
+        IconButton(onClick = { open = true }, modifier = if (compact) Modifier.size(36.dp) else Modifier) {
+            Icon(icon, contentDescription = stringResource(R.string.browser_view))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CheckedItem(stringResource(R.string.browser_view_list), effectiveMode == ViewMode.LIST) {
+                onSetViewMode(ViewMode.LIST)
+            }
+            if (allowDualList) {
+                CheckedItem(stringResource(R.string.browser_view_dual_list), effectiveMode == ViewMode.DUAL_LIST) {
+                    onSetViewMode(ViewMode.DUAL_LIST)
+                }
+            }
+            CheckedItem(stringResource(R.string.browser_view_grid), effectiveMode == ViewMode.GRID) {
+                onSetViewMode(ViewMode.GRID)
+            }
+            HorizontalDivider()
+            if (effectiveMode == ViewMode.GRID) {
+                val effectiveGrid = if (allowDualList) gridSize else gridSize.coerceIn(0, 2)
+                val sizes = buildList {
+                    add(0 to R.string.browser_size_extra_small)
+                    add(1 to R.string.browser_size_small)
+                    add(2 to R.string.browser_size_medium)
+                    if (allowDualList) add(3 to R.string.browser_size_large)
+                }
+                sizes.forEach { (size, label) ->
+                    CheckedItem(stringResource(label), effectiveGrid == size) {
+                        onSetGridSize(size)
+                    }
+                }
+            } else {
+                val effectiveList = if (allowDualList) listSize else listSize.coerceIn(0, 2)
+                val sizes = buildList {
+                    add(0 to R.string.browser_size_compact)
+                    add(1 to R.string.browser_size_normal)
+                    add(2 to R.string.browser_size_large)
+                    if (allowDualList) add(3 to R.string.browser_size_extra_large)
+                }
+                sizes.forEach { (size, label) ->
+                    CheckedItem(stringResource(label), effectiveList == size) {
+                        onSetListSize(size)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SortMenu(state: BrowserUiState, onEvent: (PaneEvent) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val sort = state.settings.sort
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.browser_sort))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val fields = listOf(
-                SortField.NAME to R.string.browser_sort_name,
-                SortField.SIZE to R.string.browser_sort_size,
-                SortField.DATE to R.string.browser_sort_date,
-                SortField.TYPE to R.string.browser_sort_type,
-            )
-            fields.forEach { (field, label) ->
-                CheckedItem(stringResource(label), sort.field == field) { onEvent(PaneEvent.SetSort(sort.copy(field = field))) }
-            }
-            HorizontalDivider()
-            CheckedItem(stringResource(R.string.browser_sort_ascending), !sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = false))) }
-            CheckedItem(stringResource(R.string.browser_sort_descending), sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = true))) }
-            HorizontalDivider()
-            CheckboxItem(
-                text = stringResource(R.string.browser_sort_folders_first),
-                checked = sort.foldersFirst,
-                onClick = { onEvent(PaneEvent.SetSort(sort.copy(foldersFirst = !sort.foldersFirst))) },
-            )
+        SortDropdown(expanded = open, state = state, onDismiss = { open = false }, onEvent = onEvent)
+    }
+}
+
+@Composable
+private fun SortDropdown(expanded: Boolean, state: BrowserUiState, onDismiss: () -> Unit, onEvent: (PaneEvent) -> Unit) {
+    val sort = state.settings.sort
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        val fields = listOf(
+            SortField.NAME to R.string.browser_sort_name,
+            SortField.SIZE to R.string.browser_sort_size,
+            SortField.DATE to R.string.browser_sort_date,
+            SortField.TYPE to R.string.browser_sort_type,
+        )
+        fields.forEach { (field, label) ->
+            CheckedItem(stringResource(label), sort.field == field) { onEvent(PaneEvent.SetSort(sort.copy(field = field))) }
         }
+        HorizontalDivider()
+        CheckedItem(stringResource(R.string.browser_sort_ascending), !sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = false))) }
+        CheckedItem(stringResource(R.string.browser_sort_descending), sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = true))) }
+        HorizontalDivider()
+        CheckboxItem(
+            text = stringResource(R.string.browser_sort_folders_first),
+            checked = sort.foldersFirst,
+            onClick = { onEvent(PaneEvent.SetSort(sort.copy(foldersFirst = !sort.foldersFirst))) },
+        )
     }
 }
 
@@ -281,6 +558,7 @@ private fun SelectionTopBar(
     state: BrowserUiState,
     wide: Boolean,
     dualPane: Boolean,
+    directDualPane: Boolean,
     colors: androidx.compose.material3.TopAppBarColors,
     insets: WindowInsets,
     onEvent: (PaneEvent) -> Unit,
@@ -302,33 +580,42 @@ private fun SelectionTopBar(
             IconButton(onClick = { onEvent(PaneEvent.InvertSelection) }) {
                 Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
             }
-            if (wide) SelectionActions(state, dualPane, onEvent)
+            if (wide) SelectionActions(state, dualPane, directDualPane, compactPane = false, onEvent = onEvent)
         },
     )
 }
 
 // The selection's buttons and overflow, in the top bar on wide panes and the bottom bar otherwise.
 @Composable
-private fun SelectionActions(state: BrowserUiState, dualPane: Boolean, onEvent: (PaneEvent) -> Unit) {
+private fun SelectionActions(
+    state: BrowserUiState,
+    dualPane: Boolean,
+    directDualPane: Boolean,
+    compactPane: Boolean,
+    onEvent: (PaneEvent) -> Unit,
+) {
     val selected = state.selectedItems
-    val actions = remember(selected, state.busy, state.writable, state.engineAvailable, dualPane) {
-        availableActions(selected, state.busy, state.writable, state.engineAvailable, dualPane)
+    val actions = remember(selected, state.busy, state.writable, state.engineAvailable, dualPane, directDualPane) {
+        availableActions(selected, state.busy, state.writable, state.engineAvailable, dualPane, directDualPane)
     }
     val paths = remember(selected) { selected.map { it.path } }
-    primaryActions.forEach { action ->
+    val buttonModifier = if (compactPane) Modifier.size(36.dp) else Modifier
+    val barActions = if (compactPane) listOf(ItemAction.COPY, ItemAction.CUT, ItemAction.DELETE) else primaryActions
+    barActions.forEach { action ->
         val a = actions.firstOrNull { it.action == action } ?: return@forEach
-        IconButton(onClick = { onEvent(PaneEvent.Act(action, paths)) }, enabled = a.enabled) {
-            Icon(actionIcon(action), contentDescription = stringResource(actionLabel(action)))
+        IconButton(onClick = { onEvent(PaneEvent.Act(action, paths)) }, enabled = a.enabled, modifier = buttonModifier) {
+            Icon(actionIcon(action, directDualPane), contentDescription = stringResource(actionLabel(action, directDualPane)))
         }
     }
     var more by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { more = true }) {
+        IconButton(onClick = { more = true }, modifier = buttonModifier) {
             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
         }
         ActionMenu(
             expanded = more,
-            actions = actions.filterNot { it.action in primaryActions },
+            actions = actions.filterNot { it.action in barActions },
+            directDualPane = directDualPane,
             onDismiss = { more = false },
             onAction = {
                 more = false
@@ -339,10 +626,33 @@ private fun SelectionActions(state: BrowserUiState, dualPane: Boolean, onEvent: 
 }
 
 @Composable
-internal fun SelectionBottomBar(state: BrowserUiState, dualPane: Boolean, insets: WindowInsets, onEvent: (PaneEvent) -> Unit) {
+internal fun SelectionBottomBar(
+    state: BrowserUiState,
+    dualPane: Boolean,
+    directDualPane: Boolean,
+    compactPane: Boolean,
+    insets: WindowInsets,
+    onEvent: (PaneEvent) -> Unit,
+) {
+    if (compactPane) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SelectionActions(state, dualPane, directDualPane, compactPane = true, onEvent = onEvent)
+            }
+        }
+        return
+    }
     BottomAppBar(windowInsets = insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            SelectionActions(state, dualPane, onEvent)
+            SelectionActions(state, dualPane, directDualPane, compactPane = false, onEvent = onEvent)
         }
     }
 }
@@ -378,7 +688,15 @@ internal fun OperationStrip(op: OperationState, onCancel: () -> Unit, modifier: 
 
 // The bottom area: the operation strip, then the selection bar on narrow panes.
 @Composable
-internal fun PaneBottom(state: BrowserUiState, wide: Boolean, dualPane: Boolean, insets: WindowInsets, onEvent: (PaneEvent) -> Unit) {
+internal fun PaneBottom(
+    state: BrowserUiState,
+    wide: Boolean,
+    dualPane: Boolean,
+    insets: WindowInsets,
+    onEvent: (PaneEvent) -> Unit,
+    directDualPane: Boolean = false,
+    compactPane: Boolean = false,
+) {
     val bar = state.selecting && !wide
     Column {
         state.activeOperation?.let { op ->
@@ -389,12 +707,12 @@ internal fun PaneBottom(state: BrowserUiState, wide: Boolean, dualPane: Boolean,
                 modifier = if (bar) Modifier else Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             )
         }
-        if (bar) SelectionBottomBar(state, dualPane, insets, onEvent)
+        if (bar) SelectionBottomBar(state, dualPane, directDualPane, compactPane, insets, onEvent)
     }
 }
 
 @Composable
-internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit) {
+internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit, compactPane: Boolean = false) {
     if (state.selecting || state.content !is FolderContent.Ready) return
     val clip = state.clip
     if (clip != null) {
@@ -421,8 +739,14 @@ internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit) {
     if (!state.writable) return
     var open by remember { mutableStateOf(false) }
     Box {
-        FloatingActionButton(onClick = { open = true }) {
-            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.browser_new))
+        if (compactPane) {
+            SmallFloatingActionButton(onClick = { open = true }) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.browser_new))
+            }
+        } else {
+            FloatingActionButton(onClick = { open = true }) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.browser_new))
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(

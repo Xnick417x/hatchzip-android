@@ -13,6 +13,25 @@ use serde::Deserialize;
 use zip::unstable::write::FileOptionsExt;
 
 static NEXT_OP_ID: AtomicI64 = AtomicI64::new(1);
+const IO_BUF_SIZE: usize = 256 * 1024;
+
+fn worker_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map(|n| n.get().clamp(1, 4) as u32)
+        .unwrap_or(2)
+}
+
+fn copy_buffered<R: Read, W: Write>(reader: &mut R, writer: &mut W, buf: &mut [u8]) -> io::Result<u64> {
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(buf)?;
+        if n == 0 {
+            return Ok(total);
+        }
+        writer.write_all(&buf[..n])?;
+        total += n as u64;
+    }
+}
 
 pub struct CompressState {
     pub done: AtomicU64,
@@ -107,6 +126,8 @@ pub struct CompressRequest {
     pub password: Option<String>,
     #[serde(default)]
     pub encryption: Option<String>,
+    #[serde(default)]
+    pub overwrite: bool,
 }
 
 fn default_level() -> i32 {
@@ -209,7 +230,7 @@ fn append_tar<W: Write>(
             {
                 header.set_mtime(mtime.as_secs());
             }
-            let mut reader = ProgressReader::new(BufReader::new(file), state.clone());
+            let mut reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, file), state.clone());
             builder.append_data(&mut header, &entry.archive_path, &mut reader)?;
         }
     }
@@ -218,7 +239,7 @@ fn append_tar<W: Write>(
 
 fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &Arc<CompressState>) -> Result<()> {
     let file = File::create(tmp)?;
-    let mut writer = zip::ZipWriter::new(BufWriter::new(file));
+    let mut writer = zip::ZipWriter::new(BufWriter::with_capacity(IO_BUF_SIZE, file));
     let method = if req.level <= 0 {
         zip::CompressionMethod::Stored
     } else {
@@ -237,6 +258,7 @@ fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &
             _ => file_opts.with_aes_encryption(zip::AesMode::Aes256, pw),
         };
     }
+    let mut buf = vec![0u8; IO_BUF_SIZE];
     for entry in entries {
         check_stop(state)?;
         if entry.is_dir {
@@ -247,8 +269,8 @@ fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &
         } else {
             writer.start_file(&entry.archive_path, file_opts)?;
             let src = File::open(&entry.disk_path)?;
-            let mut reader = ProgressReader::new(BufReader::new(src), state.clone());
-            io::copy(&mut reader, &mut writer)?;
+            let mut reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, src), state.clone());
+            copy_buffered(&mut reader, &mut writer, &mut buf)?;
         }
     }
     writer.finish()?;
@@ -256,12 +278,18 @@ fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &
 }
 
 fn write_7z(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &Arc<CompressState>) -> Result<()> {
-    let mut writer = sevenz_rust2::ArchiveWriter::create(tmp)
+    let out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(tmp)?);
+    let mut writer = sevenz_rust2::ArchiveWriter::new(out)
         .map_err(|e| anyhow!("creating 7z archive: {e}"))?;
     let codec: sevenz_rust2::EncoderConfiguration = if req.level <= 0 {
         sevenz_rust2::EncoderMethod::COPY.into()
     } else {
-        sevenz_rust2::encoder_options::Lzma2Options::from_level(req.level.clamp(1, 9) as u32).into()
+        sevenz_rust2::encoder_options::Lzma2Options::from_level_mt(
+            req.level.clamp(1, 9) as u32,
+            worker_threads(),
+            4 << 20,
+        )
+        .into()
     };
     if let Some(pw) = req.password.as_deref().filter(|p| !p.is_empty()) {
         writer.set_content_methods(vec![
@@ -283,7 +311,7 @@ fn write_7z(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &A
                 .map_err(|e| anyhow!("adding folder {}: {e}", entry.archive_path))?;
         } else {
             let src = File::open(&entry.disk_path)?;
-            let reader = ProgressReader::new(BufReader::new(src), state.clone());
+            let reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, src), state.clone());
             writer
                 .push_archive_entry(
                     sevenz_rust2::ArchiveEntry::new_file(&entry.archive_path),
@@ -308,35 +336,37 @@ fn write_single_stream(
     }
     let src = File::open(&sources[0])?;
     state.total.store(src.metadata()?.len(), Ordering::Relaxed);
-    let mut reader = ProgressReader::new(BufReader::new(src), state.clone());
-    let out = BufWriter::new(File::create(tmp)?);
+    let mut reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, src), state.clone());
+    let out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(tmp)?);
+    let mut buf = vec![0u8; IO_BUF_SIZE];
     match format {
         "gz" => {
             let mut enc = flate2::write::GzEncoder::new(out, flate2::Compression::new(level.clamp(0, 9) as u32));
-            io::copy(&mut reader, &mut enc)?;
+            copy_buffered(&mut reader, &mut enc, &mut buf)?;
             enc.finish()?;
         }
         "bz2" => {
             let mut enc = bzip2::write::BzEncoder::new(out, bzip2::Compression::new(level.clamp(1, 9) as u32));
-            io::copy(&mut reader, &mut enc)?;
+            copy_buffered(&mut reader, &mut enc, &mut buf)?;
             enc.finish()?;
         }
         "xz" => {
             let mut opts = lzma_rust2::XzOptions::with_preset(level.clamp(0, 9) as u32);
-            opts.set_block_size(NonZeroU64::new(8 << 20));
-            let mut enc = lzma_rust2::XzWriter::new(out, opts)?;
-            io::copy(&mut reader, &mut enc)?;
+            opts.set_block_size(NonZeroU64::new(4 << 20));
+            let mut enc = lzma_rust2::XzWriterMt::new(out, opts, worker_threads())?;
+            copy_buffered(&mut reader, &mut enc, &mut buf)?;
             enc.finish()?;
         }
         "zst" => {
             let mut enc = zstd::stream::write::Encoder::new(out, zstd_level_for(level))?;
             enc.set_parameter(zstd::zstd_safe::CParameter::ChecksumFlag(true))?;
-            io::copy(&mut reader, &mut enc)?;
+            let _ = enc.multithread(worker_threads());
+            copy_buffered(&mut reader, &mut enc, &mut buf)?;
             enc.finish()?;
         }
         "lz4" => {
             let mut enc = lz4_flex::frame::FrameEncoder::new(out);
-            io::copy(&mut reader, &mut enc)?;
+            copy_buffered(&mut reader, &mut enc, &mut buf)?;
             enc.finish()?;
         }
         other => bail!("unsupported format: {other}"),
@@ -351,7 +381,10 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
         bail!("no source files provided");
     }
     let output = PathBuf::from(&req.output);
-    if output.exists() {
+    if output.is_dir() {
+        bail!("{} is a folder", output.display());
+    }
+    if output.exists() && !req.overwrite {
         bail!("{} already exists", output.display());
     }
     let parent = output.parent().ok_or_else(|| anyhow!("invalid output path"))?;
@@ -371,13 +404,13 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             "zip" => write_zip(&tmp, &entries, &req, &state)?,
             "7z" => write_7z(&tmp, &entries, &req, &state)?,
             "tar" => {
-                let mut builder = tar::Builder::new(BufWriter::new(File::create(&tmp)?));
+                let mut builder = tar::Builder::new(BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?));
                 append_tar(&mut builder, &entries, &state)?;
                 builder.finish()?;
             }
             "tar.gz" => {
                 let enc = flate2::write::GzEncoder::new(
-                    BufWriter::new(File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
                     flate2::Compression::new(req.level.clamp(0, 9) as u32),
                 );
                 let mut builder = tar::Builder::new(enc);
@@ -386,7 +419,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             }
             "tar.bz2" => {
                 let enc = bzip2::write::BzEncoder::new(
-                    BufWriter::new(File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
                     bzip2::Compression::new(req.level.clamp(1, 9) as u32),
                 );
                 let mut builder = tar::Builder::new(enc);
@@ -395,24 +428,29 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             }
             "tar.xz" => {
                 let mut opts = lzma_rust2::XzOptions::with_preset(req.level.clamp(0, 9) as u32);
-                opts.set_block_size(NonZeroU64::new(8 << 20));
-                let enc = lzma_rust2::XzWriter::new(BufWriter::new(File::create(&tmp)?), opts)?;
+                opts.set_block_size(NonZeroU64::new(4 << 20));
+                let enc = lzma_rust2::XzWriterMt::new(
+                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
+                    opts,
+                    worker_threads(),
+                )?;
                 let mut builder = tar::Builder::new(enc);
                 append_tar(&mut builder, &entries, &state)?;
                 builder.into_inner()?.finish()?;
             }
             "tar.zst" => {
                 let mut enc = zstd::stream::write::Encoder::new(
-                    BufWriter::new(File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
                     zstd_level_for(req.level),
                 )?;
                 enc.set_parameter(zstd::zstd_safe::CParameter::ChecksumFlag(true))?;
+                let _ = enc.multithread(worker_threads());
                 let mut builder = tar::Builder::new(enc);
                 append_tar(&mut builder, &entries, &state)?;
                 builder.into_inner()?.finish()?;
             }
             "tar.lz4" => {
-                let enc = lz4_flex::frame::FrameEncoder::new(BufWriter::new(File::create(&tmp)?));
+                let enc = lz4_flex::frame::FrameEncoder::new(BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?));
                 let mut builder = tar::Builder::new(enc);
                 append_tar(&mut builder, &entries, &state)?;
                 builder.into_inner()?.finish()?;
@@ -452,6 +490,7 @@ fn unpack_tar_stream<R: Read>(
 ) -> Result<()> {
     fs::create_dir_all(out_dir)?;
     let mut archive = tar::Archive::new(reader);
+    let mut buf = vec![0u8; IO_BUF_SIZE];
     for entry in archive.entries()? {
         if stop.load(Ordering::Relaxed) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
@@ -468,8 +507,7 @@ fn unpack_tar_stream<R: Read>(
             if let Some(p) = target.parent() {
                 fs::create_dir_all(p)?;
             }
-            let mut out = BufWriter::new(File::create(&target)?);
-            let mut buf = [0u8; 64 * 1024];
+            let mut out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(&target)?);
             loop {
                 if stop.load(Ordering::Relaxed) {
                     return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
@@ -646,9 +684,9 @@ fn extract_stream_reader<'a>(
     let target = out_dir.join(out_name);
     let tmp = out_dir.join(format!(".{out_name}.hatchzip-extract"));
     let res = (|| -> Result<()> {
-        let mut out = BufWriter::new(File::create(&tmp)?);
+        let mut out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?);
         let mut chained = chained;
-        let mut buf = [0u8; 64 * 1024];
+        let mut buf = vec![0u8; IO_BUF_SIZE];
         loop {
             if stop.load(Ordering::Relaxed) {
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
@@ -684,7 +722,7 @@ pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64) -> Result
     let lower = name.to_ascii_lowercase();
     let (codec, suffix, name_is_tar) = codec_from_name(&lower)
         .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
-    let reader: Box<dyn Read> = Box::new(ProgressReader::new(BufReader::new(file), state.clone()));
+    let reader: Box<dyn Read> = Box::new(ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, file), state.clone()));
     extract_stream_reader(reader, &name, &out_dir, &state.stop, codec, suffix, name_is_tar)
 }
 
@@ -726,7 +764,7 @@ pub fn extract_compressed_tar_fallback(
     let (codec, suffix, name_is_tar) = codec_from_name(&lower)
         .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
     let reader: Box<dyn Read> = Box::new(CounterReader {
-        inner: BufReader::new(file),
+        inner: BufReader::with_capacity(IO_BUF_SIZE, file),
         counters: counters.clone(),
     });
     match extract_stream_reader(reader, &name, out_dir, &counters.stop, codec, suffix, name_is_tar) {
@@ -884,5 +922,42 @@ mod tests {
         assert_eq!(fs::read(out_file).unwrap(), b"hello hatchzip world");
         assert_eq!(count, 1);
         assert_eq!(fs::read(out_folder.join("data.bin")).unwrap(), vec![42u8; 4096]);
+    }
+
+    #[test]
+    fn overwrite_flag_replaces_existing_archive_safely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = sample_dir(tmp.path());
+        let zip_out = tmp.path().join("dup.zip");
+        let base_req = serde_json::json!({
+            "sources": [src.to_string_lossy()],
+            "output": zip_out.to_string_lossy(),
+            "format": "zip",
+            "level": 3,
+        })
+        .to_string();
+        let id1 = op_new();
+        compress_run(&base_req, id1).unwrap();
+        op_free(id1);
+
+        // Without overwrite, compressing to the same path must fail.
+        let id2 = op_new();
+        assert!(compress_run(&base_req, id2).is_err());
+        op_free(id2);
+
+        // With overwrite: true, even compressing dup.zip over dup.zip succeeds atomically.
+        let overwrite_req = serde_json::json!({
+            "sources": [zip_out.to_string_lossy()],
+            "output": zip_out.to_string_lossy(),
+            "format": "zip",
+            "level": 3,
+            "overwrite": true,
+        })
+        .to_string();
+        let id3 = op_new();
+        compress_run(&overwrite_req, id3).unwrap();
+        op_free(id3);
+        assert!(zip_out.is_file());
+        assert!(fs::metadata(&zip_out).unwrap().len() > 0);
     }
 }

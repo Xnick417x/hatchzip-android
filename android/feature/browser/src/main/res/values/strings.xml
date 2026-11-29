@@ -4,8 +4,17 @@
     <string name="browser_device_root">Device</string>
     <string name="browser_up">Up one folder</string>
     <string name="browser_search">Search</string>
-    <string name="browser_view_list">Show as list</string>
-    <string name="browser_view_grid">Show as grid</string>
+    <string name="browser_view">View</string>
+    <string name="browser_view_list">List</string>
+    <string name="browser_view_dual_list">Two column</string>
+    <string name="browser_view_grid">Grid</string>
+    <string name="browser_size_compact">Compact</string>
+    <string name="browser_size_extra_small">Extra small</string>
+    <string name="browser_size_small">Small</string>
+    <string name="browser_size_normal">Normal</string>
+    <string name="browser_size_medium">Medium</string>
+    <string name="browser_size_large">Large</string>
+    <string name="browser_size_extra_large">Extra large</string>
     <string name="browser_sort">Sort</string>
     <string name="browser_more">More options</string>
     <string name="browser_sort_name">Name</string>
@@ -40,6 +49,19 @@
     <string name="browser_open_with">Open with</string>
     <string name="browser_copy">Copy</string>
     <string name="browser_cut">Cut</string>
+    <string name="browser_move">Move</string>
+    <string name="browser_parent_folder">Parent folder</string>
+    <string name="browser_switch_storage">Switch location</string>
+    <string name="browser_storage_device">Device storage</string>
+    <string name="browser_storage_bookmarks">Bookmarks</string>
+    <string name="browser_storage_apps">Local storage</string>
+    <string name="browser_storage_network">FTP / SFTP servers</string>
+    <plurals name="browser_dual_move_title">
+        <item quantity="one">Move %1$d item?</item>
+        <item quantity="other">Move %1$d items?</item>
+    </plurals>
+    <string name="browser_dual_move_body">Move to %1$s?</string>
+    <string name="browser_dont_ask_again">Don\'t ask again</string>
     <string name="browser_delete">Delete</string>
     <string name="browser_share">Share</string>
     <string name="browser_rename">Rename</string>
@@ -110,6 +132,13 @@
     <string name="browser_enc_aes256_data">AES-256 (data only)</string>
     <string name="browser_compress_show_password">Show password</string>
     <string name="browser_compress_hide_password">Hide password</string>
+    <string name="browser_compress_delete_source">Delete source after compression</string>
+    <string name="browser_compress_separate_archives">Create separate archive for each item</string>
+    <string name="browser_compress_separate_hint">Creates %1$d separate %2$s archives in this folder.</string>
+    <string name="browser_compress_overwrite_title">Archive already exists</string>
+    <string name="browser_compress_overwrite_body_one">“%1$s” already exists in this folder. Overwrite it or rename?</string>
+    <string name="browser_compress_overwrite_body_many">%1$d archives already exist in this folder. Overwrite them or rename?</string>
+    <string name="browser_compress_overwrite_confirm">Overwrite</string>
     <string name="browser_level_store">Store (no compression)</string>
     <string name="browser_level_fastest">Fastest</string>
     <string name="browser_level_fast">Fast</string>
@@ -318,13 +347,16 @@
     <string name="browser_trash_loading">Reading the trash</string>
 
     <!-- App storage (SAF) -->
-    <string name="browser_app_storage_import">Import file</string>
-    <string name="browser_app_storage_imported">File copied into app storage</string>
     <string name="browser_app_storage_copied">Copied</string>
     <string name="browser_app_storage_moved">Moved</string>
-    <string name="browser_app_storage_empty_hint">Tap the upload button to import files here.</string>
+    <string name="browser_app_storage_empty_hint">Copy or move files here, or tap + to create a folder or file.</string>
     <string name="browser_app_storage_delete_title">Delete %1$s?</string>
     <string name="browser_app_storage_delete_body">This permanently removes it from app storage.</string>
+    <plurals name="browser_app_storage_delete_multi_title">
+        <item quantity="one">Delete %1$d item?</item>
+        <item quantity="other">Delete %1$d items?</item>
+    </plurals>
+    <string name="browser_app_storage_delete_multi_body">This permanently removes the selected items from app storage.</string>
 
     <!-- Network (FTP / FTPS / SFTP & Wi-Fi FTP server) -->
     <string name="browser_network_title">Network</string>
@@ -353,9 +385,7 @@
     <string name="browser_network_delete_title">Remove %1$s?</string>
     <string name="browser_network_delete_body">This removes the saved server profile from Hatch. Files on the server are untouched.</string>
     <string name="browser_network_connecting">Connecting…</string>
-    <string name="browser_network_empty_folder">Tap the upload button or paste copied files here.</string>
-    <string name="browser_network_upload">Upload file</string>
-    <string name="browser_network_uploaded">File uploaded</string>
+    <string name="browser_network_empty_folder">Copy or move files here, or create a new folder.</string>
     <string name="browser_network_delete_item_title">Delete %1$s?</string>
     <string name="browser_network_delete_item_body">This permanently deletes it from the remote server.</string>
     <string name="browser_network_server_label">Server</string>
@@ -378,27 +408,6 @@
         <item quantity="other">%1$d clients</item>
     </plurals>
 
-    <!-- Text editor and HTML viewer -->
-    <string name="browser_editor_loading">Loading…</string>
-    <string name="browser_editor_text_mode">Text editor</string>
-    <string name="browser_editor_html_preview">HTML viewer</string>
-    <string name="browser_editor_read_only">Read-only</string>
-    <string name="browser_editor_edit_source">Edit HTML source</string>
-    <string name="browser_editor_view_html">Preview HTML</string>
-    <string name="browser_editor_find">Find</string>
-    <string name="browser_editor_find_hint">Find in file…</string>
-    <string name="browser_editor_wrap">Toggle word wrap</string>
-    <string name="browser_editor_save">Save</string>
-    <string name="browser_editor_saved">Saved</string>
-    <string name="browser_editor_save_failed">Could not save file.</string>
-    <string name="browser_editor_modified">Modified</string>
-    <string name="browser_editor_stats">%1$d lines · %2$d chars · %3$s</string>
-    <string name="browser_editor_truncated_badge">First 2 MB</string>
-    <string name="browser_editor_truncated_banner">File is %1$s — showing the first 2 MB in read-only mode.</string>
-    <string name="browser_editor_unsaved_title">Save changes?</string>
-    <string name="browser_editor_unsaved_body">%1$s has unsaved edits.</string>
-    <string name="browser_editor_discard">Discard</string>
-
     <!-- Image, video, and audio viewer -->
     <string name="browser_media_info">Details</string>
     <string name="browser_media_rotate_left">Rotate left</string>
@@ -419,4 +428,39 @@
     <string name="browser_media_bitrate">Bitrate</string>
     <string name="browser_media_artist">Artist</string>
     <string name="browser_media_album">Album</string>
+
+    <!-- XAPK / APKS / APKM bundles -->
+    <string name="browser_inspect_xapk">Inspect / Install bundle</string>
+    <string name="browser_pack_xapk">Pack as XAPK…</string>
+    <string name="browser_xapk_loading">Reading package bundle…</string>
+    <string name="browser_xapk_load_failed">Could not read package bundle</string>
+    <string name="browser_xapk_version">Version %1$s (%2$d)</string>
+    <string name="browser_xapk_sdk">Min SDK %1$d · Target SDK %2$d</string>
+    <string name="browser_xapk_abi_warning">No APK splits match this device\'s CPU architecture. Installation may fail.</string>
+    <string name="browser_xapk_splits_header">APK splits (%1$d/%2$d selected)</string>
+    <string name="browser_xapk_obbs_header">OBB expansion files (%1$d/%2$d selected)</string>
+    <string name="browser_xapk_tag_base">Base</string>
+    <string name="browser_xapk_tag_abi">ABI</string>
+    <string name="browser_xapk_tag_density">DPI</string>
+    <string name="browser_xapk_tag_language">Lang</string>
+    <string name="browser_xapk_tag_feature">Feature</string>
+    <string name="browser_xapk_tag_other">Split</string>
+    <string name="browser_xapk_install">Install</string>
+    <string name="browser_xapk_extract">Extract</string>
+    <string name="browser_xapk_browse_archive">Browse</string>
+    <string name="browser_xapk_preparing">Preparing %1$d/%2$d: %3$s</string>
+    <string name="browser_xapk_pending_confirm">Confirm installation in Android\'s prompt…</string>
+    <string name="browser_xapk_installed">Installed %1$s</string>
+    <string name="browser_xapk_extracting">Extracting %1$d/%2$d: %3$s</string>
+    <string name="browser_xapk_extracted">Extracted %1$d file(s) to %2$s</string>
+    <string name="browser_xapk_allow_unknown">Allow Hatch to install unknown apps, then tap Install again.</string>
+    <string name="browser_pack_xapk_title">Create XAPK bundle</string>
+    <string name="browser_pack_xapk_confirm">Create XAPK</string>
+    <string name="browser_pack_xapk_file_label">Output file name</string>
+    <string name="browser_pack_xapk_app_name">App name</string>
+    <string name="browser_pack_xapk_package">Package name</string>
+    <string name="browser_pack_xapk_version">Version name</string>
+    <string name="browser_pack_xapk_summary">Includes %1$d APK(s) and %2$d OBB file(s).</string>
+    <string name="browser_pack_xapk_packing">Packing %1$d/%2$d: %3$s</string>
+    <string name="browser_pack_xapk_created">Created %1$s</string>
 </resources>

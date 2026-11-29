@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -66,12 +67,18 @@ import io.github.xnick417x.hatch.engine.EngineGraph
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
+import io.github.xnick417x.hatch.ui.components.EditorSource
+import io.github.xnick417x.hatch.ui.components.FileEditorDialog
 import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.WindowLayout
+import io.github.xnick417x.hatch.ui.components.isEditableTextFile
+import io.github.xnick417x.hatch.ui.components.isHtmlFile
 import io.github.xnick417x.hatch.ui.components.rememberAllFilesAccess
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import java.io.File
+import kotlinx.coroutines.launch
 
 // An archive: what is inside it and how to extract it. [embedded] is the right pane next to the browser on a tablet: it gets a close button instead of a back arrow and lays itself out by its own width.
 @Composable
@@ -112,9 +119,11 @@ fun ArchiveScreen(
     val close by rememberUpdatedState(onClose)
     val openTask by rememberUpdatedState(onOpenTask)
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val noAppMsg = stringResource(R.string.archive_entry_no_app)
     val filesGraph = remember(app) { FilesGraph.get(app) }
     var entryToExtract by remember { mutableStateOf<ArchiveEntry?>(null) }
+    var editorTarget by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
 
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
@@ -122,10 +131,15 @@ fun ArchiveScreen(
                 ArchiveEffect.Close -> close()
                 is ArchiveEffect.OpenTask -> openTask(effect.id)
                 is ArchiveEffect.OpenFile -> {
-                    val opened = filesGraph.opener.openWith(effect.path) || filesGraph.opener.openWith(effect.path, "*/*")
-                    if (!opened) snackbar.showSnackbar(noAppMsg)
+                    val html = isHtmlFile(effect.name)
+                    if (effect.openAsText || html || isEditableTextFile(effect.name)) {
+                        editorTarget = Triple(effect.path, effect.name, !effect.openAsText && html)
+                    } else {
+                        val opened = filesGraph.opener.openWith(effect.path) || filesGraph.opener.openWith(effect.path, "*/*")
+                        if (!opened) snackbar.showFastSnackbar(noAppMsg)
+                    }
                 }
-                is ArchiveEffect.Message -> snackbar.showSnackbar(effect.text)
+                is ArchiveEffect.Message -> snackbar.showFastSnackbar(effect.text)
             }
         }
     }
@@ -143,6 +157,7 @@ fun ArchiveScreen(
             queryChange = vm::onQueryChange,
             openResult = vm::openResult,
             openEntry = { entry -> vm.openEntry(entry, app.cacheDir) },
+            openEntryAsText = { entry -> vm.openEntry(entry, app.cacheDir, openAsText = true) },
             extractEntry = { entry -> entryToExtract = entry },
             setDestination = vm::setDestination,
             chooseFolder = vm::chooseFolder,
@@ -200,6 +215,18 @@ fun ArchiveScreen(
             onDismiss = { entryToExtract = null },
         )
     }
+    editorTarget?.let { (filePath, displayName, htmlPreview) ->
+        FileEditorDialog(
+            source = EditorSource.LocalFile(path = filePath, readOnly = true, titleOverride = displayName),
+            initialHtmlPreview = htmlPreview,
+            onOpenWith = {
+                val opened = filesGraph.opener.openWith(filePath) || filesGraph.opener.openWith(filePath, "*/*")
+                if (!opened) scope.launch { snackbar.showFastSnackbar(noAppMsg) }
+            },
+            onShare = { filesGraph.opener.share(listOf(filePath)) },
+            onDismiss = { editorTarget = null },
+        )
+    }
 }
 
 // Everything the screen can ask the ViewModel to do.
@@ -215,6 +242,7 @@ class ArchiveActions(
     val queryChange: (String) -> Unit = {},
     val openResult: (io.github.xnick417x.hatch.engine.ArchiveEntry) -> Unit = {},
     val openEntry: (ArchiveEntry) -> Unit = {},
+    val openEntryAsText: (ArchiveEntry) -> Unit = {},
     val extractEntry: (ArchiveEntry) -> Unit = {},
     val setDestination: (Destination) -> Unit = {},
     val chooseFolder: (String) -> Unit = {},

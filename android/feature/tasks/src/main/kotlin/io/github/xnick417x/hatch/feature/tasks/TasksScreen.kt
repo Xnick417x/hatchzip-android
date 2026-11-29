@@ -68,6 +68,7 @@ import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.ui.components.AllFilesAccessCard
 import io.github.xnick417x.hatch.ui.components.EmptyState
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.SectionHeader
 import io.github.xnick417x.hatch.ui.components.WidthClass
 import io.github.xnick417x.hatch.ui.components.WindowLayout
@@ -107,7 +108,7 @@ fun TasksScreen(
                 is TasksEffect.OpenFolder -> openFolder(effect.path)
                 is TasksEffect.OpenArchive -> openArchive(effect.path)
                 is TasksEffect.RestoreStarted ->
-                    snackbars.showSnackbar(resources.getString(R.string.tasks_restore_started, effect.name))
+                    snackbars.showFastSnackbar(resources.getString(R.string.tasks_restore_started, effect.name))
             }
         }
     }

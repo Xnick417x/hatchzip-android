@@ -41,7 +41,7 @@ enum class FileKind {
             if (isDirectory) return FOLDER
             if (Archives.isArchive(name)) return ARCHIVE
             val ext = extensionOf(name)
-            if (ext == "apk" || ext == "apks" || ext == "xapk") return APK
+            if (ext == "apk" || ext == "apks" || ext == "xapk" || ext == "apkm") return APK
             if (ext == "pdf") return PDF
             if (ext in documents) return DOCUMENT
             if (ext in sheets) return SPREADSHEET
@@ -84,6 +84,7 @@ fun mimeTypeOf(name: String): String {
         "txt", "kt", "kts", "rs", "go", "toml", "yaml", "yml", "log", "ini", "cfg", "conf" -> "text/plain"
         "html", "htm" -> "text/html"
         "apk" -> "application/vnd.android.package-archive"
+        "xapk", "apks", "apkm" -> "application/zip"
         "epub" -> "application/epub+zip"
         "jpg", "jpeg" -> "image/jpeg"
         "png" -> "image/png"

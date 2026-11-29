@@ -291,8 +291,7 @@ class ArchiveViewModel(
         openDir(target)
     }
 
-    // Extracts a single file into cache and asks Android which app/installer should open it.
-    fun openEntry(entry: ArchiveEntry, cacheDir: File) {
+    fun openEntry(entry: ArchiveEntry, cacheDir: File, openAsText: Boolean = false) {
         if (entry.dir || entry.link) return
         val s = session ?: return
         if (_state.value.extractingEntry != null) return
@@ -303,7 +302,7 @@ class ArchiveViewModel(
             val result = s.extractEntry(entry.path, dest.path)
             _state.update { it.copy(extractingEntry = null) }
             result.fold(
-                onSuccess = { _effects.send(ArchiveEffect.OpenFile(dest.path, entry.name)) },
+                onSuccess = { _effects.send(ArchiveEffect.OpenFile(dest.path, entry.name, openAsText)) },
                 onFailure = { _effects.send(ArchiveEffect.Message(it.message ?: "Could not open ${entry.name}.")) },
             )
         }

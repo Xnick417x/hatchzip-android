@@ -30,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -63,6 +62,7 @@ import io.github.xnick417x.hatch.ui.components.AllFilesAccessCard
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.EmptyState
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.WidthClass
 import io.github.xnick417x.hatch.ui.components.WindowLayout
@@ -120,8 +120,7 @@ fun HomeScreen(
                         is HomeMessage.NotFound -> resources.getString(R.string.home_path_missing, message.name)
                     }
                     val action = if (message is HomeMessage.RestoreStarted) resources.getString(R.string.home_view_tasks) else null
-                    snackbar.currentSnackbarData?.dismiss()
-                    val result = snackbar.showSnackbar(text, actionLabel = action, duration = SnackbarDuration.Short)
+                    val result = snackbar.showFastSnackbar(text, actionLabel = action)
                     if (result == SnackbarResult.ActionPerformed) openTasks()
                 }
             }

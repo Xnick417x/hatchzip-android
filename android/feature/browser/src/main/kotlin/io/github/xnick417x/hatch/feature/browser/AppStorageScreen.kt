@@ -2,45 +2,67 @@ package io.github.xnick417x.hatch.feature.browser
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -50,12 +72,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,6 +92,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +101,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.xnick417x.hatch.data.DataGraph
+import io.github.xnick417x.hatch.data.Settings
+import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
@@ -82,15 +112,26 @@ import io.github.xnick417x.hatch.files.FolderStats
 import io.github.xnick417x.hatch.files.SafItem
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
+import io.github.xnick417x.hatch.ui.components.EditorLoaded
+import io.github.xnick417x.hatch.ui.components.EditorSource
 import io.github.xnick417x.hatch.ui.components.EmptyState
+import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEditorDialog
+import io.github.xnick417x.hatch.ui.components.FileGridCell
 import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.FileRow
 import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
+import io.github.xnick417x.hatch.ui.components.LazyGridFastScrollbar
+import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.rememberFormats
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Folder browser for a granted SAF app storage tree (Termux, emulators, etc.).
 @Composable
@@ -100,62 +141,215 @@ fun AppStorageScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    AppStoragePane(
+        treeUri = treeUri,
+        label = label,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun AppStoragePane(
+    treeUri: String,
+    label: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    embeddedDualPane: Boolean = false,
+    active: Boolean = true,
+    insets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    externalSnackbar: SnackbarHostState? = null,
+    other: PaneDestination? = null,
+    directDualPane: Boolean = false,
+    skipMoveConfirm: Boolean = false,
+    onSkipMoveConfirmChange: (Boolean) -> Unit = {},
+    refreshSignal: Int = 0,
+    onFocus: () -> Unit = {},
+    onSwitchLocation: (() -> Unit)? = null,
+    onDestinationChanged: (PaneDestination?) -> Unit = {},
+    viewConfig: PaneViewConfig? = null,
+    onViewConfigChange: ((PaneViewConfig) -> Unit)? = null,
+) {
     val context = LocalContext.current
+    val dataGraph = remember(context) { DataGraph.get(context) }
     val filesGraph = remember(context) { FilesGraph.get(context) }
+    val scope = rememberCoroutineScope()
+    val appSettings by dataGraph.settings.settings.collectAsState(initial = Settings())
+    val effectiveView = viewConfig?.withoutDualList()
+    val effectiveViewMode = when {
+        effectiveView != null -> effectiveView.viewMode
+        embeddedDualPane && appSettings.viewMode == ViewMode.DUAL_LIST -> ViewMode.LIST
+        else -> appSettings.viewMode
+    }
+    val effectiveListSize = effectiveView?.listSize ?: if (embeddedDualPane) appSettings.listSize.coerceIn(0, 2) else appSettings.listSize
+    val effectiveGridSize = effectiveView?.gridSize ?: if (embeddedDualPane) appSettings.gridSize.coerceIn(0, 2) else appSettings.gridSize
+    val setViewMode: (ViewMode) -> Unit = { mode ->
+        if (effectiveView != null && onViewConfigChange != null) {
+            onViewConfigChange(effectiveView.copy(viewMode = mode).withoutDualList())
+        } else {
+            scope.launch { dataGraph.settings.update { it.copy(viewMode = mode) } }
+        }
+    }
+    val setListSize: (Int) -> Unit = { size ->
+        if (effectiveView != null && onViewConfigChange != null) {
+            onViewConfigChange(effectiveView.copy(listSize = size).withoutDualList())
+        } else {
+            scope.launch { dataGraph.settings.update { it.copy(listSize = size) } }
+        }
+    }
+    val setGridSize: (Int) -> Unit = { size ->
+        if (effectiveView != null && onViewConfigChange != null) {
+            onViewConfigChange(effectiveView.copy(gridSize = size).withoutDualList())
+        } else {
+            scope.launch { dataGraph.settings.update { it.copy(gridSize = size) } }
+        }
+    }
+    val showHidden = appSettings.showHidden
     val repo = filesGraph.appStorage
     val clipboard = filesGraph.clipboard
     val clip by clipboard.content.collectAsState()
     val rootId = remember(treeUri) { runCatching { repo.rootDocumentId(treeUri) }.getOrNull() }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val localSnackbar = remember { SnackbarHostState() }
+    val snackbar = externalSnackbar ?: localSnackbar
     val formats = rememberFormats()
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     var stack by remember(treeUri) { mutableStateOf(listOfNotNull(rootId?.let { it to label })) }
     var items by remember { mutableStateOf<List<SafItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showHidden by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var showNewFolder by remember { mutableStateOf(false) }
+    var showNewFile by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SafItem?>(null) }
-    var deleteTarget by remember { mutableStateOf<SafItem?>(null) }
-    var transferTarget by remember { mutableStateOf<Pair<SafItem, Boolean>?>(null) }
-    var propertiesTarget by remember { mutableStateOf<SafItem?>(null) }
+    var deleteTargets by remember { mutableStateOf<List<SafItem>>(emptyList()) }
+    var transferTargets by remember { mutableStateOf<Pair<List<SafItem>, Boolean>?>(null) }
+    var pendingMoveTargets by remember { mutableStateOf<List<SafItem>?>(null) }
+    var propertiesTargets by remember { mutableStateOf<List<SafItem>>(emptyList()) }
+    var editorTarget by remember { mutableStateOf<Pair<SafItem, Boolean>?>(null) }
     var folderCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var folderSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     val current = stack.lastOrNull()
     val canGoUp = stack.size > 1
+    val selecting = selection.isNotEmpty()
+    val selectedItems = remember(items, selection) { items.filter { it.documentId in selection } }
+    val allSelectedWritable = remember(selectedItems) { selectedItems.isNotEmpty() && selectedItems.all { it.canWrite } }
+    val allSelectedFiles = remember(selectedItems) { selectedItems.isNotEmpty() && selectedItems.all { !it.isDirectory } }
 
-    val msgImported = stringResource(R.string.browser_app_storage_imported)
     val msgCopied = stringResource(R.string.browser_app_storage_copied)
     val msgMoved = stringResource(R.string.browser_app_storage_moved)
     val msgNoApp = stringResource(R.string.browser_msg_no_app)
 
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val parentId = current?.first ?: return@rememberLauncherForActivityResult
-        if (uri == null) return@rememberLauncherForActivityResult
+    LaunchedEffect(refreshSignal) {
+        if (refreshSignal > 0) {
+            repo.invalidateFolderSizes(treeUri)
+            reloadKey++
+        }
+    }
+
+    LaunchedEffect(treeUri, current?.first, current?.second, label) {
+        val doc = current
+        if (doc == null) {
+            onDestinationChanged(null)
+        } else {
+            val destLabel = if (stack.size > 1) "$label / ${doc.second}" else label
+            onDestinationChanged(
+                PaneDestination(
+                    destination = StorageDestination.AppStorage(treeUri, doc.first, destLabel),
+                    label = destLabel,
+                    writable = true,
+                    refresh = {
+                        repo.invalidateFolderSizes(treeUri)
+                        reloadKey++
+                    },
+                ),
+            )
+        }
+    }
+
+    val performTransfer: (List<SafItem>, StorageDestination, Boolean, () -> Unit) -> Unit = { targets, dest, move, onDone ->
         scope.launch {
             busy = true
-            var displayName = "imported_file"
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) displayName = c.getString(0)?.takeIf { it.isNotBlank() } ?: displayName
+            val res = when (dest) {
+                is StorageDestination.Local -> repo.exportItemsToLocal(treeUri, targets, dest.path, move)
+                is StorageDestination.AppStorage -> {
+                    if (move && dest.treeUri == treeUri && dest.documentId == current?.first) {
+                        Result.failure(IllegalArgumentException("Already in this folder."))
+                    } else {
+                        repo.transferSafItems(treeUri, targets, dest.treeUri, dest.documentId, move)
+                    }
+                }
+                is StorageDestination.Network -> {
+                    val server = filesGraph.network.findServer(dest.serverId)
+                    if (server == null) {
+                        Result.failure(IllegalArgumentException("Server not found."))
+                    } else {
+                        filesGraph.network.importFromAppStorage(
+                            server,
+                            dest.path,
+                            treeUri,
+                            targets,
+                            move,
+                            repo,
+                            context.cacheDir,
+                        )
+                    }
+                }
             }
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            repo.importUri(treeUri, parentId, uri, displayName, mime).fold(
+            res.fold(
                 onSuccess = {
-                    reloadKey++
-                    snackbar.showSnackbar(msgImported)
+                    selection = emptySet()
+                    if (move) {
+                        repo.invalidateFolderSizes(treeUri)
+                        reloadKey++
+                    }
+                    onDone()
+                    snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
                 },
-                onFailure = { snackbar.showSnackbar(it.message ?: "Import failed.") },
+                onFailure = { snackbar.showFastSnackbar(it.message ?: "Transfer failed.") },
             )
             busy = false
         }
     }
 
+    val handleCopyAction: (List<SafItem>) -> Unit = { targets ->
+        if (directDualPane && other != null) {
+            performTransfer(targets, other.destination, false, other.refresh)
+        } else {
+            current?.first?.let { parentId ->
+                clipboard.copyAppStorage(treeUri, parentId, targets)
+                selection = emptySet()
+            }
+        }
+    }
+
+    val handleCutAction: (List<SafItem>) -> Unit = { targets ->
+        if (directDualPane && other != null) {
+            if (skipMoveConfirm) {
+                performTransfer(targets, other.destination, true, other.refresh)
+            } else {
+                pendingMoveTargets = targets
+            }
+        } else {
+            current?.first?.let { parentId ->
+                clipboard.cutAppStorage(treeUri, parentId, targets)
+                selection = emptySet()
+            }
+        }
+    }
+
+    val toggleSelect: (String) -> Unit = { docId ->
+        selection = if (docId in selection) selection - docId else selection + docId
+    }
+
     LaunchedEffect(treeUri, current?.first, showHidden, reloadKey) {
         val docId = current?.first
+        selection = emptySet()
         if (docId == null) {
             loading = false
             error = "Invalid app storage URI."
@@ -164,9 +358,16 @@ fun AppStorageScreen(
         loading = true
         error = null
         repo.list(treeUri, docId, showHidden).fold(
-            onSuccess = {
-                items = it
+            onSuccess = { listed ->
+                items = listed
                 folderCounts = emptyMap()
+                val cached = HashMap<String, Long>()
+                for (item in listed) {
+                    if (item.isDirectory) {
+                        repo.cachedFolderSize(treeUri, item.documentId)?.let { cached[item.documentId] = it }
+                    }
+                }
+                folderSizes = cached
                 loading = false
             },
             onFailure = {
@@ -176,74 +377,536 @@ fun AppStorageScreen(
         )
     }
 
-    // Populates folder item counts lazily so directory rows show item counts without blocking listing.
+    // Lazily populates folder item counts and recursive sizes off the main thread with batched UI updates.
     LaunchedEffect(treeUri, items, showHidden) {
         val dirs = items.filter { it.isDirectory }.take(200)
         if (dirs.isEmpty()) return@LaunchedEffect
-        val counts = HashMap<String, Int>(dirs.size)
-        for (dir in dirs) {
-            val count = repo.countChildren(treeUri, dir.documentId, showHidden)
-            if (count != null) {
-                counts[dir.documentId] = count
-                folderCounts = counts.toMap()
+        val initialSizes = folderSizes
+        delay(100)
+        withContext(Dispatchers.IO) {
+            val counts = HashMap<String, Int>(dirs.size)
+            var lastPublish = System.nanoTime()
+            var dirtyCounts = false
+            for (dir in dirs) {
+                val count = repo.countChildren(treeUri, dir.documentId, showHidden)
+                if (count != null) {
+                    counts[dir.documentId] = count
+                    dirtyCounts = true
+                    val now = System.nanoTime()
+                    if (now - lastPublish >= 350_000_000L) {
+                        val snapshot = counts.toMap()
+                        withContext(Dispatchers.Main) { folderCounts = snapshot }
+                        lastPublish = now
+                        dirtyCounts = false
+                    }
+                }
+            }
+            if (dirtyCounts) {
+                val snapshot = counts.toMap()
+                withContext(Dispatchers.Main) { folderCounts = snapshot }
+            }
+            val sizes = HashMap<String, Long>(initialSizes)
+            var dirtySizes = false
+            lastPublish = System.nanoTime()
+            for (dir in dirs) {
+                if (dir.documentId in sizes) continue
+                val bytes = repo.measureFolderSize(treeUri, dir.documentId)
+                sizes[dir.documentId] = bytes
+                dirtySizes = true
+                val now = System.nanoTime()
+                if (now - lastPublish >= 350_000_000L) {
+                    val snapshot = sizes.toMap()
+                    withContext(Dispatchers.Main) { folderSizes = snapshot }
+                    lastPublish = now
+                    dirtySizes = false
+                }
+            }
+            if (dirtySizes) {
+                val snapshot = sizes.toMap()
+                withContext(Dispatchers.Main) { folderSizes = snapshot }
             }
         }
     }
 
-    BackHandler(enabled = canGoUp) {
-        stack = stack.dropLast(1)
+    BackHandler(enabled = active && (selecting || canGoUp)) {
+        if (selecting) {
+            selection = emptySet()
+        } else {
+            stack = stack.dropLast(1)
+        }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            current?.second ?: label,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (stack.size > 1) {
-                            Text(
-                                stack.joinToString("/") { it.second },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+    val showParentRow = directDualPane && canGoUp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (embeddedDualPane) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            onFocus()
                         }
                     }
+                } else {
+                    Modifier
                 },
-                navigationIcon = {
-                    IconButton(onClick = { if (canGoUp) stack = stack.dropLast(1) else onBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showNewFolder = true }, enabled = current != null && !busy) {
-                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
-                    }
-                    IconButton(onClick = { runCatching { importLauncher.launch(arrayOf("*/*")) } }, enabled = current != null && !busy) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = stringResource(R.string.browser_app_storage_import))
-                    }
-                    IconButton(onClick = { showHidden = !showHidden }) {
-                        Icon(
-                            if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = stringResource(R.string.browser_show_hidden),
+            ),
+    ) {
+        val compactPane = embeddedDualPane && maxWidth < 340.dp
+        val highlighted = embeddedDualPane && active
+        val barInsets = insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        val topColors = TopAppBarDefaults.topAppBarColors(
+            containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+        )
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = insets,
+            topBar = {
+                if (compactPane && onSwitchLocation != null) {
+                    if (selecting) {
+                        val container = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
+                        Surface(color = container, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.windowInsetsPadding(barInsets)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 44.dp)
+                                        .padding(horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    IconButton(onClick = { selection = emptySet() }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_close_selection))
+                                    }
+                                    Text(
+                                        selection.size.toString(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                                    )
+                                    IconButton(onClick = { selection = items.map { it.documentId }.toSet() }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+                                    }
+                                    IconButton(onClick = { selection = items.map { it.documentId }.toSet() - selection }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
+                                    }
+                                }
+                                if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
+                            }
+                        }
+                    } else {
+                        CompactPaneHeader(
+                            title = current?.second ?: label,
+                            subtitle = if (stack.size > 1) stack.joinToString("/") { it.second } else label,
+                            highlighted = highlighted,
+                            insets = insets,
+                            onSwitchLocation = onSwitchLocation,
+                            actions = {
+                                ViewModeMenu(
+                                    viewMode = effectiveViewMode,
+                                    listSize = effectiveListSize,
+                                    gridSize = effectiveGridSize,
+                                    onSetViewMode = setViewMode,
+                                    onSetListSize = setListSize,
+                                    onSetGridSize = setGridSize,
+                                    compact = true,
+                                    allowDualList = !embeddedDualPane,
+                                )
+                                var topMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { topMenu = true }, modifier = Modifier.size(36.dp)) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                                    }
+                                    DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_switch_storage)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                                            onClick = {
+                                                topMenu = false
+                                                onSwitchLocation()
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_new_folder)) },
+                                            leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                                            enabled = current != null && !busy,
+                                            onClick = {
+                                                topMenu = false
+                                                showNewFolder = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_new_file)) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null) },
+                                            enabled = current != null && !busy,
+                                            onClick = {
+                                                topMenu = false
+                                                showNewFile = true
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_show_hidden)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            trailingIcon = { Checkbox(checked = showHidden, onCheckedChange = null) },
+                                            onClick = {
+                                                topMenu = false
+                                                scope.launch { dataGraph.settings.update { it.copy(showHidden = !showHidden) } }
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_select_all)) },
+                                            leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
+                                            enabled = items.isNotEmpty(),
+                                            onClick = {
+                                                topMenu = false
+                                                selection = items.map { it.documentId }.toSet()
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_folder_properties)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                            enabled = current != null,
+                                            onClick = {
+                                                topMenu = false
+                                                current?.let { (docId, name) ->
+                                                    propertiesTargets = listOf(
+                                                        SafItem(
+                                                            uri = treeUri,
+                                                            documentId = docId,
+                                                            name = name,
+                                                            isDirectory = true,
+                                                            size = 0L,
+                                                            lastModified = 0L,
+                                                            mimeType = "vnd.android.document/directory",
+                                                            canWrite = true,
+                                                            kind = io.github.xnick417x.hatch.files.FileKind.FOLDER,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_retry)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                                            onClick = {
+                                                topMenu = false
+                                                repo.invalidateFolderSizes(treeUri)
+                                                reloadKey++
+                                            },
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
-                    IconButton(onClick = { reloadKey++ }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.browser_retry))
+                } else {
+                    Column {
+                        if (selecting) {
+                            TopAppBar(
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ),
+                                windowInsets = barInsets,
+                                title = {
+                                    Text(
+                                        pluralStringResource(R.plurals.browser_selected_count, selection.size, selection.size),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                navigationIcon = {
+                                    IconButton(onClick = { selection = emptySet() }) {
+                                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_close_selection))
+                                    }
+                                },
+                                actions = {
+                                    IconButton(onClick = { selection = items.map { it.documentId }.toSet() }) {
+                                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+                                    }
+                                    IconButton(onClick = { selection = items.map { it.documentId }.toSet() - selection }) {
+                                        Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
+                                    }
+                                },
+                            )
+                        } else {
+                            TopAppBar(
+                                colors = topColors,
+                                windowInsets = barInsets,
+                                title = {
+                                    Row(
+                                        modifier = if (onSwitchLocation != null) Modifier.clickable(onClick = onSwitchLocation) else Modifier,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f, fill = false)) {
+                                            Text(
+                                                current?.second ?: label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (stack.size > 1) {
+                                                Text(
+                                                    stack.joinToString("/") { it.second },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (onSwitchLocation != null) {
+                                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.browser_switch_storage))
+                                        }
+                                    }
+                                },
+                                navigationIcon = {
+                                    if (!embeddedDualPane || canGoUp) {
+                                        IconButton(onClick = { if (canGoUp) stack = stack.dropLast(1) else onBack() }) {
+                                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
+                                        }
+                                    }
+                                },
+                                actions = {
+                                    var addMenu by remember { mutableStateOf(false) }
+                                    Box {
+                                        IconButton(onClick = { addMenu = true }, enabled = current != null && !busy) {
+                                            Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.browser_new))
+                                        }
+                                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_new_folder)) },
+                                                leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                                                onClick = {
+                                                    addMenu = false
+                                                    showNewFolder = true
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_new_file)) },
+                                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null) },
+                                                onClick = {
+                                                    addMenu = false
+                                                    showNewFile = true
+                                                },
+                                            )
+                                        }
+                                    }
+                                    ViewModeMenu(
+                                        viewMode = effectiveViewMode,
+                                        listSize = effectiveListSize,
+                                        gridSize = effectiveGridSize,
+                                        onSetViewMode = setViewMode,
+                                        onSetListSize = setListSize,
+                                        onSetGridSize = setGridSize,
+                                        allowDualList = !embeddedDualPane,
+                                    )
+                                    var topMenu by remember { mutableStateOf(false) }
+                                    Box {
+                                        IconButton(onClick = { topMenu = true }) {
+                                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                                        }
+                                        DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                                            if (onSwitchLocation != null) {
+                                                DropdownMenuItem(
+                                                    text = { Text(stringResource(R.string.browser_switch_storage)) },
+                                                    leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                                                    onClick = {
+                                                        topMenu = false
+                                                        onSwitchLocation()
+                                                    },
+                                                )
+                                            }
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_show_hidden)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                trailingIcon = { Checkbox(checked = showHidden, onCheckedChange = null) },
+                                                onClick = {
+                                                    topMenu = false
+                                                    scope.launch { dataGraph.settings.update { it.copy(showHidden = !showHidden) } }
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_folder_properties)) },
+                                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                                enabled = current != null,
+                                                onClick = {
+                                                    topMenu = false
+                                                    current?.let { (docId, name) ->
+                                                        propertiesTargets = listOf(
+                                                            SafItem(
+                                                                uri = treeUri,
+                                                                documentId = docId,
+                                                                name = name,
+                                                                isDirectory = true,
+                                                                size = 0L,
+                                                                lastModified = 0L,
+                                                                mimeType = "vnd.android.document/directory",
+                                                                canWrite = true,
+                                                                kind = io.github.xnick417x.hatch.files.FileKind.FOLDER,
+                                                            ),
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_retry)) },
+                                                leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                                                onClick = {
+                                                    topMenu = false
+                                                    repo.invalidateFolderSizes(treeUri)
+                                                    reloadKey++
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (embeddedDualPane) {
+                            if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
+                        }
                     }
-                },
-            )
-        },
+                }
+            },
+            bottomBar = {
+                if (selecting) {
+                    var moreOpen by remember { mutableStateOf(false) }
+                    val btnMod = if (compactPane) Modifier.size(36.dp) else Modifier
+                    val barContent: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { handleCopyAction(selectedItems) },
+                                enabled = selectedItems.isNotEmpty() && !busy,
+                                modifier = btnMod,
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.browser_copy))
+                            }
+                            IconButton(
+                                onClick = { handleCutAction(selectedItems) },
+                                enabled = allSelectedWritable && !busy,
+                                modifier = btnMod,
+                            ) {
+                                Icon(
+                                    if (directDualPane) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCut,
+                                    contentDescription = stringResource(if (directDualPane) R.string.browser_move else R.string.browser_cut),
+                                )
+                            }
+                            IconButton(
+                                onClick = { deleteTargets = selectedItems },
+                                enabled = allSelectedWritable && !busy,
+                                modifier = btnMod,
+                            ) {
+                                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.browser_delete))
+                            }
+                            if (!compactPane) {
+                                IconButton(
+                                    onClick = {
+                                        repo.shareItemsIntent(selectedItems)?.let { intent ->
+                                            runCatching { context.startActivity(intent) }
+                                        }
+                                    },
+                                    enabled = allSelectedFiles && !busy,
+                                ) {
+                                    Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.browser_share))
+                                }
+                            }
+                            Box {
+                                IconButton(onClick = { moreOpen = true }, enabled = selectedItems.isNotEmpty() && !busy, modifier = btnMod) {
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                                }
+                                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                    if (compactPane && allSelectedFiles) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_share)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                                            onClick = {
+                                                moreOpen = false
+                                                repo.shareItemsIntent(selectedItems)?.let { intent ->
+                                                    runCatching { context.startActivity(intent) }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_copy_to)) },
+                                        leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
+                                        onClick = {
+                                            moreOpen = false
+                                            transferTargets = selectedItems to false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_move_to)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                                        enabled = allSelectedWritable,
+                                        onClick = {
+                                            moreOpen = false
+                                            transferTargets = selectedItems to true
+                                        },
+                                    )
+                                    if (selectedItems.size == 1 && selectedItems.first().canWrite) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_rename)) },
+                                            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
+                                            onClick = {
+                                                moreOpen = false
+                                                renameTarget = selectedItems.first()
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_properties)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                        onClick = {
+                                            moreOpen = false
+                                            propertiesTargets = selectedItems
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (compactPane) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                barContent()
+                            }
+                        }
+                    } else {
+                        BottomAppBar(windowInsets = insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) {
+                            barContent()
+                        }
+                    }
+                }
+            },
         floatingActionButton = {
             val activeClip = clip
             val parentId = current?.first
-            if (activeClip != null && parentId != null && !busy) {
+            if (!selecting && activeClip != null && parentId != null && !busy) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallFloatingActionButton(onClick = { clipboard.clear() }) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_clear_clipboard))
@@ -289,9 +952,9 @@ fun AppStorageScreen(
                                     onSuccess = {
                                         clipboard.pasted()
                                         reloadKey++
-                                        snackbar.showSnackbar(if (move) msgMoved else msgCopied)
+                                        snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
                                     },
-                                    onFailure = { snackbar.showSnackbar(it.message ?: "Paste failed.") },
+                                    onFailure = { snackbar.showFastSnackbar(it.message ?: "Paste failed.") },
                                 )
                                 busy = false
                             }
@@ -303,11 +966,15 @@ fun AppStorageScreen(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { if (externalSnackbar == null) SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             val body = Modifier.weight(1f).fillMaxWidth()
+            val metrics = listRowMetrics(effectiveListSize)
+            val rowHorizontalPadding = if (compactPane) 6.dp else 12.dp
+            val rowIconGap = if (compactPane) 8.dp else 14.dp
+            val rowIconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize
             when {
                 loading -> LoadingPane(body, text = stringResource(R.string.browser_loading))
                 error != null -> EmptyState(
@@ -317,145 +984,213 @@ fun AppStorageScreen(
                     modifier = body,
                     action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
                 )
-                items.isEmpty() -> EmptyState(
-                    icon = Icons.Outlined.FolderOpen,
-                    title = stringResource(R.string.browser_empty_title),
-                    body = stringResource(R.string.browser_app_storage_empty_hint),
-                    modifier = body,
-                )
-                else -> LazyColumn(
-                    modifier = body,
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                ) {
-                    items(items, key = { it.documentId }) { item ->
-                        var menu by remember { mutableStateOf(false) }
-                        val subtitle = if (item.isDirectory) {
-                            val countText = folderCounts[item.documentId]?.let {
-                                pluralStringResource(R.plurals.browser_folder_items, it, it)
-                            }
-                            listOfNotNull(
-                                countText,
-                                if (item.lastModified > 0) formats.date(item.lastModified) else null,
-                            ).joinToString(", ")
-                        } else {
-                            listOfNotNull(
-                                if (item.size >= 0L) formats.shortSize(item.size) else null,
-                                if (item.lastModified > 0) formats.date(item.lastModified) else null,
-                            ).joinToString(", ")
-                        }
-                        FileRow(
-                            title = item.name,
-                            subtitle = subtitle,
-                            selected = false,
-                            onClick = {
-                                if (item.isDirectory) {
-                                    stack = stack + (item.documentId to item.name)
-                                } else {
-                                    runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                        .onFailure { scope.launch { snackbar.showSnackbar(msgNoApp) } }
-                                }
-                            },
-                            onLongClick = { menu = true },
-                            leading = { FileIcon(item.kind) },
-                            trailing = {
-                                Box {
-                                    IconButton(onClick = { menu = true }) {
-                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
-                                    }
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        if (!item.isDirectory) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_open_with)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                                        .onFailure { scope.launch { snackbar.showSnackbar(msgNoApp) } }
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_share)) },
-                                                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) }
-                                                },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.browser_copy)) },
-                                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                            onClick = {
-                                                menu = false
-                                                current?.first?.let { parentId ->
-                                                    clipboard.copyAppStorage(treeUri, parentId, listOf(item))
-                                                }
-                                            },
-                                        )
-                                        if (item.canWrite) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_cut)) },
-                                                leadingIcon = { Icon(Icons.Outlined.ContentCut, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    current?.first?.let { parentId ->
-                                                        clipboard.cutAppStorage(treeUri, parentId, listOf(item))
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.browser_copy_to)) },
-                                            leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
-                                            onClick = {
-                                                menu = false
-                                                transferTarget = item to false
-                                            },
-                                        )
-                                        if (item.canWrite) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_move_to)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    transferTarget = item to true
-                                                },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.browser_properties)) },
-                                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                                            onClick = {
-                                                menu = false
-                                                propertiesTarget = item
-                                            },
-                                        )
-                                        if (item.canWrite) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_rename)) },
-                                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    renameTarget = item
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_delete)) },
-                                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    deleteTarget = item
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            },
+                items.isEmpty() -> Column(body) {
+                    if (showParentRow) {
+                        ParentFolderRow(
+                            minHeight = metrics.minHeight,
+                            verticalPadding = metrics.verticalPadding,
+                            iconSize = rowIconSize,
+                            horizontalPadding = rowHorizontalPadding,
+                            iconGap = rowIconGap,
+                            onClick = { stack = stack.dropLast(1) },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         )
+                    }
+                    EmptyState(
+                        icon = Icons.Outlined.FolderOpen,
+                        title = stringResource(R.string.browser_empty_title),
+                        body = stringResource(R.string.browser_app_storage_empty_hint),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+                else -> Box(body) {
+                    val titleStyle = when {
+                        compactPane -> MaterialTheme.typography.bodyMedium
+                        metrics.compactTitle -> MaterialTheme.typography.bodyMedium
+                        metrics.largeTitle -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.bodyLarge
+                    }
+                    val openItem: (SafItem) -> Unit = { item ->
+                        if (selecting) {
+                            toggleSelect(item.documentId)
+                        } else if (item.isDirectory) {
+                            stack = stack + (item.documentId to item.name)
+                        } else if (isHtmlFile(item.name)) {
+                            editorTarget = item to true
+                        } else if (isEditableTextFile(item.name)) {
+                            editorTarget = item to false
+                        } else {
+                            runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                        }
+                    }
+                    when (effectiveViewMode) {
+                        ViewMode.GRID -> {
+                            val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
+                            val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(cell),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                            ) {
+                                if (showParentRow) {
+                                    item(key = "parent-up") {
+                                        ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { stack = stack.dropLast(1) })
+                                    }
+                                }
+                                items(items, key = { it.documentId }) { item ->
+                                    val isSelected = item.documentId in selection
+                                    val subtitle = if (compact) "" else safSubtitle(item, folderCounts[item.documentId], folderSizes[item.documentId], formats)
+                                    FileGridCell(
+                                        title = item.name,
+                                        subtitle = subtitle,
+                                        selected = isSelected,
+                                        compact = compact,
+                                        onClick = { openItem(item) },
+                                        onLongClick = { toggleSelect(item.documentId) },
+                                        thumbnail = { FileIcon(item.kind, size = cell * 0.58f, selected = isSelected) },
+                                    )
+                                }
+                            }
+                            LazyGridFastScrollbar(
+                                state = gridState,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
+                        ViewMode.DUAL_LIST -> {
+                            val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(2),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (showParentRow) {
+                                    item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
+                                        ParentFolderRow(
+                                            minHeight = metrics.minHeight,
+                                            verticalPadding = metrics.verticalPadding,
+                                            iconSize = dualIconSize,
+                                            horizontalPadding = 8.dp,
+                                            iconGap = 10.dp,
+                                            onClick = { stack = stack.dropLast(1) },
+                                        )
+                                    }
+                                }
+                                items(items, key = { it.documentId }) { item ->
+                                    val isSelected = item.documentId in selection
+                                    val subtitle = safSubtitle(item, folderCounts[item.documentId], folderSizes[item.documentId], formats)
+                                    FileRow(
+                                        title = item.name,
+                                        subtitle = subtitle,
+                                        selected = isSelected,
+                                        minHeight = metrics.minHeight,
+                                        verticalPadding = metrics.verticalPadding,
+                                        horizontalPadding = 8.dp,
+                                        iconGap = 10.dp,
+                                        titleStyle = MaterialTheme.typography.bodyMedium,
+                                        onClick = { openItem(item) },
+                                        onLongClick = { toggleSelect(item.documentId) },
+                                        leading = { FileIcon(item.kind, size = dualIconSize, selected = isSelected) },
+                                        trailing = if (selecting) null else ({
+                                            SafRowMenu(
+                                                item = item,
+                                                directDualPane = directDualPane,
+                                                onViewHtml = { editorTarget = item to true },
+                                                onEditText = { editorTarget = item to false },
+                                                onOpenWith = {
+                                                    runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                                        .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                                                },
+                                                onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
+                                                onCopy = { handleCopyAction(listOf(item)) },
+                                                onCut = { handleCutAction(listOf(item)) },
+                                                onCopyTo = { transferTargets = listOf(item) to false },
+                                                onMoveTo = { transferTargets = listOf(item) to true },
+                                                onProperties = { propertiesTargets = listOf(item) },
+                                                onRename = { renameTarget = item },
+                                                onDelete = { deleteTargets = listOf(item) },
+                                            )
+                                        }),
+                                    )
+                                }
+                            }
+                            LazyGridFastScrollbar(
+                                state = gridState,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
+                        ViewMode.LIST -> {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                            ) {
+                                if (showParentRow) {
+                                    item(key = "parent-up") {
+                                        ParentFolderRow(
+                                            minHeight = metrics.minHeight,
+                                            verticalPadding = metrics.verticalPadding,
+                                            iconSize = rowIconSize,
+                                            horizontalPadding = rowHorizontalPadding,
+                                            iconGap = rowIconGap,
+                                            onClick = { stack = stack.dropLast(1) },
+                                        )
+                                    }
+                                }
+                                items(items, key = { it.documentId }) { item ->
+                                    val isSelected = item.documentId in selection
+                                    val subtitle = safSubtitle(item, folderCounts[item.documentId], folderSizes[item.documentId], formats)
+                                    FileRow(
+                                        title = item.name,
+                                        subtitle = subtitle,
+                                        selected = isSelected,
+                                        minHeight = metrics.minHeight,
+                                        verticalPadding = metrics.verticalPadding,
+                                        horizontalPadding = rowHorizontalPadding,
+                                        iconGap = rowIconGap,
+                                        titleStyle = titleStyle,
+                                        onClick = { openItem(item) },
+                                        onLongClick = { toggleSelect(item.documentId) },
+                                        leading = { FileIcon(item.kind, size = rowIconSize, selected = isSelected) },
+                                        trailing = if (selecting) null else ({
+                                            SafRowMenu(
+                                                item = item,
+                                                directDualPane = directDualPane,
+                                                onViewHtml = { editorTarget = item to true },
+                                                onEditText = { editorTarget = item to false },
+                                                onOpenWith = {
+                                                    runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                                        .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                                                },
+                                                onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
+                                                onCopy = { handleCopyAction(listOf(item)) },
+                                                onCut = { handleCutAction(listOf(item)) },
+                                                onCopyTo = { transferTargets = listOf(item) to false },
+                                                onMoveTo = { transferTargets = listOf(item) to true },
+                                                onProperties = { propertiesTargets = listOf(item) },
+                                                onRename = { renameTarget = item },
+                                                onDelete = { deleteTargets = listOf(item) },
+                                            )
+                                        }),
+                                    )
+                                }
+                            }
+                            LazyListFastScrollbar(
+                                state = listState,
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
     }
 
     if (showNewFolder && current != null) {
@@ -469,7 +1204,7 @@ fun AppStorageScreen(
                 scope.launch {
                     repo.createFolder(treeUri, current.first, folderName).fold(
                         onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not create folder.") },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not create folder.") },
                     )
                 }
             },
@@ -478,6 +1213,31 @@ fun AppStorageScreen(
             label = stringResource(R.string.browser_name_label),
             dismiss = stringResource(R.string.browser_cancel),
             selectExtension = true,
+        )
+    }
+
+    if (showNewFile && current != null) {
+        val emptyMsg = stringResource(R.string.browser_name_empty)
+        NameDialog(
+            title = stringResource(R.string.browser_new_file),
+            initial = stringResource(R.string.browser_new_file_default),
+            confirm = stringResource(R.string.browser_create),
+            onConfirm = { fileName ->
+                showNewFile = false
+                scope.launch {
+                    busy = true
+                    repo.createFile(treeUri, current.first, fileName).fold(
+                        onSuccess = { reloadKey++ },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not create file.") },
+                    )
+                    busy = false
+                }
+            },
+            onDismiss = { showNewFile = false },
+            validate = { if (it.isBlank()) emptyMsg else null },
+            label = stringResource(R.string.browser_name_label),
+            dismiss = stringResource(R.string.browser_cancel),
+            selectExtension = false,
         )
     }
 
@@ -490,10 +1250,15 @@ fun AppStorageScreen(
             onConfirm = { newName ->
                 renameTarget = null
                 scope.launch {
-                    repo.rename(treeUri, target.documentId, newName).fold(
-                        onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not rename.") },
+                    busy = true
+                    repo.rename(treeUri, target.documentId, newName, parentDocId = current?.first, item = target).fold(
+                        onSuccess = {
+                            selection = emptySet()
+                            reloadKey++
+                        },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not rename.") },
                     )
+                    busy = false
                 }
             },
             onDismiss = { renameTarget = null },
@@ -504,79 +1269,139 @@ fun AppStorageScreen(
         )
     }
 
-    deleteTarget?.let { target ->
-        ConfirmDialog(
-            title = stringResource(R.string.browser_app_storage_delete_title, target.name),
-            text = stringResource(R.string.browser_app_storage_delete_body),
-            confirm = stringResource(R.string.browser_delete_confirm),
-            onConfirm = {
-                deleteTarget = null
-                scope.launch {
-                    repo.delete(treeUri, target.documentId).fold(
-                        onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not delete.") },
+    editorTarget?.let { (target, htmlMode) ->
+        val source = remember(target.uri, target.canWrite) {
+            EditorSource.Custom(
+                key = target.uri,
+                displayName = target.name,
+                load = {
+                    repo.readText(target.uri, MAX_EDITOR_BYTES).fold(
+                        onSuccess = { (content, total, truncated) ->
+                            EditorLoaded(
+                                content = content,
+                                totalBytes = total,
+                                truncated = truncated,
+                                writable = target.canWrite && !truncated,
+                            )
+                        },
+                        onFailure = { err ->
+                            EditorLoaded("", 0L, false, false, err.message ?: "Could not read file.")
+                        },
                     )
+                },
+                save = if (target.canWrite) {
+                    { text -> repo.writeText(treeUri, target.uri, text) }
+                } else {
+                    null
+                },
+            )
+        }
+        SharedFileEditorDialog(
+            source = source,
+            initialHtmlPreview = htmlMode,
+            onOpenWith = {
+                runCatching { context.startActivity(repo.openIntent(target.uri, target.mimeType)) }
+                    .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+            },
+            onShare = {
+                runCatching { context.startActivity(repo.shareIntent(target.uri, target.mimeType)) }
+            },
+            onSaved = { reloadKey++ },
+            onDismiss = { editorTarget = null },
+        )
+    }
+
+    if (deleteTargets.isNotEmpty()) {
+        val targets = deleteTargets
+        val title = if (targets.size == 1) {
+            stringResource(R.string.browser_app_storage_delete_title, targets.first().name)
+        } else {
+            pluralStringResource(R.plurals.browser_app_storage_delete_multi_title, targets.size, targets.size)
+        }
+        val body = if (targets.size == 1) {
+            stringResource(R.string.browser_app_storage_delete_body)
+        } else {
+            stringResource(R.string.browser_app_storage_delete_multi_body)
+        }
+        ConfirmDialog(
+            title = title,
+            text = body,
+            confirm = stringResource(R.string.browser_delete_confirm),
+            destructive = true,
+            onConfirm = {
+                deleteTargets = emptyList()
+                scope.launch {
+                    busy = true
+                    repo.deleteItems(treeUri, targets).fold(
+                        onSuccess = { count ->
+                            selection = emptySet()
+                            reloadKey++
+                            snackbar.showFastSnackbar(context.resources.getQuantityString(R.plurals.browser_msg_deleted, count, count))
+                        },
+                        onFailure = { err ->
+                            selection = emptySet()
+                            reloadKey++
+                            snackbar.showFastSnackbar(err.message ?: "Could not delete.")
+                        },
+                    )
+                    busy = false
                 }
             },
-            onDismiss = { deleteTarget = null },
+            onDismiss = { deleteTargets = emptyList() },
             dismiss = stringResource(R.string.browser_cancel),
         )
     }
 
-    transferTarget?.let { (target, move) ->
-        val blocked = if (target.isDirectory) setOf("$treeUri::${target.documentId}") else emptySet()
+    transferTargets?.let { (targets, move) ->
+        val blocked = targets.filter { it.isDirectory }.map { "$treeUri::${it.documentId}" }.toSet()
         FolderPickerDialog(
             title = stringResource(if (move) R.string.browser_move_to else R.string.browser_copy_to),
             startPath = StorageAccess.internalRoot,
             confirmLabel = stringResource(if (move) R.string.browser_move_here else R.string.browser_copy_here),
             onPick = {},
             onPickDestination = { dest ->
-                transferTarget = null
-                scope.launch {
-                    busy = true
-                    val res = when (dest) {
-                        is StorageDestination.Local -> repo.exportItemsToLocal(treeUri, listOf(target), dest.path, move)
-                        is StorageDestination.AppStorage -> repo.transferSafItems(treeUri, listOf(target), dest.treeUri, dest.documentId, move)
-                        is StorageDestination.Network -> {
-                            val server = filesGraph.network.findServer(dest.serverId)
-                            if (server == null) {
-                                Result.failure(IllegalArgumentException("Server not found."))
-                            } else {
-                                filesGraph.network.importFromAppStorage(
-                                    server,
-                                    dest.path,
-                                    treeUri,
-                                    listOf(target),
-                                    move,
-                                    repo,
-                                    context.cacheDir,
-                                )
-                            }
-                        }
-                    }
-                    res.fold(
-                        onSuccess = {
-                            if (move) reloadKey++
-                            snackbar.showSnackbar(if (move) msgMoved else msgCopied)
-                        },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Transfer failed.") },
-                    )
-                    busy = false
-                }
+                transferTargets = null
+                performTransfer(targets, dest, move) {}
             },
-            onDismiss = { transferTarget = null },
+            onDismiss = { transferTargets = null },
             disallowed = blocked,
             showHidden = showHidden,
         )
     }
 
-    propertiesTarget?.let { target ->
+    pendingMoveTargets?.let { targets ->
+        val dest = other
+        if (dest != null) {
+            DualPaneMoveConfirmDialog(
+                count = targets.size,
+                destinationLabel = dest.label,
+                onConfirm = { dontAskAgain ->
+                    if (dontAskAgain) onSkipMoveConfirmChange(true)
+                    pendingMoveTargets = null
+                    performTransfer(targets, dest.destination, true, dest.refresh)
+                },
+                onDismiss = { pendingMoveTargets = null },
+            )
+        } else {
+            pendingMoveTargets = null
+        }
+    }
+
+    if (propertiesTargets.size == 1) {
         val location = stack.joinToString("/") { it.second }
         AppStoragePropertiesDialog(
             treeUri = treeUri,
-            item = target,
+            item = propertiesTargets.first(),
             location = location,
-            onDismiss = { propertiesTarget = null },
+            onDismiss = { propertiesTargets = emptyList() },
+        )
+    } else if (propertiesTargets.size > 1) {
+        val location = stack.joinToString("/") { it.second }
+        AppStorageMultiPropertiesDialog(
+            treeUri = treeUri,
+            items = propertiesTargets,
+            location = location,
+            onDismiss = { propertiesTargets = emptyList() },
         )
     }
 }
@@ -619,13 +1444,14 @@ private fun AppStoragePropertiesDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HorizontalDivider()
+                val currentStats = stats
                 val sizeText = when {
                     !item.isDirectory && item.size > 1024L ->
                         "${formats.size(item.size)} (${java.text.NumberFormat.getIntegerInstance().format(item.size)} bytes)"
                     !item.isDirectory && item.size >= 0L -> formats.size(item.size)
                     !item.isDirectory -> "—"
-                    stats == null -> stringResource(R.string.browser_props_counting)
-                    else -> formats.size(stats!!.bytes)
+                    currentStats == null -> stringResource(R.string.browser_props_counting)
+                    else -> formats.size(currentStats.bytes)
                 }
                 SafPropRow(stringResource(R.string.browser_props_size), sizeText)
                 if (item.isDirectory) {
@@ -671,6 +1497,227 @@ private fun AppStoragePropertiesDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AppStorageMultiPropertiesDialog(
+    treeUri: String,
+    items: List<SafItem>,
+    location: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val repo = remember(context) { FilesGraph.get(context).appStorage }
+    val formats = rememberFormats()
+    var totalStats by remember(items) { mutableStateOf<FolderStats?>(null) }
+
+    LaunchedEffect(treeUri, items) {
+        var files = 0L
+        var folders = 0L
+        var bytes = 0L
+        for (item in items) {
+            if (item.isDirectory) {
+                folders++
+                val st = repo.folderStats(treeUri, item.documentId)
+                files += st.files
+                folders += st.folders
+                bytes += st.bytes
+            } else {
+                files++
+                if (item.size > 0L) bytes += item.size
+            }
+        }
+        totalStats = FolderStats(files = files, folders = folders, bytes = bytes, done = true)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(pluralStringResource(R.plurals.browser_props_count, items.size, items.size))
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HorizontalDivider()
+                val stats = totalStats
+                val sizeText = when {
+                    stats == null -> stringResource(R.string.browser_props_counting)
+                    stats.bytes > 1024L ->
+                        "${formats.size(stats.bytes)} (${java.text.NumberFormat.getIntegerInstance().format(stats.bytes)} bytes)"
+                    else -> formats.size(stats.bytes)
+                }
+                SafPropRow(stringResource(R.string.browser_props_size), sizeText)
+                stats?.let { st ->
+                    val filesCount = st.files.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    val foldersCount = st.folders.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    val filesText = pluralStringResource(R.plurals.browser_props_files, filesCount, filesCount)
+                    val foldersText = pluralStringResource(R.plurals.browser_props_folders, foldersCount, foldersCount)
+                    SafPropRow(
+                        stringResource(R.string.browser_props_contains),
+                        stringResource(R.string.browser_props_contains_value, filesText, foldersText),
+                    )
+                }
+                SafPropRow(stringResource(R.string.browser_props_location), location)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.browser_close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun safSubtitle(
+    item: SafItem,
+    childCount: Int?,
+    folderBytes: Long?,
+    formats: io.github.xnick417x.hatch.ui.components.Formats,
+): String = if (item.isDirectory) {
+    val countText = childCount?.let { pluralStringResource(R.plurals.browser_folder_items, it, it) }
+    val sizeText = folderBytes?.let { formats.shortSize(it) }
+    listOfNotNull(
+        countText,
+        sizeText,
+        if (item.lastModified > 0) formats.date(item.lastModified) else null,
+    ).joinToString(", ")
+} else {
+    listOfNotNull(
+        if (item.size >= 0L) formats.shortSize(item.size) else null,
+        if (item.lastModified > 0) formats.date(item.lastModified) else null,
+    ).joinToString(", ")
+}
+
+@Composable
+private fun SafRowMenu(
+    item: SafItem,
+    directDualPane: Boolean = false,
+    onViewHtml: () -> Unit,
+    onEditText: () -> Unit,
+    onOpenWith: () -> Unit,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onCopyTo: () -> Unit,
+    onMoveTo: () -> Unit,
+    onProperties: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (!item.isDirectory) {
+                if (isHtmlFile(item.name)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_view_html)) },
+                        leadingIcon = { Icon(Icons.Outlined.Preview, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onViewHtml()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_edit_text)) },
+                    leadingIcon = { Icon(Icons.Outlined.EditNote, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onEditText()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_open_with)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onOpenWith()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_share)) },
+                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onShare()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_copy)) },
+                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onCopy()
+                },
+            )
+            if (item.canWrite) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (directDualPane) R.string.browser_move else R.string.browser_cut)) },
+                    leadingIcon = {
+                        Icon(
+                            if (directDualPane) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCut,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        menu = false
+                        onCut()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_copy_to)) },
+                leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onCopyTo()
+                },
+            )
+            if (item.canWrite) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_move_to)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onMoveTo()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_properties)) },
+                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onProperties()
+                },
+            )
+            if (item.canWrite) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_rename)) },
+                    leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onRename()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_delete)) },
+                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onDelete()
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

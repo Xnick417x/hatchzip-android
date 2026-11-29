@@ -104,6 +104,7 @@ private data class NativeCompressRequest(
     val level: Int,
     val password: String? = null,
     val encryption: String? = null,
+    val overwrite: Boolean = false,
 )
 
 sealed interface FileOperation {
@@ -118,7 +119,6 @@ sealed interface FileOperation {
     data class Restore(val items: List<TrashItem>) : FileOperation
     data class EmptyTrash(val items: List<TrashItem>) : FileOperation
 
-    // Creates an archive in the chosen format with optional compression level, encryption and password.
     data class Compress(
         val sources: List<String>,
         val zipPath: String,
@@ -126,6 +126,8 @@ sealed interface FileOperation {
         val format: ArchiveFormat = ArchiveFormat.ZIP,
         val password: String? = null,
         val encryption: ArchiveEncryption = ArchiveEncryption.AES_256,
+        val deleteSource: Boolean = false,
+        val overwrite: Boolean = false,
     ) : FileOperation
 
     // Extracts streaming formats such as .tar.lz4 or single-file .gz/.bz2/.xz/.zst/.lz4.
@@ -725,10 +727,12 @@ class LocalOperationsRepository(
         val sources = op.sources.map(::File).filter { it.exists() }
         if (sources.isEmpty()) throw IOException("Nothing to compress: the files are gone.")
         val target = File(op.zipPath)
-        if (target.exists()) throw IOException("${target.name} already exists.")
+        if (target.isDirectory) throw IOException("${target.name} is a folder.")
+        if (target.exists() && !op.overwrite) throw IOException("${target.name} already exists.")
         val native = backend
         if (native != null && (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty() || op.level >= 0)) {
             compressNative(ctx, op, native)
+            if (op.deleteSource && target.isFile) removeCompressedSources(ctx, sources, target)
             return
         }
         if (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty()) {
@@ -739,14 +743,32 @@ class LocalOperationsRepository(
         target.parentFile?.let(::clearStaleCopies)
         val tmp = File(target.parentFile, ".${target.name}.hatchzip-copy")
         try {
-            ZipOutputStream(FileOutputStream(tmp).buffered(1 shl 16)).use { out ->
+            ZipOutputStream(FileOutputStream(tmp).buffered(1 shl 18)).use { out ->
                 out.setLevel(op.level)
                 for (s in sources) addToZip(ctx, out, s, s.name)
             }
-            if (!tmp.renameTo(target)) throw IOException("the archive could not be named ${target.name}")
+            val replaced = runCatching {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                true
+            }.getOrElse {
+                if (op.overwrite && target.exists()) target.delete()
+                tmp.renameTo(target)
+            }
+            if (!replaced) throw IOException("the archive could not be named ${target.name}")
         } catch (e: Exception) {
             tmp.delete()
             throw e
+        }
+        if (op.deleteSource && target.isFile) removeCompressedSources(ctx, sources, target)
+    }
+
+    private suspend fun removeCompressedSources(ctx: RunContext, sources: List<File>, archive: File) {
+        val archiveCanonical = runCatching { archive.canonicalPath }.getOrDefault(archive.path)
+        for (source in sources) {
+            ctx.checkCancelled()
+            val srcCanonical = runCatching { source.canonicalPath }.getOrDefault(source.path)
+            if (srcCanonical == archiveCanonical) continue
+            deleteTree(ctx, source)
         }
     }
 
@@ -763,6 +785,7 @@ class LocalOperationsRepository(
                 level = level,
                 password = op.password?.takeIf { it.isNotEmpty() },
                 encryption = op.encryption.id,
+                overwrite = op.overwrite,
             ),
         )
         val poller = launch {
@@ -823,7 +846,7 @@ class LocalOperationsRepository(
         try {
             out.putNextEntry(ZipEntry(name).apply { time = f.lastModified() })
             FileInputStream(f).use { input ->
-                val buf = ByteArray(1 shl 16)
+                val buf = ByteArray(1 shl 18)
                 while (true) {
                     ctx.checkCancelled()
                     val n = input.read(buf)

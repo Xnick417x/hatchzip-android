@@ -115,10 +115,32 @@ internal fun PaneDialogs(
         )
         is BrowserDialog.Compress -> CompressDialog(
             dialog = d,
+            defaultDeleteSource = state.settings.deleteSourceAfterCompress,
+            defaultSeparateArchives = state.settings.createSeparateArchives,
             validate = { name, format -> checks.compress(name, format)?.let { nameProblemText(res, it) } },
-            onConfirm = { name, format, level, password, encryption ->
-                onEvent(PaneEvent.Compress(d.sources, name, format, level, password, encryption))
+            onConfirm = { name, format, level, password, encryption, deleteSource, separateArchives ->
+                onEvent(PaneEvent.Compress(d.sources, name, format, level, password, encryption, deleteSource, separateArchives))
             },
+            onDismiss = dismiss,
+        )
+        is BrowserDialog.ConfirmCompressOverwrite -> CompressOverwriteDialog(
+            dialog = d,
+            onOverwrite = {
+                onEvent(
+                    PaneEvent.Compress(
+                        sources = d.sources,
+                        name = d.name,
+                        format = d.format,
+                        level = d.level,
+                        password = d.password,
+                        encryption = d.encryption,
+                        deleteSource = d.deleteSource,
+                        separateArchives = d.separateArchives,
+                        overwrite = true,
+                    ),
+                )
+            },
+            onRename = { onEvent(PaneEvent.RenameCompress(d)) },
             onDismiss = dismiss,
         )
         is BrowserDialog.PickExtractDestination -> FolderPickerDialog(
@@ -179,24 +201,44 @@ internal fun PaneDialogs(
 @Composable
 private fun CompressDialog(
     dialog: BrowserDialog.Compress,
+    defaultDeleteSource: Boolean,
+    defaultSeparateArchives: Boolean,
     validate: (String, ArchiveFormat) -> String?,
-    onConfirm: (name: String, format: ArchiveFormat, level: Int, password: String?, encryption: ArchiveEncryption) -> Unit,
+    onConfirm: (
+        name: String,
+        format: ArchiveFormat,
+        level: Int,
+        password: String?,
+        encryption: ArchiveEncryption,
+        deleteSource: Boolean,
+        separateArchives: Boolean,
+    ) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val formats = remember(dialog.singleRegularFile) { ArchiveFormat.availableFor(dialog.singleRegularFile) }
-    var format by remember { mutableStateOf(ArchiveFormat.ZIP) }
-    var name by remember(dialog.suggested) { mutableStateOf(dialog.suggested) }
-    var level by remember { mutableStateOf(CompressionLevel.NORMAL) }
-    var encryption by remember { mutableStateOf(ArchiveEncryption.AES_256) }
-    var password by remember { mutableStateOf("") }
+    val canSeparate = dialog.sources.size > 1
+    var separateArchives by remember(dialog) {
+        mutableStateOf(canSeparate && (dialog.initialSeparateArchives ?: defaultSeparateArchives))
+    }
+    var deleteSource by remember(dialog) { mutableStateOf(dialog.initialDeleteSource ?: defaultDeleteSource) }
+    val allowSingleFileFormats = dialog.singleRegularFile || (separateArchives && dialog.allRegularFiles)
+    val formats = remember(allowSingleFileFormats) { ArchiveFormat.availableFor(allowSingleFileFormats) }
+    var format by remember(dialog) { mutableStateOf(dialog.initialFormat) }
+    val activeFormat = if (format in formats) format else ArchiveFormat.ZIP
+    var name by remember(dialog) { mutableStateOf(dialog.suggested) }
+    var level by remember(dialog) {
+        val initial = dialog.initialLevel?.let { lvl -> CompressionLevel.entries.firstOrNull { it.level == lvl } }
+        mutableStateOf(initial ?: if (activeFormat.supportsLevel) CompressionLevel.NORMAL else CompressionLevel.STORE)
+    }
+    var encryption by remember(dialog) { mutableStateOf(dialog.initialEncryption) }
+    var password by remember(dialog) { mutableStateOf(dialog.initialPassword) }
     var showPassword by remember { mutableStateOf(false) }
     var formatExpanded by remember { mutableStateOf(false) }
     var levelExpanded by remember { mutableStateOf(false) }
     var encExpanded by remember { mutableStateOf(false) }
-    val error = validate(name, format)
-    val levels = if (format.supportsLevel) CompressionLevel.entries else listOf(CompressionLevel.STORE)
+    val error = if (separateArchives) null else validate(name, activeFormat)
+    val levels = if (activeFormat.supportsLevel) CompressionLevel.entries else listOf(CompressionLevel.STORE)
     val activeLevel = if (level in levels) level else levels.first()
-    val encryptions = remember(format) { ArchiveEncryption.forFormat(format) }
+    val encryptions = remember(activeFormat) { ArchiveEncryption.forFormat(activeFormat) }
     val activeEncryption = if (encryption in encryptions) encryption else encryptions.firstOrNull() ?: ArchiveEncryption.AES_256
 
     AlertDialog(
@@ -207,21 +249,29 @@ private fun CompressDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.browser_name_label)) },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { msg -> { Text(msg) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (separateArchives) {
+                    Text(
+                        text = stringResource(R.string.browser_compress_separate_hint, dialog.sources.size, activeFormat.extension),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.browser_name_label)) },
+                        singleLine = true,
+                        isError = error != null,
+                        supportingText = error?.let { msg -> { Text(msg) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 ExposedDropdownMenuBox(
                     expanded = formatExpanded,
                     onExpandedChange = { formatExpanded = it },
                 ) {
                     OutlinedTextField(
-                        value = "${format.label} (${format.extension})",
+                        value = "${activeFormat.label} (${activeFormat.extension})",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.browser_compress_format)) },
@@ -236,8 +286,9 @@ private fun CompressDialog(
                             DropdownMenuItem(
                                 text = { Text("${option.label} (${option.extension})") },
                                 onClick = {
+                                    val previous = activeFormat
                                     format = option
-                                    name = swapArchiveExtension(name, option)
+                                    name = archiveNameForFormat(name, previous, option, dialog.singleSourceName)
                                     if (!option.supportsLevel) level = CompressionLevel.STORE
                                     else if (level == CompressionLevel.STORE) level = CompressionLevel.NORMAL
                                     val encs = ArchiveEncryption.forFormat(option)
@@ -276,13 +327,13 @@ private fun CompressDialog(
                         }
                     }
                 }
-                if (format.supportsPassword && encryptions.isNotEmpty()) {
+                if (activeFormat.supportsPassword && encryptions.isNotEmpty()) {
                     ExposedDropdownMenuBox(
                         expanded = encExpanded,
                         onExpandedChange = { encExpanded = it },
                     ) {
                         OutlinedTextField(
-                            value = stringResource(encryptionLabel(format, activeEncryption)),
+                            value = stringResource(encryptionLabel(activeFormat, activeEncryption)),
                             onValueChange = {},
                             readOnly = true,
                             label = { Text(stringResource(R.string.browser_compress_encryption)) },
@@ -295,7 +346,7 @@ private fun CompressDialog(
                         ) {
                             encryptions.forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(encryptionLabel(format, option))) },
+                                    text = { Text(stringResource(encryptionLabel(activeFormat, option))) },
                                     onClick = {
                                         encryption = option
                                         encExpanded = false
@@ -323,6 +374,45 @@ private fun CompressDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (canSeparate) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            separateArchives = !separateArchives
+                            if (!separateArchives && activeFormat.singleFileOnly) {
+                                val previous = activeFormat
+                                format = ArchiveFormat.ZIP
+                                name = archiveNameForFormat(name, previous, ArchiveFormat.ZIP, dialog.singleSourceName)
+                            }
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = separateArchives,
+                            onCheckedChange = { checked ->
+                                separateArchives = checked
+                                if (!checked && activeFormat.singleFileOnly) {
+                                    val previous = activeFormat
+                                    format = ArchiveFormat.ZIP
+                                    name = archiveNameForFormat(name, previous, ArchiveFormat.ZIP, dialog.singleSourceName)
+                                }
+                            },
+                        )
+                        Text(
+                            stringResource(R.string.browser_compress_separate_archives),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { deleteSource = !deleteSource },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = deleteSource, onCheckedChange = { deleteSource = it })
+                    Text(
+                        stringResource(R.string.browser_compress_delete_source),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -330,10 +420,12 @@ private fun CompressDialog(
                 onClick = {
                     onConfirm(
                         name,
-                        format,
+                        activeFormat,
                         activeLevel.level,
-                        password.takeIf { format.supportsPassword && it.isNotEmpty() },
+                        password.takeIf { activeFormat.supportsPassword && it.isNotEmpty() },
                         activeEncryption,
+                        deleteSource,
+                        separateArchives,
                     )
                 },
                 enabled = error == null,
@@ -343,6 +435,41 @@ private fun CompressDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun CompressOverwriteDialog(
+    dialog: BrowserDialog.ConfirmCompressOverwrite,
+    onOverwrite: () -> Unit,
+    onRename: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val body = if (dialog.existingNames.size == 1) {
+        stringResource(R.string.browser_compress_overwrite_body_one, dialog.existingNames.first())
+    } else {
+        stringResource(R.string.browser_compress_overwrite_body_many, dialog.existingNames.size)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Warning, contentDescription = null) },
+        title = { Text(stringResource(R.string.browser_compress_overwrite_title)) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRename) {
+                    Text(stringResource(R.string.browser_rename))
+                }
+                TextButton(onClick = onOverwrite) {
+                    Text(stringResource(R.string.browser_compress_overwrite_confirm))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.browser_cancel))
+            }
         },
     )
 }

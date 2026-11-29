@@ -2,20 +2,31 @@ package io.github.xnick417x.hatch.feature.browser
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,24 +34,28 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -50,12 +65,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +85,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,27 +95,40 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xnick417x.hatch.data.DataGraph
+import io.github.xnick417x.hatch.data.Settings
+import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
 import io.github.xnick417x.hatch.files.FilesGraph
+import io.github.xnick417x.hatch.files.FolderStats
 import io.github.xnick417x.hatch.files.NetworkServer
 import io.github.xnick417x.hatch.files.RemoteFileItem
+import io.github.xnick417x.hatch.files.RemoteFolderSummary
 import io.github.xnick417x.hatch.files.RemotePaths
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.files.mimeTypeOf
 import io.github.xnick417x.hatch.ui.components.Breadcrumbs
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
+import io.github.xnick417x.hatch.ui.components.EditorLoaded
+import io.github.xnick417x.hatch.ui.components.EditorSource
 import io.github.xnick417x.hatch.ui.components.EmptyState
+import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEditorDialog
+import io.github.xnick417x.hatch.ui.components.FileGridCell
 import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.FileRow
 import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
+import io.github.xnick417x.hatch.ui.components.LazyGridFastScrollbar
+import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.rememberFormats
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -107,70 +139,167 @@ fun RemoteBrowserScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    RemoteBrowserPane(
+        serverId = serverId,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun RemoteBrowserPane(
+    serverId: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    embeddedDualPane: Boolean = false,
+    active: Boolean = true,
+    insets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    externalSnackbar: SnackbarHostState? = null,
+    other: PaneDestination? = null,
+    directDualPane: Boolean = false,
+    skipMoveConfirm: Boolean = false,
+    onSkipMoveConfirmChange: (Boolean) -> Unit = {},
+    refreshSignal: Int = 0,
+    onFocus: () -> Unit = {},
+    onSwitchLocation: (() -> Unit)? = null,
+    onDestinationChanged: (PaneDestination?) -> Unit = {},
+    viewConfig: PaneViewConfig? = null,
+    onViewConfigChange: ((PaneViewConfig) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val data = remember(context) { DataGraph.get(context) }
     val files = remember(context) { FilesGraph.get(context) }
+    val appSettings by data.settings.settings.collectAsState(initial = Settings())
+    val effectiveView = viewConfig?.withoutDualList()
+    val effectiveViewMode = when {
+        effectiveView != null -> effectiveView.viewMode
+        embeddedDualPane && appSettings.viewMode == ViewMode.DUAL_LIST -> ViewMode.LIST
+        else -> appSettings.viewMode
+    }
+    val effectiveListSize = effectiveView?.listSize ?: appSettings.listSize
+    val effectiveGridSize = effectiveView?.gridSize ?: appSettings.gridSize
+    val showHidden = appSettings.showHidden
     val servers by data.networkServers.servers.collectAsState(initial = emptyList())
     val server = remember(servers, serverId) { servers.firstOrNull { it.id == serverId } ?: files.network.findServer(serverId) }
     val clipboard = files.clipboard
     val clip by clipboard.content.collectAsState()
-    val snackbar = remember { SnackbarHostState() }
+    val localSnackbar = remember { SnackbarHostState() }
+    val snackbar = externalSnackbar ?: localSnackbar
     val scope = rememberCoroutineScope()
     val formats = rememberFormats()
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     var currentPath by remember(serverId) { mutableStateOf(server?.initialPath?.takeIf { it.isNotBlank() }?.let(RemotePaths::normalize)) }
     var items by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
+    var folderSummaries by remember { mutableStateOf<Map<String, RemoteFolderSummary>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showHidden by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
     var showNewFolder by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var deleteTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var transferTarget by remember { mutableStateOf<Pair<RemoteFileItem, Boolean>?>(null) }
+    var pendingMoveTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var propertiesTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
+    var editorTarget by remember { mutableStateOf<Triple<RemoteFileItem, File, Boolean>?>(null) }
 
     val activePath = currentPath ?: "/"
 
-    val msgUploaded = stringResource(R.string.browser_network_uploaded)
     val msgCopied = stringResource(R.string.browser_app_storage_copied)
     val msgMoved = stringResource(R.string.browser_app_storage_moved)
     val msgNoApp = stringResource(R.string.browser_msg_no_app)
 
-    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val srv = server ?: return@rememberLauncherForActivityResult
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            busy = true
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    var name = "uploaded_file"
-                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) name = c.getString(0)?.takeIf { it.isNotBlank() } ?: name
-                    }
-                    val stageDir = File(context.cacheDir, "net_upload_${System.currentTimeMillis()}").apply { mkdirs() }
-                    val tmp = File(stageDir, name)
-                    try {
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            tmp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
-                        } ?: throw java.io.IOException("Could not read selected file.")
-                        files.network.uploadLocalPaths(srv, activePath, listOf(tmp.path), move = false).getOrThrow()
-                    } finally {
-                        stageDir.deleteRecursively()
+    LaunchedEffect(refreshSignal) {
+        if (refreshSignal > 0) {
+            files.network.invalidateFolderSummaries(server?.id)
+            reloadKey++
+        }
+    }
+
+    LaunchedEffect(server?.id, server?.displayName, activePath) {
+        val srv = server
+        if (srv == null) {
+            onDestinationChanged(null)
+        } else {
+            val destLabel = if (activePath == "/") srv.displayName else "${srv.displayName}: ${RemotePaths.nameOf(activePath)}"
+            onDestinationChanged(
+                PaneDestination(
+                    destination = StorageDestination.Network(srv.id, activePath, destLabel),
+                    label = destLabel,
+                    writable = true,
+                    refresh = {
+                        files.network.invalidateFolderSummaries(srv.id)
+                        reloadKey++
+                    },
+                ),
+            )
+        }
+    }
+
+    val performTransfer: (RemoteFileItem, StorageDestination, Boolean, () -> Unit) -> Unit = { target, dest, move, onDone ->
+        val srv = server
+        if (srv != null) {
+            scope.launch {
+                busy = true
+                val res = when (dest) {
+                    is StorageDestination.Local -> files.network.downloadToLocal(srv, listOf(target), dest.path, move)
+                    is StorageDestination.AppStorage -> files.network.exportToAppStorage(
+                        srv,
+                        listOf(target),
+                        dest.treeUri,
+                        dest.documentId,
+                        move,
+                        files.appStorage,
+                        context.cacheDir,
+                    )
+                    is StorageDestination.Network -> {
+                        val dstSrv = files.network.findServer(dest.serverId)
+                        if (dstSrv == null) {
+                            Result.failure(IllegalArgumentException("Destination server not found."))
+                        } else if (move && dstSrv.id == srv.id && RemotePaths.normalize(dest.path) == RemotePaths.normalize(activePath)) {
+                            Result.failure(IllegalArgumentException("Already in this folder."))
+                        } else {
+                            files.network.transferRemoteItems(srv, listOf(target), dstSrv, dest.path, move, context.cacheDir)
+                        }
                     }
                 }
+                res.fold(
+                    onSuccess = {
+                        if (move) {
+                            files.network.invalidateFolderSummaries(srv.id)
+                            reloadKey++
+                        }
+                        onDone()
+                        snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
+                    },
+                    onFailure = { snackbar.showFastSnackbar(it.message ?: "Transfer failed.") },
+                )
+                busy = false
             }
-            result.fold(
-                onSuccess = {
-                    reloadKey++
-                    snackbar.showSnackbar(msgUploaded)
-                },
-                onFailure = { snackbar.showSnackbar(it.message ?: "Upload failed.") },
-            )
-            busy = false
+        }
+    }
+
+    val handleCopyAction: (RemoteFileItem) -> Unit = { item ->
+        if (directDualPane && other != null) {
+            performTransfer(item, other.destination, false, other.refresh)
+        } else {
+            server?.let { clipboard.copyNetwork(it.id, activePath, listOf(item)) }
+        }
+    }
+
+    val handleCutAction: (RemoteFileItem) -> Unit = { item ->
+        if (directDualPane && other != null) {
+            if (skipMoveConfirm) {
+                performTransfer(item, other.destination, true, other.refresh)
+            } else {
+                pendingMoveTarget = item
+            }
+        } else {
+            server?.let { clipboard.cutNetwork(it.id, activePath, listOf(item)) }
         }
     }
 
@@ -196,8 +325,15 @@ fun RemoteBrowserScreen(
             start
         }
         files.network.list(srv, targetPath, showHidden).fold(
-            onSuccess = {
-                items = it
+            onSuccess = { listed ->
+                items = listed
+                val cached = HashMap<String, RemoteFolderSummary>()
+                for (entry in listed) {
+                    if (entry.isDirectory) {
+                        files.network.cachedFolderSummary(srv.id, entry.path)?.let { cached[entry.path] = it }
+                    }
+                }
+                folderSummaries = cached
                 loading = false
                 refreshing = false
             },
@@ -209,55 +345,316 @@ fun RemoteBrowserScreen(
         )
     }
 
-    val canGoUp = RemotePaths.parent(activePath) != null
-    BackHandler(enabled = canGoUp) {
-        RemotePaths.parent(activePath)?.let { currentPath = it }
+    // Lazily populates remote folder item counts and sizes with batched UI updates.
+    LaunchedEffect(server?.id, items, showHidden) {
+        val srv = server ?: return@LaunchedEffect
+        val dirs = items.filter { it.isDirectory && !it.isSymlink }
+        if (dirs.isEmpty()) return@LaunchedEffect
+        val live = HashMap<String, RemoteFolderSummary>(folderSummaries)
+        delay(100)
+        var lastPublish = System.nanoTime()
+        var dirty = false
+        files.network.measureChildFolders(srv, dirs, showHidden) { path, summary ->
+            live[path] = summary
+            dirty = true
+            val now = System.nanoTime()
+            if (now - lastPublish >= 350_000_000L) {
+                folderSummaries = live.toMap()
+                lastPublish = now
+                dirty = false
+            }
+        }
+        if (dirty) {
+            folderSummaries = live.toMap()
+        }
     }
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {
+    val canGoUp = RemotePaths.parent(activePath) != null
+    BackHandler(enabled = active && canGoUp) {
+        RemotePaths.parent(activePath)?.let { currentPath = it }
+    }
+    val showParentRow = directDualPane && canGoUp
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (embeddedDualPane) {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            onFocus()
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        val compactPane = embeddedDualPane && maxWidth < 340.dp
+        val highlighted = embeddedDualPane && active
+        val barInsets = insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        val topColors = TopAppBarDefaults.topAppBarColors(
+            containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+        )
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = insets,
+            topBar = {
+                if (compactPane && onSwitchLocation != null) {
+                    CompactPaneHeader(
+                        title = server?.displayName ?: stringResource(R.string.browser_network_title),
+                        subtitle = activePath,
+                        highlighted = highlighted,
+                        insets = insets,
+                        onSwitchLocation = onSwitchLocation,
+                        actions = {
+                            ViewModeMenu(
+                                viewMode = effectiveViewMode,
+                                listSize = effectiveListSize,
+                                gridSize = effectiveGridSize,
+                                onSetViewMode = { mode ->
+                                    if (effectiveView != null && onViewConfigChange != null) {
+                                        onViewConfigChange(effectiveView.copy(viewMode = mode).withoutDualList())
+                                    } else {
+                                        scope.launch { data.settings.update { it.copy(viewMode = mode) } }
+                                    }
+                                },
+                                onSetListSize = { size ->
+                                    if (effectiveView != null && onViewConfigChange != null) {
+                                        onViewConfigChange(effectiveView.copy(listSize = size))
+                                    } else {
+                                        scope.launch { data.settings.update { it.copy(listSize = size) } }
+                                    }
+                                },
+                                onSetGridSize = { size ->
+                                    if (effectiveView != null && onViewConfigChange != null) {
+                                        onViewConfigChange(effectiveView.copy(gridSize = size))
+                                    } else {
+                                        scope.launch { data.settings.update { it.copy(gridSize = size) } }
+                                    }
+                                },
+                                compact = true,
+                                allowDualList = !embeddedDualPane,
+                            )
+                            var topMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { topMenu = true }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                                }
+                                DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_switch_storage)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                                        onClick = {
+                                            topMenu = false
+                                            onSwitchLocation()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_new_folder)) },
+                                        leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
+                                        enabled = server != null && !busy,
+                                        onClick = {
+                                            topMenu = false
+                                            showNewFolder = true
+                                        },
+                                    )
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_show_hidden)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        trailingIcon = { Checkbox(checked = showHidden, onCheckedChange = null) },
+                                        onClick = {
+                                            topMenu = false
+                                            scope.launch { data.settings.update { it.copy(showHidden = !showHidden) } }
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_folder_properties)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                        enabled = server != null,
+                                        onClick = {
+                                            topMenu = false
+                                            val folderName = if (activePath == "/") {
+                                                server?.displayName ?: "/"
+                                            } else {
+                                                RemotePaths.nameOf(activePath)
+                                            }
+                                            propertiesTarget = RemoteFileItem(
+                                                path = activePath,
+                                                name = folderName,
+                                                isDirectory = true,
+                                                size = 0L,
+                                                lastModified = 0L,
+                                            )
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_retry)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                                        onClick = {
+                                            topMenu = false
+                                            files.network.invalidateFolderSummaries(server?.id)
+                                            reloadKey++
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                        breadcrumbs = if (server != null) {
+                            {
+                                Breadcrumbs(
+                                    segments = RemotePaths.crumbs(activePath, server.displayName),
+                                    onClick = { currentPath = it },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                } else {
                     Column {
-                        Text(
-                            server?.displayName ?: stringResource(R.string.browser_network_title),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        TopAppBar(
+                            colors = topColors,
+                            windowInsets = barInsets,
+                            title = {
+                                Row(
+                                    modifier = if (onSwitchLocation != null) Modifier.clickable(onClick = onSwitchLocation) else Modifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f, fill = false)) {
+                                        Text(
+                                            server?.displayName ?: stringResource(R.string.browser_network_title),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            activePath,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (onSwitchLocation != null) {
+                                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = stringResource(R.string.browser_switch_storage))
+                                    }
+                                }
+                            },
+                            navigationIcon = {
+                                if (!embeddedDualPane || canGoUp) {
+                                    IconButton(onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } ?: onBack() }) {
+                                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
+                                    }
+                                }
+                            },
+                            actions = {
+                                IconButton(onClick = { showNewFolder = true }, enabled = server != null && !busy) {
+                                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
+                                }
+                                ViewModeMenu(
+                                    viewMode = effectiveViewMode,
+                                    listSize = effectiveListSize,
+                                    gridSize = effectiveGridSize,
+                                    onSetViewMode = { mode ->
+                                        if (effectiveView != null && onViewConfigChange != null) {
+                                            onViewConfigChange(effectiveView.copy(viewMode = mode).withoutDualList())
+                                        } else {
+                                            scope.launch { data.settings.update { it.copy(viewMode = mode) } }
+                                        }
+                                    },
+                                    onSetListSize = { size ->
+                                        if (effectiveView != null && onViewConfigChange != null) {
+                                            onViewConfigChange(effectiveView.copy(listSize = size))
+                                        } else {
+                                            scope.launch { data.settings.update { it.copy(listSize = size) } }
+                                        }
+                                    },
+                                    onSetGridSize = { size ->
+                                        if (effectiveView != null && onViewConfigChange != null) {
+                                            onViewConfigChange(effectiveView.copy(gridSize = size))
+                                        } else {
+                                            scope.launch { data.settings.update { it.copy(gridSize = size) } }
+                                        }
+                                    },
+                                    allowDualList = !embeddedDualPane,
+                                )
+                                var topMenu by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { topMenu = true }) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                                    }
+                                    DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                                        if (onSwitchLocation != null) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_switch_storage)) },
+                                                leadingIcon = { Icon(Icons.Outlined.Storage, contentDescription = null) },
+                                                onClick = {
+                                                    topMenu = false
+                                                    onSwitchLocation()
+                                                },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_show_hidden)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            trailingIcon = { Checkbox(checked = showHidden, onCheckedChange = null) },
+                                            onClick = {
+                                                topMenu = false
+                                                scope.launch { data.settings.update { it.copy(showHidden = !showHidden) } }
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_folder_properties)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                            enabled = server != null,
+                                            onClick = {
+                                                topMenu = false
+                                                val folderName = if (activePath == "/") {
+                                                    server?.displayName ?: "/"
+                                                } else {
+                                                    RemotePaths.nameOf(activePath)
+                                                }
+                                                propertiesTarget = RemoteFileItem(
+                                                    path = activePath,
+                                                    name = folderName,
+                                                    isDirectory = true,
+                                                    size = 0L,
+                                                    lastModified = 0L,
+                                                )
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_retry)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                                            onClick = {
+                                                topMenu = false
+                                                files.network.invalidateFolderSummaries(server?.id)
+                                                reloadKey++
+                                            },
+                                        )
+                                    }
+                                }
+                            },
                         )
-                        Text(
-                            activePath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (embeddedDualPane) {
+                            if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
+                        }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } ?: onBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showNewFolder = true }, enabled = server != null && !busy) {
-                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = stringResource(R.string.browser_new_folder))
-                    }
-                    IconButton(onClick = { runCatching { uploadLauncher.launch(arrayOf("*/*")) } }, enabled = server != null && !busy) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = stringResource(R.string.browser_network_upload))
-                    }
-                    IconButton(onClick = { showHidden = !showHidden }) {
-                        Icon(
-                            if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = stringResource(R.string.browser_show_hidden),
-                        )
-                    }
-                    IconButton(onClick = { reloadKey++ }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.browser_retry))
-                    }
-                },
-            )
-        },
+                }
+            },
         floatingActionButton = {
             val activeClip = clip
             val srv = server
@@ -303,9 +700,9 @@ fun RemoteBrowserScreen(
                                     onSuccess = {
                                         clipboard.pasted()
                                         reloadKey++
-                                        snackbar.showSnackbar(if (move) msgMoved else msgCopied)
+                                        snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
                                     },
-                                    onFailure = { snackbar.showSnackbar(it.message ?: "Paste failed.") },
+                                    onFailure = { snackbar.showFastSnackbar(it.message ?: "Paste failed.") },
                                 )
                                 busy = false
                             }
@@ -317,10 +714,10 @@ fun RemoteBrowserScreen(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { if (externalSnackbar == null) SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (server != null) {
+            if (server != null && !(compactPane && onSwitchLocation != null)) {
                 Breadcrumbs(
                     segments = RemotePaths.crumbs(activePath, server.displayName),
                     onClick = { currentPath = it },
@@ -332,10 +729,15 @@ fun RemoteBrowserScreen(
                 isRefreshing = refreshing,
                 onRefresh = {
                     refreshing = true
+                    files.network.invalidateFolderSummaries(server?.id)
                     reloadKey++
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
+                val metrics = listRowMetrics(effectiveListSize)
+                val rowHorizontalPadding = if (compactPane) 6.dp else 12.dp
+                val rowIconGap = if (compactPane) 8.dp else 14.dp
+                val rowIconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize
                 when {
                     loading -> LoadingPane(Modifier.fillMaxSize(), text = stringResource(R.string.browser_network_connecting))
                     error != null -> EmptyState(
@@ -345,157 +747,286 @@ fun RemoteBrowserScreen(
                         modifier = Modifier.fillMaxSize(),
                         action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
                     )
-                    items.isEmpty() -> EmptyState(
-                        icon = Icons.Outlined.FolderOpen,
-                        title = stringResource(R.string.browser_empty_title),
-                        body = stringResource(R.string.browser_network_empty_folder),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                    ) {
-                        items(items, key = { it.path }) { item ->
-                            var menu by remember { mutableStateOf(false) }
-                            val subtitle = buildList {
-                                if (!item.isDirectory) add(formats.shortSize(item.size))
-                                if (item.lastModified > 0L) add(formats.date(item.lastModified))
-                                if (item.permissions.isNotBlank()) add(item.permissions)
-                            }.joinToString(" · ")
-                            FileRow(
-                                title = item.name,
-                                subtitle = subtitle,
-                                selected = false,
-                                onClick = {
-                                    if (item.isDirectory) {
-                                        currentPath = item.path
-                                    } else {
-                                        val srv = server ?: return@FileRow
-                                        scope.launch {
-                                            busy = true
-                                            files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                                onSuccess = { downloaded ->
-                                                    if (!files.opener.openWith(downloaded.path, mimeTypeOf(item.name))) {
-                                                        snackbar.showSnackbar(msgNoApp)
+                    items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                        if (showParentRow) {
+                            ParentFolderRow(
+                                minHeight = metrics.minHeight,
+                                verticalPadding = metrics.verticalPadding,
+                                iconSize = rowIconSize,
+                                horizontalPadding = rowHorizontalPadding,
+                                iconGap = rowIconGap,
+                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            )
+                        }
+                        EmptyState(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = stringResource(R.string.browser_empty_title),
+                            body = stringResource(R.string.browser_network_empty_folder),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
+                    else -> Box(Modifier.fillMaxSize()) {
+                        val titleStyle = when {
+                            compactPane -> MaterialTheme.typography.bodyMedium
+                            metrics.compactTitle -> MaterialTheme.typography.bodyMedium
+                            metrics.largeTitle -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.bodyLarge
+                        }
+                        val openRemoteItem: (RemoteFileItem) -> Unit = { item ->
+                            if (item.isDirectory) {
+                                currentPath = item.path
+                            } else {
+                                val srv = server
+                                if (srv != null) {
+                                    scope.launch {
+                                        busy = true
+                                        files.network.downloadToCache(srv, item, context.cacheDir).fold(
+                                            onSuccess = { downloaded ->
+                                                when {
+                                                    isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
+                                                    isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
+                                                    !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) ->
+                                                        snackbar.showFastSnackbar(msgNoApp)
+                                                }
+                                            },
+                                            onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
+                                        )
+                                        busy = false
+                                    }
+                                }
+                            }
+                        }
+                        val downloadAndAct: (RemoteFileItem, (File) -> Unit) -> Unit = { item, action ->
+                            val srv = server
+                            if (srv != null) {
+                                scope.launch {
+                                    busy = true
+                                    files.network.downloadToCache(srv, item, context.cacheDir).fold(
+                                        onSuccess = { downloaded -> action(downloaded) },
+                                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
+                                    )
+                                    busy = false
+                                }
+                            }
+                        }
+                        when (effectiveViewMode) {
+                            ViewMode.GRID -> {
+                                val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
+                                val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(cell),
+                                    state = gridState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                ) {
+                                    if (showParentRow) {
+                                        item(key = "parent-up") {
+                                            ParentFolderGridCell(
+                                                cellSize = cell,
+                                                compact = compact,
+                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                            )
+                                        }
+                                    }
+                                    items(items, key = { it.path }) { item ->
+                                        var menu by remember { mutableStateOf(false) }
+                                        val subtitle = if (compact) "" else remoteSubtitle(item, folderSummaries[item.path], formats)
+                                        Box {
+                                            FileGridCell(
+                                                title = item.name,
+                                                subtitle = subtitle,
+                                                selected = false,
+                                                compact = compact,
+                                                onClick = { openRemoteItem(item) },
+                                                onLongClick = { menu = true },
+                                                thumbnail = { FileIcon(item.kind, size = cell * 0.58f) },
+                                            )
+                                            RemoteItemDropdown(
+                                                expanded = menu,
+                                                onDismiss = { menu = false },
+                                                item = item,
+                                                directDualPane = directDualPane,
+                                                onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                onOpenWith = {
+                                                    downloadAndAct(item) { downloaded ->
+                                                        if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                            scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                        }
                                                     }
                                                 },
-                                                onFailure = { snackbar.showSnackbar(it.message ?: "Download failed.") },
-                                            )
-                                            busy = false
-                                        }
-                                    }
-                                },
-                                onLongClick = { menu = true },
-                                leading = { FileIcon(item.kind) },
-                                trailing = {
-                                    Box {
-                                        IconButton(onClick = { menu = true }) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
-                                        }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            if (!item.isDirectory) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.browser_open_with)) },
-                                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                                                    onClick = {
-                                                        menu = false
-                                                        val srv = server ?: return@DropdownMenuItem
-                                                        scope.launch {
-                                                            busy = true
-                                                            files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                                                onSuccess = { downloaded ->
-                                                                    if (!files.opener.openWith(downloaded.path, "*/*")) {
-                                                                        snackbar.showSnackbar(msgNoApp)
-                                                                    }
-                                                                },
-                                                                onFailure = { snackbar.showSnackbar(it.message ?: "Download failed.") },
-                                                            )
-                                                            busy = false
-                                                        }
-                                                    },
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.browser_share)) },
-                                                    leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                                                    onClick = {
-                                                        menu = false
-                                                        val srv = server ?: return@DropdownMenuItem
-                                                        scope.launch {
-                                                            busy = true
-                                                            files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                                                onSuccess = { downloaded -> files.opener.share(listOf(downloaded.path)) },
-                                                                onFailure = { snackbar.showSnackbar(it.message ?: "Download failed.") },
-                                                            )
-                                                            busy = false
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_copy)) },
-                                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    server?.let { clipboard.copyNetwork(it.id, activePath, listOf(item)) }
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_cut)) },
-                                                leadingIcon = { Icon(Icons.Outlined.ContentCut, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    server?.let { clipboard.cutNetwork(it.id, activePath, listOf(item)) }
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_copy_to)) },
-                                                leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    transferTarget = item to false
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_move_to)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    transferTarget = item to true
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_properties)) },
-                                                leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    propertiesTarget = item
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_rename)) },
-                                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    renameTarget = item
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.browser_delete)) },
-                                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    deleteTarget = item
-                                                },
+                                                onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                onCopy = { handleCopyAction(item) },
+                                                onCut = { handleCutAction(item) },
+                                                onCopyTo = { transferTarget = item to false },
+                                                onMoveTo = { transferTarget = item to true },
+                                                onProperties = { propertiesTarget = item },
+                                                onRename = { renameTarget = item },
+                                                onDelete = { deleteTarget = item },
                                             )
                                         }
                                     }
-                                },
-                            )
+                                }
+                                LazyGridFastScrollbar(
+                                    state = gridState,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                            ViewMode.DUAL_LIST -> {
+                                val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(2),
+                                    state = gridState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (showParentRow) {
+                                        item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
+                                            ParentFolderRow(
+                                                minHeight = metrics.minHeight,
+                                                verticalPadding = metrics.verticalPadding,
+                                                iconSize = dualIconSize,
+                                                horizontalPadding = 8.dp,
+                                                iconGap = 10.dp,
+                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                            )
+                                        }
+                                    }
+                                    items(items, key = { it.path }) { item ->
+                                        var menu by remember { mutableStateOf(false) }
+                                        val subtitle = remoteSubtitle(item, folderSummaries[item.path], formats)
+                                        FileRow(
+                                            title = item.name,
+                                            subtitle = subtitle,
+                                            selected = false,
+                                            minHeight = metrics.minHeight,
+                                            verticalPadding = metrics.verticalPadding,
+                                            horizontalPadding = 8.dp,
+                                            iconGap = 10.dp,
+                                            titleStyle = MaterialTheme.typography.bodyMedium,
+                                            onClick = { openRemoteItem(item) },
+                                            onLongClick = { menu = true },
+                                            leading = { FileIcon(item.kind, size = dualIconSize) },
+                                            trailing = {
+                                                Box {
+                                                    IconButton(onClick = { menu = true }) {
+                                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+                                                    }
+                                                    RemoteItemDropdown(
+                                                        expanded = menu,
+                                                        onDismiss = { menu = false },
+                                                        item = item,
+                                                        directDualPane = directDualPane,
+                                                        onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                        onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                        onOpenWith = {
+                                                            downloadAndAct(item) { downloaded ->
+                                                                if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                                    scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                                }
+                                                            }
+                                                        },
+                                                        onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                        onCopy = { handleCopyAction(item) },
+                                                        onCut = { handleCutAction(item) },
+                                                        onCopyTo = { transferTarget = item to false },
+                                                        onMoveTo = { transferTarget = item to true },
+                                                        onProperties = { propertiesTarget = item },
+                                                        onRename = { renameTarget = item },
+                                                        onDelete = { deleteTarget = item },
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                                LazyGridFastScrollbar(
+                                    state = gridState,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
+                            ViewMode.LIST -> {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                                ) {
+                                    if (showParentRow) {
+                                        item(key = "parent-up") {
+                                            ParentFolderRow(
+                                                minHeight = metrics.minHeight,
+                                                verticalPadding = metrics.verticalPadding,
+                                                iconSize = rowIconSize,
+                                                horizontalPadding = rowHorizontalPadding,
+                                                iconGap = rowIconGap,
+                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                            )
+                                        }
+                                    }
+                                    items(items, key = { it.path }) { item ->
+                                        var menu by remember { mutableStateOf(false) }
+                                        val subtitle = remoteSubtitle(item, folderSummaries[item.path], formats)
+                                        FileRow(
+                                            title = item.name,
+                                            subtitle = subtitle,
+                                            selected = false,
+                                            minHeight = metrics.minHeight,
+                                            verticalPadding = metrics.verticalPadding,
+                                            horizontalPadding = rowHorizontalPadding,
+                                            iconGap = rowIconGap,
+                                            titleStyle = titleStyle,
+                                            onClick = { openRemoteItem(item) },
+                                            onLongClick = { menu = true },
+                                            leading = { FileIcon(item.kind, size = rowIconSize) },
+                                            trailing = {
+                                                Box {
+                                                    IconButton(onClick = { menu = true }) {
+                                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+                                                    }
+                                                    RemoteItemDropdown(
+                                                        expanded = menu,
+                                                        onDismiss = { menu = false },
+                                                        item = item,
+                                                        directDualPane = directDualPane,
+                                                        onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                        onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                        onOpenWith = {
+                                                            downloadAndAct(item) { downloaded ->
+                                                                if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                                    scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                                }
+                                                            }
+                                                        },
+                                                        onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                        onCopy = { handleCopyAction(item) },
+                                                        onCut = { handleCutAction(item) },
+                                                        onCopyTo = { transferTarget = item to false },
+                                                        onMoveTo = { transferTarget = item to true },
+                                                        onProperties = { propertiesTarget = item },
+                                                        onRename = { renameTarget = item },
+                                                        onDelete = { deleteTarget = item },
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                                LazyListFastScrollbar(
+                                    state = listState,
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
     }
 
     if (showNewFolder && server != null) {
@@ -510,7 +1041,7 @@ fun RemoteBrowserScreen(
                     busy = true
                     files.network.createFolder(server, activePath, name).fold(
                         onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not create folder.") },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not create folder.") },
                     )
                     busy = false
                 }
@@ -536,7 +1067,7 @@ fun RemoteBrowserScreen(
                     busy = true
                     files.network.rename(srv, target.path, newName).fold(
                         onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not rename.") },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not rename.") },
                     )
                     busy = false
                 }
@@ -561,7 +1092,7 @@ fun RemoteBrowserScreen(
                     busy = true
                     files.network.delete(srv, listOf(target)).fold(
                         onSuccess = { reloadKey++ },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Could not delete.") },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not delete.") },
                     )
                     busy = false
                 }
@@ -581,37 +1112,7 @@ fun RemoteBrowserScreen(
             onPick = {},
             onPickDestination = { dest ->
                 transferTarget = null
-                scope.launch {
-                    busy = true
-                    val res = when (dest) {
-                        is StorageDestination.Local -> files.network.downloadToLocal(srv, listOf(target), dest.path, move)
-                        is StorageDestination.AppStorage -> files.network.exportToAppStorage(
-                            srv,
-                            listOf(target),
-                            dest.treeUri,
-                            dest.documentId,
-                            move,
-                            files.appStorage,
-                            context.cacheDir,
-                        )
-                        is StorageDestination.Network -> {
-                            val dstSrv = files.network.findServer(dest.serverId)
-                            if (dstSrv == null) {
-                                Result.failure(IllegalArgumentException("Destination server not found."))
-                            } else {
-                                files.network.transferRemoteItems(srv, listOf(target), dstSrv, dest.path, move, context.cacheDir)
-                            }
-                        }
-                    }
-                    res.fold(
-                        onSuccess = {
-                            if (move) reloadKey++
-                            snackbar.showSnackbar(if (move) msgMoved else msgCopied)
-                        },
-                        onFailure = { snackbar.showSnackbar(it.message ?: "Transfer failed.") },
-                    )
-                    busy = false
-                }
+                performTransfer(target, dest, move) {}
             },
             onDismiss = { transferTarget = null },
             disallowed = blocked,
@@ -619,11 +1120,90 @@ fun RemoteBrowserScreen(
         )
     }
 
+    pendingMoveTarget?.let { target ->
+        val dest = other
+        if (dest != null) {
+            DualPaneMoveConfirmDialog(
+                count = 1,
+                destinationLabel = dest.label,
+                onConfirm = { dontAskAgain ->
+                    if (dontAskAgain) onSkipMoveConfirmChange(true)
+                    pendingMoveTarget = null
+                    performTransfer(target, dest.destination, true, dest.refresh)
+                },
+                onDismiss = { pendingMoveTarget = null },
+            )
+        } else {
+            pendingMoveTarget = null
+        }
+    }
+
     propertiesTarget?.let { target ->
         RemotePropertiesDialog(
             server = server,
             item = target,
             onDismiss = { propertiesTarget = null },
+        )
+    }
+
+    editorTarget?.let { (item, cachedFile, htmlMode) ->
+        val srv = server
+        val source = remember(item.path, cachedFile.path, srv?.id) {
+            EditorSource.Custom(
+                key = "${srv?.id}::${item.path}::${cachedFile.lastModified()}",
+                displayName = item.name,
+                baseDir = cachedFile.parent ?: "/",
+                load = {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val total = cachedFile.length()
+                            val truncated = total > MAX_EDITOR_BYTES
+                            val toRead = total.coerceAtMost(MAX_EDITOR_BYTES.toLong()).toInt()
+                            val buf = ByteArray(toRead)
+                            var offset = 0
+                            cachedFile.inputStream().use { input ->
+                                while (offset < toRead) {
+                                    val n = input.read(buf, offset, toRead - offset)
+                                    if (n <= 0) break
+                                    offset += n
+                                }
+                            }
+                            EditorLoaded(
+                                content = String(buf, 0, offset, Charsets.UTF_8),
+                                totalBytes = total,
+                                truncated = truncated,
+                                writable = srv != null && !truncated,
+                            )
+                        }.getOrElse { err ->
+                            EditorLoaded("", 0L, false, false, err.message ?: "Could not read file.")
+                        }
+                    }
+                },
+                save = if (srv != null) {
+                    { text ->
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                cachedFile.writeBytes(text.toByteArray(Charsets.UTF_8))
+                                files.network.uploadLocalFileOverwrite(srv, item.path, cachedFile).getOrThrow()
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        SharedFileEditorDialog(
+            source = source,
+            initialHtmlPreview = htmlMode,
+            onOpenWith = {
+                if (!files.opener.openWith(cachedFile.path, "*/*")) {
+                    scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                }
+            },
+            onShare = { files.opener.share(listOf(cachedFile.path)) },
+            onSaved = { reloadKey++ },
+            onDismiss = { editorTarget = null },
         )
     }
 }
@@ -635,7 +1215,16 @@ private fun RemotePropertiesDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val network = remember(context) { FilesGraph.get(context).network }
     val formats = rememberFormats()
+    var stats by remember(server?.id, item.path) { mutableStateOf<FolderStats?>(null) }
+
+    LaunchedEffect(server?.id, item.path) {
+        if (item.isDirectory && server != null) {
+            network.measureFolderStats(server, item.path).onSuccess { stats = it }
+        }
+    }
+
     val copyPath: (String) -> Unit = { value ->
         val cm = context.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText(item.name, value))
@@ -654,13 +1243,26 @@ private fun RemotePropertiesDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 HorizontalDivider()
-                if (!item.isDirectory) {
-                    val sizeText = if (item.size > 1024L) {
+                val currentStats = stats
+                val sizeText = when {
+                    !item.isDirectory && item.size > 1024L ->
                         "${formats.size(item.size)} (${java.text.NumberFormat.getIntegerInstance().format(item.size)} bytes)"
-                    } else {
-                        formats.size(item.size)
+                    !item.isDirectory -> formats.size(item.size)
+                    currentStats == null -> stringResource(R.string.browser_props_counting)
+                    else -> formats.size(currentStats.bytes)
+                }
+                RemotePropRow(stringResource(R.string.browser_props_size), sizeText)
+                if (item.isDirectory) {
+                    stats?.let { st ->
+                        val filesCount = st.files.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        val foldersCount = st.folders.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        val filesText = pluralStringResource(R.plurals.browser_props_files, filesCount, filesCount)
+                        val foldersText = pluralStringResource(R.plurals.browser_props_folders, foldersCount, foldersCount)
+                        RemotePropRow(
+                            stringResource(R.string.browser_props_contains),
+                            stringResource(R.string.browser_props_contains_value, filesText, foldersText),
+                        )
                     }
-                    RemotePropRow(stringResource(R.string.browser_props_size), sizeText)
                 }
                 RemotePropRow(stringResource(R.string.browser_props_location), item.path) {
                     IconButton(onClick = { copyPath(item.path) }) {
@@ -681,12 +1283,161 @@ private fun RemotePropertiesDialog(
                 if (item.permissions.isNotBlank()) {
                     RemotePropRow(stringResource(R.string.browser_network_permissions), item.permissions)
                 }
+                RemotePropRow(
+                    stringResource(R.string.browser_props_hidden),
+                    stringResource(if (item.name.startsWith(".")) R.string.browser_yes else R.string.browser_no),
+                )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_close)) }
         },
     )
+}
+
+@Composable
+private fun remoteSubtitle(
+    item: RemoteFileItem,
+    summary: RemoteFolderSummary?,
+    formats: io.github.xnick417x.hatch.ui.components.Formats,
+): String {
+    val meta = if (item.isDirectory) {
+        val countText = summary?.let { pluralStringResource(R.plurals.browser_folder_items, it.childCount, it.childCount) }
+        val sizeText = summary?.let { formats.shortSize(it.bytes) }
+        listOfNotNull(
+            countText,
+            sizeText,
+            if (item.lastModified > 0L) formats.date(item.lastModified) else null,
+        ).joinToString(", ")
+    } else {
+        listOfNotNull(
+            formats.shortSize(item.size),
+            if (item.lastModified > 0L) formats.date(item.lastModified) else null,
+        ).joinToString(", ")
+    }
+    return listOfNotNull(
+        meta.takeIf { it.isNotEmpty() },
+        item.permissions.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+}
+
+@Composable
+private fun RemoteItemDropdown(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    item: RemoteFileItem,
+    directDualPane: Boolean = false,
+    onViewHtml: () -> Unit,
+    onEditText: () -> Unit,
+    onOpenWith: () -> Unit,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onCopyTo: () -> Unit,
+    onMoveTo: () -> Unit,
+    onProperties: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!item.isDirectory) {
+            if (isHtmlFile(item.name)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_view_html)) },
+                    leadingIcon = { Icon(Icons.Outlined.Preview, contentDescription = null) },
+                    onClick = {
+                        onDismiss()
+                        onViewHtml()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_edit_text)) },
+                leadingIcon = { Icon(Icons.Outlined.EditNote, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onEditText()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_open_with)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onOpenWith()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_share)) },
+                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onShare()
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_copy)) },
+            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onCopy()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(if (directDualPane) R.string.browser_move else R.string.browser_cut)) },
+            leadingIcon = {
+                Icon(
+                    if (directDualPane) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCut,
+                    contentDescription = null,
+                )
+            },
+            onClick = {
+                onDismiss()
+                onCut()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_copy_to)) },
+            leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onCopyTo()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_move_to)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onMoveTo()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_properties)) },
+            leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onProperties()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_rename)) },
+            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onRename()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_delete)) },
+            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onDelete()
+            },
+        )
+    }
 }
 
 @Composable

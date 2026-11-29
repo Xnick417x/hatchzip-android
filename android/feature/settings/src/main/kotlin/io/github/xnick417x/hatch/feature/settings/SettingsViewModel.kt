@@ -120,12 +120,14 @@ class SettingsViewModel(
     fun setVerifyFirst(on: Boolean) = write { it.copy(verifyFirst = on) }
     fun setKeepArchive(on: Boolean) = write { it.copy(keepArchive = on) }
     fun setOpenWhenDone(on: Boolean) = write { it.copy(openWhenDone = on) }
+    fun setDeleteSourceAfterCompress(on: Boolean) = write { it.copy(deleteSourceAfterCompress = on) }
+    fun setCreateSeparateArchives(on: Boolean) = write { it.copy(createSeparateArchives = on) }
 
     fun setShowHidden(on: Boolean) = write { it.copy(showHidden = on) }
     fun setShowThumbnails(on: Boolean) = write { it.copy(showThumbnails = on) }
     fun setFoldersFirst(on: Boolean) = write { it.copy(sort = it.sort.copy(foldersFirst = on)) }
     fun setDualPane(mode: DualPane) = write { it.copy(dualPane = mode) }
-    fun setGridSize(size: Int) = write { it.copy(gridSize = size.coerceIn(GridSizes.SMALL, GridSizes.LARGE)) }
+    fun setDualPaneMode(on: Boolean) = write { it.copy(dualPaneMode = on) }
     fun setUseTrash(on: Boolean) = write { it.copy(useTrash = on) }
     fun setTrashDays(days: Int) = write { it.copy(trashDays = days.coerceIn(TrashDays.MIN, TrashDays.MAX)) }
     fun setConfirmDelete(on: Boolean) = write { it.copy(confirmDelete = on) }

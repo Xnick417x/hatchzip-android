@@ -24,8 +24,18 @@ class ActionsTest {
     fun zipBasedFormatsCanBeOpenedAsArchives() {
         val a = actions(file("/x/app.apk", kind = FileKind.APK))
         assertEquals(true, a[ItemAction.OPEN_AS_ARCHIVE])
+        assertEquals(true, a[ItemAction.PACK_XAPK])
+        assertFalse(ItemAction.INSPECT_XAPK in a)
         assertFalse(ItemAction.EXTRACT_HERE in a)
         assertFalse(ItemAction.EXTRACT_TO_FOLDER in a)
+
+        val xapk = actions(file("/x/game.xapk", kind = FileKind.APK))
+        assertEquals(true, xapk[ItemAction.INSPECT_XAPK])
+        assertEquals(true, xapk[ItemAction.OPEN_AS_ARCHIVE])
+        assertFalse(ItemAction.PACK_XAPK in xapk)
+
+        val apkWithObb = actions(file("/x/base.apk", kind = FileKind.APK), file("/x/main.1.obb"))
+        assertEquals(true, apkWithObb[ItemAction.PACK_XAPK])
     }
 
     @Test
@@ -62,10 +72,18 @@ class ActionsTest {
         val a = actions(folder("/x/f"), dual = true)
         assertTrue(ItemAction.BOOKMARK in a)
         assertTrue(ItemAction.OPEN_IN_OTHER_PANE in a)
+        assertTrue(ItemAction.COPY_TO_OTHER_PANE in a)
         assertFalse(ItemAction.SHARE in a)
         assertFalse(ItemAction.OPEN_WITH in a)
         assertFalse(ItemAction.EDIT_TEXT in a)
         assertFalse(ItemAction.VIEW_HTML in a)
+        val direct = availableActions(listOf(folder("/x/f")), emptySet(), writable = true, engineAvailable = true, dualPane = true, directDualPane = true)
+            .associate { it.action to it.enabled }
+        assertTrue(ItemAction.COPY in direct)
+        assertTrue(ItemAction.CUT in direct)
+        assertTrue(ItemAction.OPEN_IN_OTHER_PANE in direct)
+        assertFalse(ItemAction.COPY_TO_OTHER_PANE in direct)
+        assertFalse(ItemAction.MOVE_TO_OTHER_PANE in direct)
     }
 
     @Test

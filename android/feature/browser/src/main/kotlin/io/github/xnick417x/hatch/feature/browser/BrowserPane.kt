@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -28,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -51,10 +51,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.StorageDestination
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.launch
-
-// What a pane knows about the pane beside it, in dual pane.
-internal class OtherPane(val path: String, val writable: Boolean, val open: (String) -> Unit)
 
 // Wires a [BrowserViewModel] to the stateless pane and routes its events.
 @Composable
@@ -62,7 +61,7 @@ internal fun BrowserPane(
     vm: BrowserViewModel,
     snackbar: SnackbarHostState,
     active: Boolean,
-    other: OtherPane?,
+    other: PaneDestination?,
     sidePanelAllowed: Boolean,
     shortHeight: Boolean,
     expanded: Boolean,
@@ -73,8 +72,29 @@ internal fun BrowserPane(
     onOpenSearch: (String) -> Unit,
     onExitRoot: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    directDualPane: Boolean = false,
+    skipMoveConfirm: Boolean = false,
+    onSkipMoveConfirmChange: (Boolean) -> Unit = {},
+    onSwitchLocation: (() -> Unit)? = null,
+    showSnackbarHost: Boolean = true,
+    viewConfig: PaneViewConfig? = null,
+    onViewConfigChange: ((PaneViewConfig) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val effectiveView = viewConfig?.withoutDualList()
+    val displayState = remember(state, effectiveView) {
+        if (effectiveView == null) {
+            state
+        } else {
+            state.copy(
+                settings = state.settings.copy(
+                    viewMode = effectiveView.viewMode,
+                    listSize = effectiveView.listSize,
+                    gridSize = effectiveView.gridSize,
+                ),
+            )
+        }
+    }
     val properties by vm.properties.state.collectAsStateWithLifecycle()
     val res = LocalContext.current.resources
     val openArchive by rememberUpdatedState(onOpenArchive)
@@ -82,9 +102,18 @@ internal fun BrowserPane(
     val openSearch by rememberUpdatedState(onOpenSearch)
     val focusPane by rememberUpdatedState(onFocus)
     val otherPane by rememberUpdatedState(other)
-    val current by rememberUpdatedState(state)
+    val current by rememberUpdatedState(displayState)
+    val directMode by rememberUpdatedState(directDualPane)
+    val skipMove by rememberUpdatedState(skipMoveConfirm)
+    val onSkipMoveChange by rememberUpdatedState(onSkipMoveConfirmChange)
+    val currentView by rememberUpdatedState(effectiveView)
+    val onViewChange by rememberUpdatedState(onViewConfigChange)
     val editorTarget = remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val mediaTarget = remember { mutableStateOf<Pair<List<MediaEntry>, Int>?>(null) }
+    val xapkTarget = remember { mutableStateOf<String?>(null) }
+    val packXapkTarget = remember { mutableStateOf<Pair<List<String>, List<String>>?>(null) }
+    val pendingMove = remember { mutableStateOf<List<String>?>(null) }
+    val uiScope = rememberCoroutineScope()
 
     LaunchedEffect(vm, snackbar) {
         vm.effects.collect { effect ->
@@ -92,13 +121,14 @@ internal fun BrowserPane(
                 is BrowserEffect.OpenArchive -> openArchive(effect.path)
                 is BrowserEffect.OpenEditor -> editorTarget.value = effect.path to effect.htmlPreview
                 is BrowserEffect.OpenMedia -> mediaTarget.value = effect.items to effect.index
+                is BrowserEffect.OpenXapk -> xapkTarget.value = effect.path
+                is BrowserEffect.OpenPackXapk -> packXapkTarget.value = effect.apkPaths to effect.obbPaths
                 is BrowserEffect.Show -> launch {
                     val text = messageText(res, effect.message)
-                    val result = snackbar.showSnackbar(
+                    val result = snackbar.showFastSnackbar(
                         message = text.text,
                         actionLabel = text.action,
                         withDismissAction = text.action != null,
-                        duration = if (text.action != null) SnackbarDuration.Long else SnackbarDuration.Short,
                     )
                     if (result == SnackbarResult.ActionPerformed) vm.onMessageAction(effect.message)
                 }
@@ -118,13 +148,13 @@ internal fun BrowserPane(
     }
 
     // Each folder gets its own scroll state, seeded from where it was left, so climbing back up lands where the person was.
-    val listState = remember(state.path) { vm.scrollFor(state.path).let { LazyListState(it.index, it.offset) } }
-    val gridState = remember(state.path) { vm.scrollFor(state.path).let { LazyGridState(it.index, it.offset) } }
-    val grid = state.settings.viewMode == ViewMode.GRID
-    DisposableEffect(state.path, grid) {
-        val p = state.path
+    val listState = remember(displayState.path) { vm.scrollFor(displayState.path).let { LazyListState(it.index, it.offset) } }
+    val gridState = remember(displayState.path) { vm.scrollFor(displayState.path).let { LazyGridState(it.index, it.offset) } }
+    val usesGrid = displayState.settings.viewMode != ViewMode.LIST
+    DisposableEffect(displayState.path, usesGrid) {
+        val p = displayState.path
         onDispose {
-            val position = if (grid) {
+            val position = if (usesGrid) {
                 ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
             } else {
                 ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
@@ -148,13 +178,40 @@ internal fun BrowserPane(
                 PaneEvent.Retry -> vm.retry()
                 PaneEvent.Search -> openSearch(current.path)
                 PaneEvent.Settings -> openSettings()
-                is PaneEvent.SetViewMode -> vm.setViewMode(event.mode)
+                is PaneEvent.SetViewMode -> {
+                    val v = currentView
+                    val cb = onViewChange
+                    if (v != null && cb != null) {
+                        cb(v.copy(viewMode = event.mode).withoutDualList())
+                    } else {
+                        vm.setViewMode(event.mode)
+                    }
+                }
+                is PaneEvent.SetListSize -> {
+                    val v = currentView
+                    val cb = onViewChange
+                    if (v != null && cb != null) cb(v.copy(listSize = event.size)) else vm.setListSize(event.size)
+                }
+                is PaneEvent.SetGridSize -> {
+                    val v = currentView
+                    val cb = onViewChange
+                    if (v != null && cb != null) cb(v.copy(gridSize = event.size)) else vm.setGridSize(event.size)
+                }
                 is PaneEvent.SetSort -> vm.setSort(event.order)
                 is PaneEvent.SetShowHidden -> vm.setShowHidden(event.show)
                 PaneEvent.SelectAll -> vm.selectAll()
                 PaneEvent.InvertSelection -> vm.invertSelection()
                 PaneEvent.ClearSelection -> vm.clearSelection()
-                is PaneEvent.Act -> act(vm, event.action, event.paths, otherPane, compressFallback)
+                is PaneEvent.Act -> act(
+                    vm = vm,
+                    action = event.action,
+                    paths = event.paths,
+                    other = otherPane,
+                    directDualPane = directMode,
+                    skipMoveConfirm = skipMove,
+                    onRequestMoveConfirm = { pendingMove.value = it },
+                    compressFallback = compressFallback,
+                )
                 PaneEvent.Paste -> vm.paste()
                 PaneEvent.ClearClipboard -> vm.clearClipboard()
                 is PaneEvent.New -> vm.requestNew(event.folder, if (event.folder) newFolderName else newFileName)
@@ -167,7 +224,18 @@ internal fun BrowserPane(
                 is PaneEvent.ConfirmDelete -> vm.confirmDelete(event.permanent)
                 is PaneEvent.Create -> vm.create(event.name, event.folder)
                 is PaneEvent.Rename -> vm.rename(event.item, event.name)
-                is PaneEvent.Compress -> vm.compress(event.sources, event.name, event.format, event.level, event.password, event.encryption)
+                is PaneEvent.Compress -> vm.compress(
+                    event.sources,
+                    event.name,
+                    event.format,
+                    event.level,
+                    event.password,
+                    event.encryption,
+                    event.deleteSource,
+                    event.separateArchives,
+                    event.overwrite,
+                )
+                is PaneEvent.RenameCompress -> vm.renameCompress(event.dialog)
                 is PaneEvent.ExtractTo -> vm.extractTo(event.archives, event.destination)
                 is PaneEvent.Transfer -> vm.transfer(event.paths, event.destination, event.move)
                 is PaneEvent.TransferToAppStorage -> vm.transferToAppStorage(event.paths, event.treeUri, event.documentId, event.move)
@@ -179,21 +247,42 @@ internal fun BrowserPane(
     val checks = remember(vm) { NameChecks(vm::newNameProblem, vm::renameProblem, vm::compressNameProblem) }
 
     BrowserPaneContent(
-        state = state,
+        state = displayState,
         properties = properties,
         listState = listState,
         gridState = gridState,
         snackbar = snackbar,
         active = active,
         dualPane = other != null,
+        directDualPane = directDualPane,
         sidePanelAllowed = sidePanelAllowed,
         shortHeight = shortHeight,
         expanded = expanded,
         insets = insets,
         checks = checks,
         onEvent = onEvent,
+        onSwitchLocation = onSwitchLocation,
+        showSnackbarHost = showSnackbarHost,
         modifier = modifier,
     )
+
+    pendingMove.value?.let { movePaths ->
+        val dest = otherPane
+        if (dest != null) {
+            DualPaneMoveConfirmDialog(
+                count = movePaths.size,
+                destinationLabel = dest.label,
+                onConfirm = { dontAskAgain ->
+                    if (dontAskAgain) onSkipMoveChange(true)
+                    pendingMove.value = null
+                    transferToOther(vm, movePaths, dest, move = true)
+                },
+                onDismiss = { pendingMove.value = null },
+            )
+        } else {
+            pendingMove.value = null
+        }
+    }
 
     editorTarget.value?.let { (editorPath, htmlMode) ->
         FileEditorDialog(
@@ -217,32 +306,91 @@ internal fun BrowserPane(
             onDismiss = { mediaTarget.value = null },
         )
     }
+
+    xapkTarget.value?.let { bundlePath ->
+        XapkInspectorDialog(
+            path = bundlePath,
+            onOpenAsArchive = { p -> vm.openArchive(p) },
+            onExtracted = { msg ->
+                xapkTarget.value = null
+                vm.refresh(silent = true)
+                uiScope.launch { snackbar.showFastSnackbar(msg) }
+            },
+            onDismiss = { xapkTarget.value = null },
+        )
+    }
+
+    packXapkTarget.value?.let { (apks, obbs) ->
+        PackXapkDialog(
+            apkPaths = apks,
+            obbPaths = obbs,
+            destinationDir = state.path,
+            onPacked = { _, msg ->
+                packXapkTarget.value = null
+                vm.refresh(silent = true)
+                uiScope.launch { snackbar.showFastSnackbar(msg) }
+            },
+            onDismiss = { packXapkTarget.value = null },
+        )
+    }
 }
 
-private fun act(vm: BrowserViewModel, action: ItemAction, paths: List<String>, other: OtherPane?, compressFallback: String) {
+private fun transferToOther(vm: BrowserViewModel, paths: List<String>, other: PaneDestination, move: Boolean) {
+    when (val dest = other.destination) {
+        is StorageDestination.Local -> vm.transfer(paths, dest.path, move = move, writable = other.writable)
+        is StorageDestination.AppStorage -> vm.transferToAppStorage(paths, dest.treeUri, dest.documentId, move = move, onDone = other.refresh)
+        is StorageDestination.Network -> vm.transferToNetwork(paths, dest.serverId, dest.path, move = move, onDone = other.refresh)
+    }
+}
+
+private fun act(
+    vm: BrowserViewModel,
+    action: ItemAction,
+    paths: List<String>,
+    other: PaneDestination?,
+    directDualPane: Boolean,
+    skipMoveConfirm: Boolean,
+    onRequestMoveConfirm: (List<String>) -> Unit,
+    compressFallback: String,
+) {
     val single = paths.singleOrNull()
+    val otherLocalPath = (other?.destination as? StorageDestination.Local)?.path
     when (action) {
+        ItemAction.INSPECT_XAPK -> single?.let(vm::openXapk)
         ItemAction.OPEN_ARCHIVE, ItemAction.OPEN_AS_ARCHIVE -> single?.let(vm::openArchive)
         ItemAction.EXTRACT_HERE -> vm.extractHere(paths)
         ItemAction.EXTRACT_TO_FOLDER -> vm.extractToFolder(paths)
-        ItemAction.EXTRACT_TO -> vm.requestExtractTo(paths, start = other?.path)
+        ItemAction.EXTRACT_TO -> vm.requestExtractTo(paths, start = otherLocalPath)
         ItemAction.VIEW_HTML -> single?.let { vm.openEditor(it, htmlPreview = true) }
         ItemAction.EDIT_TEXT -> single?.let { vm.openEditor(it, htmlPreview = false) }
         ItemAction.OPEN_WITH -> single?.let(vm::openWith)
-        ItemAction.COPY -> vm.copyToClipboard(paths)
-        ItemAction.CUT -> vm.cutToClipboard(paths)
+        ItemAction.COPY -> if (directDualPane && other != null) {
+            transferToOther(vm, paths, other, move = false)
+        } else {
+            vm.copyToClipboard(paths)
+        }
+        ItemAction.CUT -> if (directDualPane && other != null) {
+            if (skipMoveConfirm) {
+                transferToOther(vm, paths, other, move = true)
+            } else {
+                onRequestMoveConfirm(paths)
+            }
+        } else {
+            vm.cutToClipboard(paths)
+        }
         ItemAction.DELETE -> vm.requestDelete(paths)
         ItemAction.SHARE -> vm.share(paths)
         ItemAction.RENAME -> single?.let(vm::requestRename)
-        ItemAction.COPY_TO -> vm.requestTransfer(paths, move = false, start = other?.path)
-        ItemAction.MOVE_TO -> vm.requestTransfer(paths, move = true, start = other?.path)
-        ItemAction.COPY_TO_OTHER_PANE -> other?.let { vm.transfer(paths, it.path, move = false, writable = it.writable) }
-        ItemAction.MOVE_TO_OTHER_PANE -> other?.let { vm.transfer(paths, it.path, move = true, writable = it.writable) }
-        ItemAction.OPEN_IN_OTHER_PANE -> if (single != null && other != null) {
+        ItemAction.COPY_TO -> vm.requestTransfer(paths, move = false, start = otherLocalPath)
+        ItemAction.MOVE_TO -> vm.requestTransfer(paths, move = true, start = otherLocalPath)
+        ItemAction.COPY_TO_OTHER_PANE -> other?.let { transferToOther(vm, paths, it, move = false) }
+        ItemAction.MOVE_TO_OTHER_PANE -> other?.let { transferToOther(vm, paths, it, move = true) }
+        ItemAction.OPEN_IN_OTHER_PANE -> if (single != null && other?.openLocal != null) {
             vm.clearSelection()
-            other.open(single)
+            other.openLocal.invoke(single)
         }
         ItemAction.COMPRESS -> vm.requestCompress(paths, compressFallback)
+        ItemAction.PACK_XAPK -> vm.requestPackXapk(paths)
         ItemAction.BOOKMARK -> single?.let(vm::bookmark)
         ItemAction.PROPERTIES -> vm.showProperties(paths)
     }
@@ -288,13 +436,17 @@ internal fun BrowserPaneContent(
     checks: NameChecks,
     onEvent: (PaneEvent) -> Unit,
     modifier: Modifier = Modifier,
+    directDualPane: Boolean = false,
+    onSwitchLocation: (() -> Unit)? = null,
+    showSnackbarHost: Boolean = true,
 ) {
+    val showParentRow = directDualPane && state.canGoUp
     LaunchedEffect(state.reveal, state.items) {
         val target = state.reveal ?: return@LaunchedEffect
         val index = state.items.indexOfFirst { it.path == target }
         if (index < 0) return@LaunchedEffect
-        val at = index + headerCount(state)
-        if (state.settings.viewMode == ViewMode.GRID) gridState.animateScrollToItem(at) else listState.animateScrollToItem(at)
+        val at = index + headerCount(state, showParentRow)
+        if (state.settings.viewMode != ViewMode.LIST) gridState.animateScrollToItem(at) else listState.animateScrollToItem(at)
         onEvent(PaneEvent.Revealed)
     }
 
@@ -304,6 +456,7 @@ internal fun BrowserPaneContent(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
+        val compactPane = dualPane && maxWidth < 340.dp
         val panel = sidePanelAllowed && maxWidth >= 840.dp && state.dialog is BrowserDialog.Properties && properties != null
         Scaffold(
             modifier = Modifier
@@ -331,11 +484,14 @@ internal fun BrowserPaneContent(
                     highlighted = dualPane && active,
                     insets = insets,
                     onEvent = onEvent,
+                    compactPane = compactPane,
+                    directDualPane = directDualPane,
+                    onSwitchLocation = onSwitchLocation,
                 )
             },
-            bottomBar = { PaneBottom(state, wide, dualPane, insets, onEvent) },
-            floatingActionButton = { PaneFab(state, onEvent) },
-            snackbarHost = { if (active) SnackbarHost(snackbar) },
+            bottomBar = { PaneBottom(state, wide, dualPane, insets, onEvent, directDualPane = directDualPane, compactPane = compactPane) },
+            floatingActionButton = { PaneFab(state, onEvent, compactPane = compactPane) },
+            snackbarHost = { if (showSnackbarHost && active) SnackbarHost(snackbar) },
         ) { padding ->
             Row(Modifier.padding(padding).fillMaxSize()) {
                 PullToRefreshBox(
@@ -347,9 +503,23 @@ internal fun BrowserPaneContent(
                         FolderContent.Loading -> LoadingPane(text = stringResource(R.string.browser_loading))
                         is FolderContent.Failed -> FailedFolder(content, state.canGoUp, onEvent)
                         FolderContent.Ready -> if (state.items.isEmpty()) {
-                            EmptyFolder(state)
+                            EmptyFolder(
+                                state = state,
+                                showParentRow = showParentRow,
+                                compactPane = compactPane,
+                                onGoUp = { onEvent(PaneEvent.GoUp) },
+                            )
                         } else {
-                            FolderListing(state, listState, gridState, dualPane, onEvent)
+                            FolderListing(
+                                state = state,
+                                listState = listState,
+                                gridState = gridState,
+                                dualPane = dualPane,
+                                onEvent = onEvent,
+                                showParentRow = showParentRow,
+                                compactPane = compactPane,
+                                directDualPane = directDualPane,
+                            )
                         }
                     }
                 }

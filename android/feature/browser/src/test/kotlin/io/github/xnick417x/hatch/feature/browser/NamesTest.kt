@@ -1,5 +1,6 @@
 package io.github.xnick417x.hatch.feature.browser
 
+import io.github.xnick417x.hatch.files.ArchiveFormat
 import io.github.xnick417x.hatch.files.ClipMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +59,38 @@ class NamesTest {
     fun zipExtensionIsAddedOnce() {
         assertEquals("a.zip", withZipExtension("a"))
         assertEquals("a.ZIP", withZipExtension(" a.ZIP "))
+    }
+
+    @Test
+    fun archiveNameForFormatPreservesTarAndSingleFileExtensions() {
+        assertEquals(
+            "backup.tar.xz",
+            archiveNameForFormat("backup.zip", ArchiveFormat.ZIP, ArchiveFormat.XZ, "backup.tar"),
+        )
+        assertEquals(
+            "backup.tar.gz",
+            archiveNameForFormat("backup.tar.xz", ArchiveFormat.XZ, ArchiveFormat.GZ, "backup.tar"),
+        )
+        assertEquals(
+            "backup.zip",
+            archiveNameForFormat("backup.tar.gz", ArchiveFormat.GZ, ArchiveFormat.ZIP, "backup.tar"),
+        )
+        assertEquals(
+            "notes.txt.gz",
+            archiveNameForFormat("notes.zip", ArchiveFormat.ZIP, ArchiveFormat.GZ, "notes.txt"),
+        )
+        assertEquals(
+            "bundle.tar.xz.gz",
+            archiveNameForFormat("bundle.zip", ArchiveFormat.ZIP, ArchiveFormat.GZ, "bundle.tar.xz"),
+        )
+        assertEquals(
+            "custom.tar.xz",
+            archiveNameForFormat("custom.tar", ArchiveFormat.ZIP, ArchiveFormat.XZ, "backup.tar"),
+        )
+        assertEquals(
+            "Photos.7z",
+            archiveNameForFormat("Photos.zip", ArchiveFormat.ZIP, ArchiveFormat.SEVEN_Z, null),
+        )
     }
 
     @Test

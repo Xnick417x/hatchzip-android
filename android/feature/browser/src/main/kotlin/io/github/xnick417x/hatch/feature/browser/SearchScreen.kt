@@ -25,7 +25,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -56,6 +55,7 @@ import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.ui.components.EmptyState
 import io.github.xnick417x.hatch.ui.components.FileThumbnail
 import io.github.xnick417x.hatch.ui.components.rememberFormats
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.launch
 
 // Finds files and folders by name below [root]. Folders open with [onOpenFolder], archives with [onOpenArchive], anything else in another app.
@@ -93,7 +93,7 @@ fun SearchScreen(
                 is SearchEffect.OpenArchive -> openArchive(e.path)
                 is SearchEffect.Show -> launch {
                     val text = messageText(res, e.message)
-                    val r = snackbar.showSnackbar(text.text, text.action, withDismissAction = text.action != null, duration = SnackbarDuration.Long)
+                    val r = snackbar.showFastSnackbar(text.text, text.action, withDismissAction = text.action != null)
                     if (r == SnackbarResult.ActionPerformed) vm.onMessageAction(e.message)
                 }
             }

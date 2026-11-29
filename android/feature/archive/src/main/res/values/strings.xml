@@ -157,6 +157,7 @@
     <string name="archive_summary_orphan">Only the clean up is left</string>
 
     <!-- Single-entry actions -->
+    <string name="archive_entry_view_text">View as text</string>
     <string name="archive_entry_open_with">Open with…</string>
     <string name="archive_entry_install">Install / Open with…</string>
     <string name="archive_entry_extract_to">Extract file to…</string>

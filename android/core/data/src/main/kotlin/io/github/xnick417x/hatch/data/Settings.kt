@@ -22,7 +22,7 @@ import kotlinx.serialization.json.Json
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class ViewMode { LIST, GRID }
+enum class ViewMode { LIST, DUAL_LIST, GRID }
 
 // Two folders side by side: automatic on wide screens, or always, or never.
 enum class DualPane { AUTO, ON, OFF }
@@ -42,17 +42,24 @@ data class Settings(
     val sort: SortOrder = SortOrder(),
     val showHidden: Boolean = false,
     val dualPane: DualPane = DualPane.AUTO,
+    // Dual Pane Mode: two side-by-side folders on any screen with direct cross-pane copy and move.
+    val dualPaneMode: Boolean = false,
     // Deleting moves to the trash first.
     val useTrash: Boolean = true,
     // Days the trash keeps things.
     val trashDays: Int = 30,
     val confirmDelete: Boolean = true,
     val showThumbnails: Boolean = true,
-    // Thumbnail and icon size in the grid, from 0 (small) to 2 (large).
-    val gridSize: Int = 1,
+    // Thumbnail and icon size in the grid, from 0 (extra small) to 3 (large).
+    val gridSize: Int = 2,
+    // Row density and thumbnail size in list view, from 0 (compact) to 3 (extra large).
+    val listSize: Int = 1,
     val onboardingDone: Boolean = false,
     // After an extraction, open its folder.
     val openWhenDone: Boolean = false,
+    val deleteSourceAfterCompress: Boolean = false,
+    val createSeparateArchives: Boolean = false,
+    val lastArchiveFormat: String = "zip",
     // The folder the browser opened last, to come back to.
     val lastFolder: String? = null,
     // The explanation of how to make HatchZip the default app was shown.
@@ -93,13 +100,18 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         val foldersFirst = booleanPreferencesKey("folders_first")
         val hidden = booleanPreferencesKey("show_hidden")
         val dual = stringPreferencesKey("dual_pane")
+        val dualPaneMode = booleanPreferencesKey("dual_pane_mode")
         val trash = booleanPreferencesKey("use_trash")
         val trashDays = intPreferencesKey("trash_days")
         val confirm = booleanPreferencesKey("confirm_delete")
         val thumbs = booleanPreferencesKey("thumbnails")
         val grid = intPreferencesKey("grid_size")
+        val listSize = intPreferencesKey("list_size")
         val onboarding = booleanPreferencesKey("onboarding_done")
         val openDone = booleanPreferencesKey("open_when_done")
+        val deleteAfterCompress = booleanPreferencesKey("delete_source_after_compress")
+        val separateArchives = booleanPreferencesKey("create_separate_archives")
+        val lastArchiveFormat = stringPreferencesKey("last_archive_format")
         val last = stringPreferencesKey("last_folder")
         val defaultHint = booleanPreferencesKey("default_app_hint_shown")
         val localAppStorage = booleanPreferencesKey("local_app_storage")
@@ -128,13 +140,18 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             ),
             showHidden = p[K.hidden] ?: d.showHidden,
             dualPane = enumOf(p[K.dual], d.dualPane),
+            dualPaneMode = p[K.dualPaneMode] ?: d.dualPaneMode,
             useTrash = p[K.trash] ?: d.useTrash,
             trashDays = p[K.trashDays] ?: d.trashDays,
             confirmDelete = p[K.confirm] ?: d.confirmDelete,
             showThumbnails = p[K.thumbs] ?: d.showThumbnails,
-            gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 2),
+            gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 3),
+            listSize = (p[K.listSize] ?: d.listSize).coerceIn(0, 3),
             onboardingDone = p[K.onboarding] ?: d.onboardingDone,
             openWhenDone = p[K.openDone] ?: d.openWhenDone,
+            deleteSourceAfterCompress = p[K.deleteAfterCompress] ?: d.deleteSourceAfterCompress,
+            createSeparateArchives = p[K.separateArchives] ?: d.createSeparateArchives,
+            lastArchiveFormat = p[K.lastArchiveFormat] ?: d.lastArchiveFormat,
             lastFolder = p[K.last],
             defaultAppHintShown = p[K.defaultHint] ?: d.defaultAppHintShown,
             localAppStorage = p[K.localAppStorage] ?: d.localAppStorage,
@@ -164,13 +181,18 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             p[K.foldersFirst] = n.sort.foldersFirst
             p[K.hidden] = n.showHidden
             p[K.dual] = n.dualPane.name
+            p[K.dualPaneMode] = n.dualPaneMode
             p[K.trash] = n.useTrash
             p[K.trashDays] = n.trashDays.coerceIn(1, 365)
             p[K.confirm] = n.confirmDelete
             p[K.thumbs] = n.showThumbnails
-            p[K.grid] = n.gridSize.coerceIn(0, 2)
+            p[K.grid] = n.gridSize.coerceIn(0, 3)
+            p[K.listSize] = n.listSize.coerceIn(0, 3)
             p[K.onboarding] = n.onboardingDone
             p[K.openDone] = n.openWhenDone
+            p[K.deleteAfterCompress] = n.deleteSourceAfterCompress
+            p[K.separateArchives] = n.createSeparateArchives
+            p[K.lastArchiveFormat] = n.lastArchiveFormat
             if (n.lastFolder != null) p[K.last] = n.lastFolder else p.remove(K.last)
             p[K.defaultHint] = n.defaultAppHintShown
             p[K.localAppStorage] = n.localAppStorage

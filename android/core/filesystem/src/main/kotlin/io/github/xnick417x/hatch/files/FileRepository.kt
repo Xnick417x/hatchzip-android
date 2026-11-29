@@ -12,6 +12,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -51,6 +52,9 @@ interface FileRepository {
     // Names containing [query], ignoring case, found under [root]; at most [limit].
     fun search(root: String, query: String, showHidden: Boolean, limit: Int = 2000): Flow<FileItem>
     fun folderStats(path: String): Flow<FolderStats>
+    fun cachedFolderSize(path: String): Long? = null
+    suspend fun measureFolderSize(path: String, force: Boolean = false): Long? = null
+    fun invalidateFolderSizes(parentPath: String? = null) = Unit
     suspend fun createFolder(parent: String, name: String): Result<FileItem>
     suspend fun createFile(parent: String, name: String): Result<FileItem>
     suspend fun rename(path: String, newName: String): Result<FileItem>
@@ -73,6 +77,63 @@ enum class NameProblem {
 class LocalFileRepository(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : FileRepository {
+    private val folderSizeCache = ConcurrentHashMap<String, Long>()
+
+    override fun cachedFolderSize(path: String): Long? = folderSizeCache[path]
+
+    override fun invalidateFolderSizes(parentPath: String?) {
+        if (parentPath == null) {
+            folderSizeCache.clear()
+            return
+        }
+        val norm = normalizeDir(parentPath)
+        val prefix = if (norm == "/") "/" else "$norm/"
+        folderSizeCache.keys.removeIf { it == norm || it.startsWith(prefix) }
+    }
+
+    override suspend fun measureFolderSize(path: String, force: Boolean): Long? = withContext(io) {
+        if (!force) {
+            folderSizeCache[path]?.let { return@withContext it }
+        }
+        val dir = File(path)
+        if (!dir.isDirectory || !dir.canRead() || isOtherAppsData(dir)) return@withContext null
+        val start = runCatching { dir.toPath() }.getOrNull() ?: return@withContext null
+        if (runCatching { Files.isSymbolicLink(start) }.getOrDefault(false)) return@withContext null
+        val ctx = currentCoroutineContext()
+        val deadline = System.nanoTime() + MAX_ROW_MEASURE_NS
+        var bytes = 0L
+        var nodes = 0
+        runCatching {
+            Files.walkFileTree(
+                start,
+                object : SimpleFileVisitor<Path>() {
+                    override fun preVisitDirectory(current: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!ctx.isActive || nodes >= MAX_ROW_MEASURE_NODES || System.nanoTime() >= deadline) {
+                            return FileVisitResult.TERMINATE
+                        }
+                        if (current != start && (attrs.isSymbolicLink || isOtherAppsData(current.toFile()))) {
+                            return FileVisitResult.SKIP_SUBTREE
+                        }
+                        nodes++
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!ctx.isActive || nodes >= MAX_ROW_MEASURE_NODES || System.nanoTime() >= deadline) {
+                            return FileVisitResult.TERMINATE
+                        }
+                        nodes++
+                        if (!attrs.isSymbolicLink) bytes += attrs.size()
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+                },
+            )
+        }
+        folderSizeCache[path] = bytes
+        bytes
+    }
 
     override suspend fun list(path: String, showHidden: Boolean): Result<List<FileItem>> = withContext(io) {
         runCatching {
@@ -175,6 +236,7 @@ class LocalFileRepository(
                 }
             },
         )
+        folderSizeCache[path] = stats.bytes
         send(stats.copy(done = true))
     }.conflate().flowOn(io)
 
@@ -183,6 +245,7 @@ class LocalFileRepository(
             nameProblem(parent, name)?.let { throw IllegalArgumentException(describe(it)) }
             val dir = File(parent, name.trim())
             if (!dir.mkdir()) throw IOException("The folder could not be created here.")
+            invalidateFolderSizes(parent)
             FileItem.from(dir)
         }
     }
@@ -192,6 +255,7 @@ class LocalFileRepository(
             nameProblem(parent, name)?.let { throw IllegalArgumentException(describe(it)) }
             val file = File(parent, name.trim())
             if (!file.createNewFile()) throw IOException("The file could not be created here.")
+            invalidateFolderSizes(parent)
             FileItem.from(file)
         }
     }
@@ -222,6 +286,7 @@ class LocalFileRepository(
                 from.renameTo(to)
             }
             if (!ok) throw IOException("It could not be renamed. It may be in use, or the folder may be read only.")
+            invalidateFolderSizes(parent.path)
             FileItem.from(to)
         }
     }
@@ -269,6 +334,9 @@ class LocalFileRepository(
     }
 
     companion object {
+        private const val MAX_ROW_MEASURE_NODES = 15_000
+        private const val MAX_ROW_MEASURE_NS = 500_000_000L
+
         fun describe(p: NameProblem): String = when (p) {
             NameProblem.EMPTY -> "Enter a name."
             NameProblem.DOT -> "That name is reserved."

@@ -49,11 +49,13 @@ class SettingsViewModelTest {
             { vm.setVerifyFirst(true) } to { s -> s.verifyFirst },
             { vm.setKeepArchive(true) } to { s -> s.keepArchive },
             { vm.setOpenWhenDone(true) } to { s -> s.openWhenDone },
+            { vm.setDeleteSourceAfterCompress(true) } to { s -> s.deleteSourceAfterCompress },
+            { vm.setCreateSeparateArchives(true) } to { s -> s.createSeparateArchives },
             { vm.setShowHidden(true) } to { s -> s.showHidden },
             { vm.setShowThumbnails(false) } to { s -> !s.showThumbnails },
             { vm.setFoldersFirst(false) } to { s -> !s.sort.foldersFirst },
             { vm.setDualPane(DualPane.OFF) } to { s -> s.dualPane == DualPane.OFF },
-            { vm.setGridSize(GridSizes.LARGE) } to { s -> s.gridSize == GridSizes.LARGE },
+            { vm.setDualPaneMode(true) } to { s -> s.dualPaneMode },
             { vm.setUseTrash(false) } to { s -> !s.useTrash },
             { vm.setTrashDays(90) } to { s -> s.trashDays == 90 },
             { vm.setConfirmDelete(false) } to { s -> !s.confirmDelete },
@@ -71,8 +73,6 @@ class SettingsViewModelTest {
     fun outOfRangeValuesAreClampedBeforeWriting() {
         val repo = FakeSettingsRepository()
         val vm = viewModel(repo)
-        vm.setGridSize(7)
-        assertEquals(GridSizes.LARGE, repo.current.value.gridSize)
         vm.setTrashDays(0)
         assertEquals(1, repo.current.value.trashDays)
         vm.setTrashDays(5000)

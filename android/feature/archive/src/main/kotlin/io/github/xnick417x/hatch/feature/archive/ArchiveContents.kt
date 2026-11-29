@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Inventory2
@@ -154,6 +155,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.folderItems(state: Ar
                         !entry.link -> ({ actions.openEntry(entry) })
                         else -> null
                     },
+                    onViewAsText = if (!entry.dir && !entry.link) ({ actions.openEntryAsText(entry) }) else null,
                     onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
                     onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
                 )
@@ -195,6 +197,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchItems(search: S
                         stringResource(R.string.archive_search_in, parent)
                     },
                     onClick = { actions.openResult(entry) },
+                    onViewAsText = if (!entry.dir && !entry.link) ({ actions.openEntryAsText(entry) }) else null,
                     onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
                     onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
                 )
@@ -209,12 +212,13 @@ private fun EntryRow(
     entry: ArchiveEntry,
     location: String?,
     onClick: (() -> Unit)?,
+    onViewAsText: (() -> Unit)? = null,
     onOpenEntry: (() -> Unit)? = null,
     onExtractEntry: (() -> Unit)? = null,
 ) {
     val formats = rememberFormats()
     var menu by remember { mutableStateOf(false) }
-    val hasMenu = onOpenEntry != null || onExtractEntry != null
+    val hasMenu = onViewAsText != null || onOpenEntry != null || onExtractEntry != null
     val isApk = !entry.dir && entry.name.endsWith(".apk", ignoreCase = true)
     val details = if (entry.dir) {
         pluralStringResource(R.plurals.archive_folder_files, entry.files.toPluralCount(), entry.files, formats.size(entry.size))
@@ -253,6 +257,16 @@ private fun EntryRow(
                             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.archive_entry_options, entry.name))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (onViewAsText != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.archive_entry_view_text)) },
+                                    leadingIcon = { Icon(Icons.Outlined.EditNote, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        onViewAsText()
+                                    },
+                                )
+                            }
                             if (onOpenEntry != null) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (isApk) R.string.archive_entry_install else R.string.archive_entry_open_with)) },

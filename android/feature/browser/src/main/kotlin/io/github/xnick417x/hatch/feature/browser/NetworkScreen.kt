@@ -88,6 +88,7 @@ import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
 import io.github.xnick417x.hatch.ui.components.SectionHeader
 import io.github.xnick417x.hatch.ui.components.SpaceBar
 import io.github.xnick417x.hatch.ui.components.rememberFormats
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.launch
 
 // Network hub showing the local Wi-Fi FTP server and saved FTP/FTPS/SFTP connections.
@@ -150,7 +151,7 @@ fun NetworkScreen(
                     onCopyUrl = { url ->
                         val cm = context.getSystemService(ClipboardManager::class.java)
                         cm?.setPrimaryClip(ClipData.newPlainText("FTP URL", url))
-                        scope.launch { snackbar.showSnackbar(msgCopiedUrl) }
+                        scope.launch { snackbar.showFastSnackbar(msgCopiedUrl) }
                     },
                 )
             }
@@ -187,13 +188,13 @@ fun NetworkScreen(
                                     onSuccess = { space ->
                                         if (space != null) {
                                             data.networkServers.updateSpace(server.id, space.usedBytes, space.freeBytes, space.totalBytes)
-                                            snackbar.showSnackbar(msgSpaceUpdated)
+                                            snackbar.showFastSnackbar(msgSpaceUpdated)
                                         } else {
-                                            snackbar.showSnackbar(msgSpaceFailed)
+                                            snackbar.showFastSnackbar(msgSpaceFailed)
                                         }
                                     },
                                     onFailure = { err ->
-                                        snackbar.showSnackbar(err.message ?: msgSpaceFailed)
+                                        snackbar.showFastSnackbar(err.message ?: msgSpaceFailed)
                                     },
                                 )
                             }

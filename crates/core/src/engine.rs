@@ -57,7 +57,7 @@ use crate::{folders, fsutil, platform, replace};
 const BATCH_MAX_UNITS: usize = 512;
 const BATCH_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 #[cfg(target_os = "android")]
-const BUF_SIZE: usize = 128 * 1024;
+const BUF_SIZE: usize = 256 * 1024;
 #[cfg(not(target_os = "android"))]
 const BUF_SIZE: usize = 1024 * 1024;
 const MAX_SYMLINK: u64 = 64 * 1024;
@@ -399,7 +399,7 @@ impl Job {
                     match walker.next(64 * 1024)? {
                         Event::Entry { item, .. } => {
                             if item.kind == Kind::File && normalize_entry_path(&item.path.to_string_lossy()) == wanted {
-                                out = Some(io::BufWriter::new(File::create(&tmp)?));
+                                out = Some(io::BufWriter::with_capacity(BUF_SIZE, File::create(&tmp)?));
                                 found = true;
                             }
                         }
@@ -443,8 +443,8 @@ impl Job {
                         && item.kind == Kind::File
                         && normalize_entry_path(&item.path.to_string_lossy()) == self.wanted
                     {
-                        let mut out = io::BufWriter::new(File::create(self.dest)?);
-                        io::copy(data, &mut out)?;
+                        let mut out = io::BufWriter::with_capacity(BUF_SIZE, File::create(self.dest)?);
+                        copy_buffered(data, &mut out)?;
                         out.flush()?;
                         self.found = true;
                     } else {
@@ -511,7 +511,7 @@ impl Job {
                                     if let Some(parent) = target.parent() {
                                         fs::create_dir_all(parent)?;
                                     }
-                                    out = Some(io::BufWriter::new(File::create(&target)?));
+                                    out = Some(io::BufWriter::with_capacity(BUF_SIZE, File::create(&target)?));
                                     extracted += 1;
                                 }
                                 _ => {}
@@ -572,8 +572,8 @@ impl Job {
                             if let Some(parent) = target.parent() {
                                 fs::create_dir_all(parent)?;
                             }
-                            let mut out = io::BufWriter::new(File::create(&target)?);
-                            io::copy(data, &mut out)?;
+                            let mut out = io::BufWriter::with_capacity(BUF_SIZE, File::create(&target)?);
+                            copy_buffered(data, &mut out)?;
                             out.flush()?;
                             self.extracted += 1;
                         }
@@ -1467,7 +1467,7 @@ struct OpenFile {
 
 impl OpenFile {
     /// Gives the finished file its metadata and its real name.
-    fn finish(self) -> Result<()> {
+    fn finish(self, sync_each: bool) -> Result<()> {
         if self.written != self.item.size {
             bail!("it is smaller than the archive records");
         }
@@ -1475,12 +1475,25 @@ impl OpenFile {
             self.file.set_modified(t)?;
         }
         platform::apply_mode(&self.file, self.item.mode)?;
-        if platform::SYNC_EACH_FILE {
+        if sync_each {
             self.file.sync_all()?;
         }
         drop(self.file);
         fs::rename(&self.part, &self.dest)?;
         Ok(())
+    }
+}
+
+fn copy_buffered(src: &mut dyn Read, dst: &mut dyn Write) -> io::Result<u64> {
+    let mut buf = vec![0u8; BUF_SIZE];
+    let mut total = 0u64;
+    loop {
+        let n = src.read(&mut buf)?;
+        if n == 0 {
+            return Ok(total);
+        }
+        dst.write_all(&buf[..n])?;
+        total += n as u64;
     }
 }
 
@@ -1595,20 +1608,19 @@ impl Run<'_> {
     /// behind them.
     fn commit(&mut self, start: usize, end: usize, links: Vec<Link>, out: &Path) -> Result<()> {
         let batch = &self.job.units[start..end];
-        // The journal must never claim a file that a power cut could still
-        // take back, since its archive bytes are about to be truncated.
-        platform::sync_batch(out).context("flushing extracted files to disk")?;
-        if platform::SYNC_EACH_FILE {
-            // Links are only recorded here and made at the end, so their
-            // folders may not exist yet.
-            let dirs: HashSet<PathBuf> = batch
-                .iter()
-                .flat_map(|u| &u.items)
-                .filter(|it| matches!(it.kind, Kind::File | Kind::Dir))
-                .filter_map(|it| out.join(&it.path).parent().map(Path::to_path_buf))
-                .collect();
-            for d in &dirs {
-                fsutil::sync_dir(d)?;
+        // Skip per-batch fsync barriers when keeping the archive intact.
+        if !self.journal.keep {
+            platform::sync_batch(out).context("flushing extracted files to disk")?;
+            if platform::SYNC_EACH_FILE {
+                let dirs: HashSet<PathBuf> = batch
+                    .iter()
+                    .flat_map(|u| &u.items)
+                    .filter(|it| matches!(it.kind, Kind::File | Kind::Dir))
+                    .filter_map(|it| out.join(&it.path).parent().map(Path::to_path_buf))
+                    .collect();
+                for d in &dirs {
+                    fsutil::sync_dir(d)?;
+                }
             }
         }
         crash_point("after-extract");
@@ -1993,7 +2005,7 @@ impl Run<'_> {
                     let pad = f.item.size.next_multiple_of(4096) - f.item.size;
                     let path = f.item.path.clone();
                     let parent = f.dest.parent().map(Path::to_path_buf);
-                    f.finish()
+                    f.finish(platform::SYNC_EACH_FILE && !self.journal.keep)
                         .with_context(|| format!("extracting '{}'", path.display()))?;
                     dirs.extend(parent);
                     since_point += pad;
@@ -2044,30 +2056,32 @@ impl Run<'_> {
         punching: Option<Punch>,
         punched: &mut u64,
     ) -> Result<Option<Punch>> {
-        if let Some(f) = open {
-            f.file
-                .sync_all()
-                .context("flushing the extracted file to disk")?;
-            dirs.extend(f.part.parent().map(Path::to_path_buf));
-        }
-        platform::sync_batch(out).context("flushing extracted files to disk")?;
-        if platform::SYNC_EACH_FILE {
-            // Files were flushed as they were finished; their names live in
-            // the folders, which may be new themselves.
-            let mut done = HashSet::new();
-            for d in dirs.drain() {
-                let mut dir = Some(d.as_path());
-                while let Some(d) = dir {
-                    if !done.insert(d.to_path_buf()) {
-                        break;
+        if !self.journal.keep {
+            if let Some(f) = open {
+                f.file
+                    .sync_all()
+                    .context("flushing the extracted file to disk")?;
+                dirs.extend(f.part.parent().map(Path::to_path_buf));
+            }
+            platform::sync_batch(out).context("flushing extracted files to disk")?;
+            if platform::SYNC_EACH_FILE {
+                let mut done = HashSet::new();
+                for d in dirs.drain() {
+                    let mut dir = Some(d.as_path());
+                    while let Some(d) = dir {
+                        if !done.insert(d.to_path_buf()) {
+                            break;
+                        }
+                        fsutil::sync_dir(d)?;
+                        if d == out {
+                            break;
+                        }
+                        dir = d.parent();
                     }
-                    fsutil::sync_dir(d)?;
-                    if d == out {
-                        break;
-                    }
-                    dir = d.parent();
                 }
             }
+        } else {
+            dirs.clear();
         }
         dirs.clear();
         crash_point("stream-after-sync");
@@ -2172,6 +2186,7 @@ impl Run<'_> {
     /// archive has been touched at that point, so the batch simply reruns.
     fn extract_batch(&self, batch: &[Unit], out: &Path) -> Result<Option<Vec<Link>>> {
         let on_bytes = &*self.progress.on_bytes;
+        let sync_each = platform::SYNC_EACH_FILE && !self.journal.keep;
         if self.job.format.serial() || (cfg!(target_os = "android") && self.job.format_name == "7z") {
             let mut sink = DiskSink {
                 out,
@@ -2180,6 +2195,7 @@ impl Run<'_> {
                 buf: vec![0; BUF_SIZE],
                 links: Vec::new(),
                 only: self.job.selection(),
+                sync_each,
             };
             let mut worker = self
                 .job
@@ -2218,6 +2234,7 @@ impl Run<'_> {
                         buf: vec![0; BUF_SIZE],
                         links: Vec::new(),
                         only: self.job.selection(),
+                        sync_each,
                     };
                     (self.job.format.worker(threads), sink)
                 },
@@ -2515,6 +2532,7 @@ struct DiskSink<'a> {
     links: Vec<Link>,
     /// The selection, if only some entries are extracted.
     only: Option<&'a [PathBuf]>,
+    sync_each: bool,
 }
 
 impl Sink for DiskSink<'_> {
@@ -2613,7 +2631,7 @@ impl DiskSink<'_> {
             dst.set_modified(t)?;
         }
         platform::apply_mode(&dst, item.mode)?;
-        if platform::SYNC_EACH_FILE {
+        if self.sync_each {
             dst.sync_all()?;
         }
         Ok(())

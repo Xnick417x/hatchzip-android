@@ -60,14 +60,6 @@ object TrashDays {
     fun optionsFor(current: Int): List<Int> = (OPTIONS + current.coerceIn(MIN, MAX)).distinct().sorted()
 }
 
-// Grid sizes as Settings stores them.
-object GridSizes {
-    const val SMALL = 0
-    const val MEDIUM = 1
-    const val LARGE = 2
-    val ALL = listOf(SMALL, MEDIUM, LARGE)
-}
-
 enum class SettingsCategory { APPEARANCE, EXTRACTION, FILES, PERMISSIONS, ABOUT }
 
 // What the About section shows; gathered once, off the main thread.

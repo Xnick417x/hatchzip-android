@@ -384,15 +384,36 @@ class BrowserViewModelTest {
     }
 
     @Test
-    fun compressSuggestsAFreeNameAndQueuesTheZip() = runTest(dispatcher) {
+    fun compressPromptsBeforeOverwritingAndSupportsRename() = runTest(dispatcher) {
         files.put(file("$ROOT/b/b.zip"), file("$ROOT/b/one.txt"), file("$ROOT/b/two.txt"))
         val vm = vm("$ROOT/b")
         vm.requestCompress(listOf("$ROOT/b/one.txt", "$ROOT/b/two.txt"), fallback = "Archive")
         val d = vm.state.value.dialog as BrowserDialog.Compress
-        assertEquals("b (2).zip", d.suggested)
-        assertEquals(io.github.xnick417x.hatch.files.NameProblem.EXISTS, vm.compressNameProblem("b"))
-        vm.compress(d.sources, "photos")
-        assertEquals(FileOperation.Compress(d.sources, "$ROOT/b/photos.zip"), operations.enqueued.single())
+        assertEquals("b.zip", d.suggested)
+        assertNull(vm.compressNameProblem("b"))
+        vm.compress(d.sources, "b")
+        val confirm = vm.state.value.dialog as BrowserDialog.ConfirmCompressOverwrite
+        assertEquals(listOf("b.zip"), confirm.existingNames)
+        assertTrue(operations.enqueued.isEmpty())
+        vm.renameCompress(confirm)
+        val renamedDialog = vm.state.value.dialog as BrowserDialog.Compress
+        assertEquals("b (2).zip", renamedDialog.suggested)
+        vm.compress(d.sources, "b", overwrite = true)
+        assertEquals(FileOperation.Compress(d.sources, "$ROOT/b/b.zip", overwrite = true), operations.enqueued.single())
+    }
+
+    @Test
+    fun compressRemembersLastFormatAndTracksSingleSourceName() = runTest(dispatcher) {
+        files.put(file("$ROOT/b/data.tar"))
+        val vm = vm("$ROOT/b")
+        vm.compress(listOf("$ROOT/b/data.tar"), "data.tar.xz", format = io.github.xnick417x.hatch.files.ArchiveFormat.XZ)
+        advanceUntilIdle()
+        vm.requestCompress(listOf("$ROOT/b/data.tar"), fallback = "Archive")
+        val d = vm.state.value.dialog as BrowserDialog.Compress
+        assertEquals(io.github.xnick417x.hatch.files.ArchiveFormat.XZ, d.initialFormat)
+        assertEquals("data.tar.xz", d.suggested)
+        assertEquals("data.tar", d.singleSourceName)
+        assertTrue(d.singleRegularFile)
     }
 
     @Test

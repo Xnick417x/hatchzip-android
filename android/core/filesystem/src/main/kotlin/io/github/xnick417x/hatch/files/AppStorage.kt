@@ -71,18 +71,33 @@ class AndroidAppStorageRepository(
 ) {
     private val app = context.applicationContext
     private val usageCache = ConcurrentHashMap<String, AppStorageUsage>()
+    private val folderSizeCache = ConcurrentHashMap<String, Long>()
     private val dirtyUris = ConcurrentHashMap.newKeySet<String>()
 
     // Clears cached SAF folder size measurements so the next refresh recounts them.
     fun invalidateUsage(treeUri: String? = null) {
         if (treeUri == null) {
             usageCache.clear()
+            folderSizeCache.clear()
             dirtyUris.clear()
         } else {
             usageCache.remove(treeUri)
+            invalidateFolderSizes(treeUri)
             dirtyUris.add(treeUri)
         }
     }
+
+    fun invalidateFolderSizes(treeUri: String? = null) {
+        if (treeUri == null) {
+            folderSizeCache.clear()
+            return
+        }
+        val prefix = "$treeUri::"
+        folderSizeCache.keys.removeIf { it.startsWith(prefix) }
+    }
+
+    fun cachedFolderSize(treeUri: String, documentId: String): Long? =
+        folderSizeCache["$treeUri::$documentId"]
 
     // Discovers installed third-party DocumentsProviders and merges with granted URIs.
     suspend fun discover(
@@ -120,6 +135,8 @@ class AndroidAppStorageRepository(
             if (authority in SYSTEM_AUTHORITIES || SYSTEM_PREFIXES.any { authority.startsWith(it) }) continue
             if (provider.packageName == app.packageName) continue
             val grantedUri = persistedByAuth[authority]
+            // Cloud-only providers (Proton Drive, MEGA, etc.) omit FLAG_SUPPORTS_IS_CHILD so Android hides them from ACTION_OPEN_DOCUMENT_TREE.
+            if (grantedUri == null && NON_TREE_CLOUD_PREFIXES.any { authority.startsWith(it) || provider.packageName.startsWith(it) }) continue
             val grantedStr = grantedUri?.toString()
             val cached = grantedStr?.let { usageCache[it] }
             val label = provider.applicationInfo?.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() }
@@ -188,7 +205,33 @@ class AndroidAppStorageRepository(
     suspend fun folderStats(treeUri: String, documentId: String): FolderStats = withContext(io) {
         val uri = treeUri.toUri()
         val (_, deviceTotal) = deviceSpace()
-        walkTreeStats(uri, documentId, uri.authority.orEmpty(), if (deviceTotal > 0L) deviceTotal else Long.MAX_VALUE)
+        walkTreeStats(uri, documentId, uri.authority.orEmpty(), if (deviceTotal > 0L) deviceTotal else Long.MAX_VALUE).also {
+            folderSizeCache["$treeUri::$documentId"] = it.bytes
+        }
+    }
+
+    suspend fun measureFolderSize(
+        treeUri: String,
+        documentId: String,
+        force: Boolean = false,
+    ): Long = withContext(io) {
+        val key = "$treeUri::$documentId"
+        if (!force) {
+            folderSizeCache[key]?.let { return@withContext it }
+        }
+        val uri = treeUri.toUri()
+        val (_, deviceTotal) = deviceSpace()
+        val maxPlausible = if (deviceTotal > 0L) deviceTotal else Long.MAX_VALUE
+        val stats = walkTreeStats(
+            tree = uri,
+            startDocId = documentId,
+            authority = uri.authority.orEmpty(),
+            maxFileBytes = maxPlausible,
+            maxNodes = MAX_ROW_MEASURE_NODES,
+            maxMs = MAX_ROW_MEASURE_MS,
+        )
+        folderSizeCache[key] = stats.bytes
+        stats.bytes
     }
 
     // Counts immediate visible children inside a SAF directory.
@@ -216,6 +259,8 @@ class AndroidAppStorageRepository(
         authority: String,
         maxFileBytes: Long,
         onProgress: (Long) -> Unit = {},
+        maxNodes: Int = MAX_MEASURE_NODES,
+        maxMs: Long = MAX_MEASURE_MS,
     ): FolderStats {
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return FolderStats(done = true)
         val startId = startDocId ?: rootDocId
@@ -237,8 +282,8 @@ class AndroidAppStorageRepository(
         var bytes = 0L
         var nodes = 0
         var lastReport = SystemClock.elapsedRealtime()
-        val deadline = lastReport + MAX_MEASURE_MS
-        while (queue.isNotEmpty() && nodes < MAX_MEASURE_NODES && SystemClock.elapsedRealtime() < deadline) {
+        val deadline = lastReport + maxMs
+        while (queue.isNotEmpty() && nodes < maxNodes && SystemClock.elapsedRealtime() < deadline) {
             currentCoroutineContext().ensureActive()
             val (docId, depth) = queue.removeFirst()
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
@@ -250,7 +295,7 @@ class AndroidAppStorageRepository(
                     val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                     val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                     val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                    while (cursor.moveToNext() && nodes < MAX_MEASURE_NODES) {
+                    while (cursor.moveToNext() && nodes < maxNodes) {
                         nodes++
                         val childId = if (idIdx >= 0) cursor.getString(idIdx) else continue
                         val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
@@ -469,18 +514,102 @@ class AndroidAppStorageRepository(
             val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), parentDocId)
             DocumentsContract.createDocument(app.contentResolver, parentUri, DocumentsContract.Document.MIME_TYPE_DIR, trimmed)
                 ?: throw IOException("Could not create folder.")
-            Unit
+            invalidateUsage(treeUri)
         }
     }
 
-    suspend fun rename(treeUri: String, documentId: String, newName: String): Result<Unit> = withContext(io) {
+    suspend fun createFile(treeUri: String, parentDocId: String, name: String): Result<Unit> = withContext(io) {
+        runCatching {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty() || trimmed.contains('/')) throw IllegalArgumentException("Invalid file name.")
+            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), parentDocId)
+            DocumentsContract.createDocument(app.contentResolver, parentUri, mimeTypeOf(trimmed), trimmed)
+                ?: throw IOException("Could not create file.")
+            invalidateUsage(treeUri)
+        }
+    }
+
+    // Renames a SAF file or folder, falling back to copy-and-delete when a provider lacks renameDocument support.
+    suspend fun rename(
+        treeUri: String,
+        documentId: String,
+        newName: String,
+        parentDocId: String? = null,
+        item: SafItem? = null,
+    ): Result<Unit> = withContext(io) {
         runCatching {
             val trimmed = newName.trim()
             if (trimmed.isEmpty() || trimmed.contains('/')) throw IllegalArgumentException("Invalid name.")
+            if (item != null && trimmed == item.name) return@runCatching
             val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), documentId)
-            DocumentsContract.renameDocument(app.contentResolver, docUri, trimmed)
-                ?: throw IOException("Could not rename item.")
-            Unit
+            val directOk = runCatching {
+                DocumentsContract.renameDocument(app.contentResolver, docUri, trimmed) != null
+            }.getOrDefault(false)
+            if (directOk) {
+                invalidateUsage(treeUri)
+                return@runCatching
+            }
+            if (parentDocId == null || item == null) {
+                throw IOException("This app storage provider does not support renaming.")
+            }
+            val siblings = list(treeUri, parentDocId, showHidden = true).getOrDefault(emptyList())
+            if (siblings.any { it.documentId != item.documentId && it.name == trimmed }) {
+                throw IOException("Something with that name is already here.")
+            }
+            copySafRecursive(treeUri, item, treeUri, parentDocId, overrideName = trimmed)
+            if (!DocumentsContract.deleteDocument(app.contentResolver, docUri)) {
+                throw IOException("Copied to $trimmed, but could not remove original.")
+            }
+            invalidateUsage(treeUri)
+        }
+    }
+
+    suspend fun readText(uriStr: String, maxBytes: Int): Result<Triple<String, Long, Boolean>> = withContext(io) {
+        runCatching {
+            val uri = uriStr.toUri()
+            var totalBytes = -1L
+            runCatching {
+                app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) totalBytes = c.getLong(0)
+                }
+            }
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var truncated = false
+            app.contentResolver.openInputStream(uri)?.use { input ->
+                var remaining = maxBytes + 1
+                while (remaining > 0) {
+                    val n = input.read(buf, 0, minOf(buf.size, remaining))
+                    if (n <= 0) break
+                    if (out.size() + n > maxBytes) {
+                        val take = maxBytes - out.size()
+                        if (take > 0) out.write(buf, 0, take)
+                        truncated = true
+                        break
+                    }
+                    out.write(buf, 0, n)
+                    remaining -= n
+                }
+            } ?: throw IOException("Could not open file.")
+            val bytes = out.toByteArray()
+            val reportedTotal = if (totalBytes >= bytes.size) totalBytes else bytes.size.toLong()
+            Triple(String(bytes, Charsets.UTF_8), reportedTotal, truncated)
+        }
+    }
+
+    suspend fun writeText(treeUri: String, uriStr: String, content: String): Result<Unit> = withContext(io) {
+        runCatching {
+            val uri = uriStr.toUri()
+            val bytes = content.toByteArray(Charsets.UTF_8)
+            val stream = runCatching { app.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                ?: runCatching { app.contentResolver.openOutputStream(uri, "w") }.getOrNull()
+                ?: app.contentResolver.openOutputStream(uri)
+                ?: throw IOException("Could not open file for writing.")
+            stream.use { output ->
+                output.write(bytes)
+                output.flush()
+            }
+            invalidateUsage(treeUri)
         }
     }
 
@@ -490,6 +619,29 @@ class AndroidAppStorageRepository(
             if (!DocumentsContract.deleteDocument(app.contentResolver, docUri)) {
                 throw IOException("Could not delete item.")
             }
+            invalidateUsage(treeUri)
+        }
+    }
+
+    suspend fun deleteItems(treeUri: String, items: List<SafItem>): Result<Int> = withContext(io) {
+        runCatching {
+            val tree = treeUri.toUri()
+            var deleted = 0
+            var failed = 0
+            for (item in items) {
+                currentCoroutineContext().ensureActive()
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, item.documentId)
+                val ok = runCatching { DocumentsContract.deleteDocument(app.contentResolver, docUri) }.getOrDefault(false)
+                if (ok) deleted++ else failed++
+            }
+            if (deleted > 0) invalidateUsage(treeUri)
+            if (failed > 0) {
+                if (deleted == 0) {
+                    throw IOException("Could not delete selected items.")
+                }
+                throw IOException("Deleted $deleted of ${items.size} items.")
+            }
+            deleted
         }
     }
 
@@ -615,16 +767,23 @@ class AndroidAppStorageRepository(
         }
     }
 
-    private suspend fun copySafRecursive(srcTreeUri: String, item: SafItem, dstTreeUri: String, dstParentDocId: String) {
+    private suspend fun copySafRecursive(
+        srcTreeUri: String,
+        item: SafItem,
+        dstTreeUri: String,
+        dstParentDocId: String,
+        overrideName: String? = null,
+    ) {
         currentCoroutineContext().ensureActive()
+        val targetName = overrideName ?: item.name
         val dstParentUri = DocumentsContract.buildDocumentUriUsingTree(dstTreeUri.toUri(), dstParentDocId)
         if (item.isDirectory) {
             val dirUri = DocumentsContract.createDocument(
                 app.contentResolver,
                 dstParentUri,
                 DocumentsContract.Document.MIME_TYPE_DIR,
-                item.name,
-            ) ?: throw IOException("Could not create folder ${item.name}.")
+                targetName,
+            ) ?: throw IOException("Could not create folder $targetName.")
             val newParentId = DocumentsContract.getDocumentId(dirUri)
             val children = list(srcTreeUri, item.documentId, showHidden = true).getOrThrow()
             for (child in children) {
@@ -632,17 +791,18 @@ class AndroidAppStorageRepository(
             }
             return
         }
+        val mime = if (overrideName != null) mimeTypeOf(targetName) else item.mimeType.ifBlank { mimeTypeOf(targetName) }
         val created = DocumentsContract.createDocument(
             app.contentResolver,
             dstParentUri,
-            item.mimeType.ifBlank { mimeTypeOf(item.name) },
-            item.name,
-        ) ?: throw IOException("Could not create ${item.name}.")
+            mime,
+            targetName,
+        ) ?: throw IOException("Could not create $targetName.")
         app.contentResolver.openInputStream(item.uri.toUri())?.use { input ->
             app.contentResolver.openOutputStream(created)?.use { output ->
                 input.copyTo(output, 1 shl 16)
-            } ?: throw IOException("Could not write to ${item.name}.")
-        } ?: throw IOException("Could not read ${item.name}.")
+            } ?: throw IOException("Could not write to $targetName.")
+        } ?: throw IOException("Could not read $targetName.")
     }
 
     private suspend fun exportRecursive(treeUri: String, item: SafItem, parent: File): File {
@@ -673,7 +833,7 @@ class AndroidAppStorageRepository(
                     input.copyTo(output, 1 shl 16)
                 } ?: throw IOException("Could not write to $displayName.")
             } ?: throw IOException("Could not read source file.")
-            Unit
+            invalidateUsage(treeUri)
         }
     }
 
@@ -689,7 +849,7 @@ class AndroidAppStorageRepository(
                     input.copyTo(output, 1 shl 16)
                 } ?: throw IOException("Could not write to ${localFile.name}.")
             }
-            Unit
+            invalidateUsage(treeUri)
         }
     }
 
@@ -708,6 +868,29 @@ class AndroidAppStorageRepository(
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mimeType.ifBlank { "*/*" }
             putExtra(Intent.EXTRA_STREAM, uriStr.toUri())
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    fun shareItemsIntent(items: List<SafItem>): Intent? {
+        val files = items.filter { !it.isDirectory }
+        if (files.isEmpty()) return null
+        if (files.size == 1) return shareIntent(files[0].uri, files[0].mimeType)
+        val uris = ArrayList<Uri>(files.size)
+        val mimes = HashSet<String>()
+        for (file in files) {
+            uris.add(file.uri.toUri())
+            mimes.add(file.mimeType.ifBlank { "*/*" })
+        }
+        val commonType = when {
+            mimes.size == 1 -> mimes.first()
+            mimes.map { it.substringBefore('/') }.distinct().size == 1 -> "${mimes.first().substringBefore('/')}/*"
+            else -> "*/*"
+        }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = commonType
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -749,6 +932,8 @@ class AndroidAppStorageRepository(
         const val MAX_MEASURE_NODES = 300_000
         const val MAX_MEASURE_DEPTH = 20
         const val MAX_MEASURE_MS = 20_000L
+        const val MAX_ROW_MEASURE_NODES = 12_000
+        const val MAX_ROW_MEASURE_MS = 700L
         const val PROGRESS_INTERVAL_MS = 400L
         const val DEDUP_MIN_BYTES = 4_096L
         val VIRTUAL_DIR_NAMES = setOf("proc", "sys", "dev", "apex", "mnt", "tmp")
@@ -772,6 +957,15 @@ class AndroidAppStorageRepository(
             "com.android.traceur",
             "com.android.providers.",
             "com.sec.android.app.myfiles",
+        )
+        val NON_TREE_CLOUD_PREFIXES = listOf(
+            "me.proton.android.drive",
+            "ch.protonmail.android",
+            "mega.privacy.android.app",
+            "com.dropbox.android",
+            "com.microsoft.skydrive",
+            "com.box.android",
+            "com.pcloud.pcloud",
         )
     }
 }

@@ -3,6 +3,7 @@ package io.github.xnick417x.hatch.ui.components
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -57,6 +58,8 @@ import io.github.xnick417x.hatch.files.FileKind
 import io.github.xnick417x.hatch.ui.theme.FileTints
 import io.github.xnick417x.hatch.ui.theme.LocalResolvedTheme
 import java.io.File
+import java.util.Locale
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -137,19 +140,19 @@ fun FileThumbnail(
     size: Dp = 40.dp,
     selected: Boolean = false,
     enabled: Boolean = true,
+    fillMedia: Boolean = false,
     shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.small,
 ) {
     if (selected || !enabled) {
         FileIcon(kind, modifier, size, selected)
         return
     }
-    if (kind == FileKind.APK && path.endsWith(".apk", ignoreCase = true)) {
+    if (kind == FileKind.APK && (path.endsWith(".apk", ignoreCase = true) || isPackageBundlePath(path))) {
         val context = LocalContext.current
-        var bitmap by remember(path) { mutableStateOf(ApkIconCache.get(path)) }
+        var bitmap by remember(path) { mutableStateOf(ApkIconCache.peek(path)) }
         LaunchedEffect(path) {
-            if (bitmap == null) {
-                bitmap = withContext(Dispatchers.IO) { loadApkIcon(context, path) }
-            }
+            val fresh = withContext(Dispatchers.IO) { loadApkIcon(context, path) }
+            if (fresh != null) bitmap = fresh
         }
         val loaded = bitmap
         if (loaded != null) {
@@ -171,29 +174,105 @@ fun FileThumbnail(
         return
     }
     val context = LocalContext.current
+    val decodePx = if (fillMedia || size >= 110.dp) 512 else 256
+    val imageModifier = if (fillMedia) {
+        modifier.fillMaxSize().clip(shape)
+    } else {
+        modifier.size(size).clip(shape)
+    }
     SubcomposeAsyncImage(
         model = ImageRequest.Builder(context)
             .data(File(path))
-            .size(256)
+            .size(decodePx)
             .crossfade(true)
             .build(),
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = modifier.size(size).clip(shape),
-        loading = { FileIcon(kind, Modifier.fillMaxSize(), size) },
-        error = { FileIcon(kind, Modifier.fillMaxSize(), size) },
+        modifier = imageModifier,
+        loading = { FileIcon(kind, Modifier.size(size), size) },
+        error = { FileIcon(kind, Modifier.size(size), size) },
     )
 }
 
-// Small in-memory LRU cache for extracted APK launcher icons.
+// Small in-memory LRU cache for extracted APK launcher icons keyed by path and mtime.
 private object ApkIconCache {
-    private val cache = LruCache<String, ImageBitmap>(128)
-    fun get(path: String): ImageBitmap? = synchronized(cache) { cache.get(path) }
-    fun put(path: String, bmp: ImageBitmap) = synchronized(cache) { cache.put(path, bmp) }
+    private val cache = LruCache<String, Pair<Long, ImageBitmap>>(128)
+    fun peek(path: String): ImageBitmap? = synchronized(cache) { cache.get(path)?.second }
+    fun getIfFresh(path: String, modified: Long): ImageBitmap? = synchronized(cache) {
+        val hit = cache.get(path)
+        if (hit != null && hit.first == modified) hit.second else null
+    }
+    fun put(path: String, modified: Long, bmp: ImageBitmap) = synchronized(cache) { cache.put(path, modified to bmp) }
 }
 
-// Extracts and caches the embedded launcher icon from an APK archive.
-private fun loadApkIcon(context: Context, path: String): ImageBitmap? = runCatching {
+private fun loadApkIcon(context: Context, path: String): ImageBitmap? {
+    val modified = File(path).lastModified()
+    ApkIconCache.getIfFresh(path, modified)?.let { return it }
+    val bmp = if (isPackageBundlePath(path)) {
+        loadBundleIcon(context, path)
+    } else {
+        loadRawApkIcon(context, path)
+    } ?: return null
+    ApkIconCache.put(path, modified, bmp)
+    return bmp
+}
+
+private fun isPackageBundlePath(path: String): Boolean {
+    val lower = path.lowercase(Locale.ROOT)
+    return lower.endsWith(".xapk") || lower.endsWith(".apks") || lower.endsWith(".apkm")
+}
+
+// Loads the icon from an XAPK/APKS/APKM bundle, falling back to its base APK if no icon image is bundled.
+private fun loadBundleIcon(context: Context, path: String): ImageBitmap? = runCatching {
+    ZipFile(path).use { zip ->
+        val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
+        val iconEntry = entries.firstOrNull { isBundleIconName(it.name, rootOnly = true) }
+            ?: entries.firstOrNull { isBundleIconName(it.name, rootOnly = false) }
+        if (iconEntry != null && iconEntry.size in 1..4_000_000L) {
+            val bytes = zip.getInputStream(iconEntry).use { it.readBytes() }
+            decodeScaledBitmap(bytes, 128)?.let { return@use it.asImageBitmap() }
+        }
+        val baseApk = entries.firstOrNull { it.name.substringAfterLast('/').equals("base.apk", ignoreCase = true) }
+            ?: entries.firstOrNull { entry ->
+                val leaf = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
+                leaf.endsWith(".apk") && !leaf.startsWith("config.") && !leaf.startsWith("split_")
+            }
+            ?: entries.firstOrNull { it.name.lowercase(Locale.ROOT).endsWith(".apk") }
+        if (baseApk != null && baseApk.size in 1..120_000_000L) {
+            val tmp = File.createTempFile("hatch_bundle_icon_", ".apk", context.cacheDir)
+            try {
+                zip.getInputStream(baseApk).use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                }
+                return@use loadRawApkIcon(context, tmp.path)
+            } finally {
+                tmp.delete()
+            }
+        }
+        null
+    }
+}.getOrNull()
+
+private fun isBundleIconName(entryName: String, rootOnly: Boolean): Boolean {
+    val normalized = entryName.replace('\\', '/').trimStart('/')
+    if (rootOnly && '/' in normalized) return false
+    val leaf = normalized.substringAfterLast('/').lowercase(Locale.ROOT)
+    return leaf == "icon.png" || leaf == "icon.webp" || leaf == "icon.jpg" || leaf == "icon.jpeg"
+}
+
+private fun decodeScaledBitmap(bytes: ByteArray, maxPx: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= maxPx && bounds.outHeight / (sample * 2) >= maxPx) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+}
+
+private fun loadRawApkIcon(context: Context, path: String): ImageBitmap? = runCatching {
     val pm = context.packageManager
     val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         pm.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(0))
@@ -205,9 +284,7 @@ private fun loadApkIcon(context: Context, path: String): ImageBitmap? = runCatch
     appInfo.sourceDir = path
     appInfo.publicSourceDir = path
     val drawable = appInfo.loadIcon(pm) ?: return null
-    val bmp = drawableToBitmap(drawable, 128).asImageBitmap()
-    ApkIconCache.put(path, bmp)
-    bmp
+    drawableToBitmap(drawable, 128).asImageBitmap()
 }.getOrNull()
 
 private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {

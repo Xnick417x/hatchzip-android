@@ -13,7 +13,11 @@ import java.io.FileOutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.Vector
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.apache.commons.net.ftp.FTP
@@ -85,6 +89,13 @@ data class RemoteSpace(
     val totalBytes: Long,
 )
 
+data class RemoteFolderSummary(
+    val childCount: Int,
+    val bytes: Long,
+    val files: Long,
+    val folders: Long,
+)
+
 // Pure POSIX remote path helpers for FTP and SFTP navigation.
 object RemotePaths {
     fun normalize(path: String): String {
@@ -133,12 +144,162 @@ object RemotePaths {
 
 // Client repository executing FTP, FTPS, and SFTP operations off the main thread.
 class NetworkRepository {
+    private val folderSummaryCache = ConcurrentHashMap<String, RemoteFolderSummary>()
+
     @Volatile
     var serversProvider: () -> List<NetworkServer> = { emptyList() }
 
     fun servers(): List<NetworkServer> = serversProvider()
 
     fun findServer(id: String): NetworkServer? = serversProvider().firstOrNull { it.id == id }
+
+    fun cachedFolderSummary(serverId: String, path: String): RemoteFolderSummary? =
+        folderSummaryCache["$serverId::${RemotePaths.normalize(path)}"]
+
+    fun invalidateFolderSummaries(serverId: String? = null) {
+        if (serverId == null) {
+            folderSummaryCache.clear()
+            return
+        }
+        val prefix = "$serverId::"
+        folderSummaryCache.keys.removeIf { it.startsWith(prefix) }
+    }
+
+    suspend fun measureFolderStats(server: NetworkServer, dirPath: String): Result<FolderStats> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val target = RemotePaths.normalize(dirPath)
+                val ctx = currentCoroutineContext()
+                val summary = when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        walkRemoteFolder(
+                            startPath = target,
+                            showHiddenForChildCount = true,
+                            maxDepth = MAX_REMOTE_STATS_DEPTH,
+                            maxNodes = MAX_REMOTE_STATS_NODES,
+                            deadlineNs = System.nanoTime() + MAX_REMOTE_STATS_NS,
+                            isActive = { ctx.isActive },
+                            listDir = { path -> listSftp(sftp, path, showHidden = true) },
+                        )
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        walkRemoteFolder(
+                            startPath = target,
+                            showHiddenForChildCount = true,
+                            maxDepth = MAX_REMOTE_STATS_DEPTH,
+                            maxNodes = MAX_REMOTE_STATS_NODES,
+                            deadlineNs = System.nanoTime() + MAX_REMOTE_STATS_NS,
+                            isActive = { ctx.isActive },
+                            listDir = { path -> listFtp(ftp, path, showHidden = true) },
+                        )
+                    }
+                }
+                folderSummaryCache["${server.id}::$target"] = summary
+                FolderStats(files = summary.files, folders = summary.folders, bytes = summary.bytes, done = true)
+            }
+        }
+
+    suspend fun measureChildFolders(
+        server: NetworkServer,
+        dirs: List<RemoteFileItem>,
+        showHidden: Boolean,
+        onUpdate: (String, RemoteFolderSummary) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val pending = dirs.filter { it.isDirectory && !it.isSymlink && cachedFolderSummary(server.id, it.path) == null }
+            .take(MAX_REMOTE_ROW_FOLDERS)
+        if (pending.isEmpty()) return@withContext
+        val ctx = currentCoroutineContext()
+        val sessionDeadline = System.nanoTime() + MAX_REMOTE_SESSION_NS
+        runCatching {
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                    for (dir in pending) {
+                        ctx.ensureActive()
+                        if (System.nanoTime() >= sessionDeadline) break
+                        val norm = RemotePaths.normalize(dir.path)
+                        val dirDeadline = minOf(sessionDeadline, System.nanoTime() + MAX_REMOTE_ROW_DIR_NS)
+                        val summary = walkRemoteFolder(
+                            startPath = norm,
+                            showHiddenForChildCount = showHidden,
+                            maxDepth = MAX_REMOTE_ROW_DEPTH,
+                            maxNodes = MAX_REMOTE_ROW_NODES,
+                            deadlineNs = dirDeadline,
+                            isActive = { ctx.isActive },
+                            listDir = { path -> listSftp(sftp, path, showHidden = true) },
+                        )
+                        folderSummaryCache["${server.id}::$norm"] = summary
+                        onUpdate(dir.path, summary)
+                    }
+                }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    for (dir in pending) {
+                        ctx.ensureActive()
+                        if (System.nanoTime() >= sessionDeadline) break
+                        val norm = RemotePaths.normalize(dir.path)
+                        val dirDeadline = minOf(sessionDeadline, System.nanoTime() + MAX_REMOTE_ROW_DIR_NS)
+                        val summary = walkRemoteFolder(
+                            startPath = norm,
+                            showHiddenForChildCount = showHidden,
+                            maxDepth = MAX_REMOTE_ROW_DEPTH,
+                            maxNodes = MAX_REMOTE_ROW_NODES,
+                            deadlineNs = dirDeadline,
+                            isActive = { ctx.isActive },
+                            listDir = { path -> listFtp(ftp, path, showHidden = true) },
+                        )
+                        folderSummaryCache["${server.id}::$norm"] = summary
+                        onUpdate(dir.path, summary)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun walkRemoteFolder(
+        startPath: String,
+        showHiddenForChildCount: Boolean,
+        maxDepth: Int,
+        maxNodes: Int,
+        deadlineNs: Long,
+        isActive: () -> Boolean,
+        listDir: (String) -> List<RemoteFileItem>,
+    ): RemoteFolderSummary {
+        val queue = ArrayDeque<Pair<String, Int>>()
+        val seen = HashSet<String>()
+        queue.add(startPath to 0)
+        seen.add(startPath)
+        var directChildren = 0
+        var files = 0L
+        var folders = 0L
+        var bytes = 0L
+        var nodes = 0
+        while (queue.isNotEmpty() && nodes < maxNodes && System.nanoTime() < deadlineNs && isActive()) {
+            val (dirPath, depth) = queue.removeFirst()
+            val entries = runCatching { listDir(dirPath) }.getOrDefault(emptyList())
+            for (entry in entries) {
+                if (nodes >= maxNodes || System.nanoTime() >= deadlineNs || !isActive()) break
+                nodes++
+                if (depth == 0 && (showHiddenForChildCount || !entry.name.startsWith("."))) {
+                    directChildren++
+                }
+                if (entry.isDirectory) {
+                    folders++
+                    val childPath = RemotePaths.normalize(entry.path)
+                    if (!entry.isSymlink && depth < maxDepth && seen.add(childPath)) {
+                        queue.add(childPath to (depth + 1))
+                    }
+                } else {
+                    files++
+                    if (entry.size > 0L) bytes += entry.size
+                }
+            }
+        }
+        return RemoteFolderSummary(
+            childCount = directChildren,
+            bytes = bytes,
+            files = files,
+            folders = folders,
+        )
+    }
 
     suspend fun testConnection(server: NetworkServer): Result<RemoteSpace?> = withContext(Dispatchers.IO) {
         runCatching {
@@ -214,6 +375,7 @@ class NetworkRepository {
                         }
                     }
                 }
+                invalidateFolderSummaries(server.id)
                 target
             }
         }
@@ -236,6 +398,7 @@ class NetworkRepository {
                         }
                     }
                 }
+                invalidateFolderSummaries(server.id)
                 target
             }
         }
@@ -258,6 +421,7 @@ class NetworkRepository {
                         }
                     }
                 }
+                invalidateFolderSummaries(server.id)
                 count
             }
         }
@@ -292,6 +456,7 @@ class NetworkRepository {
                     }
                 }
             }
+            invalidateFolderSummaries(server.id)
             count
         }
     }
@@ -327,6 +492,7 @@ class NetworkRepository {
                     }
                 }
             }
+            invalidateFolderSummaries(server.id)
             count
         }
     }
@@ -353,6 +519,22 @@ class NetworkRepository {
                     }
                 }
                 out
+            }
+        }
+
+    suspend fun uploadLocalFileOverwrite(server: NetworkServer, remotePath: String, localFile: File): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val target = RemotePaths.normalize(remotePath)
+                when (server.protocol) {
+                    NetworkProtocol.SFTP -> withSftp(server) { sftp ->
+                        uploadSftpItem(sftp, localFile, target)
+                    }
+                    NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                        uploadFtpItem(ftp, localFile, target)
+                    }
+                }
+                invalidateFolderSummaries(server.id)
             }
         }
 
@@ -759,5 +941,13 @@ class NetworkRepository {
     private companion object {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val IO_TIMEOUT_MS = 30_000
+        const val MAX_REMOTE_STATS_DEPTH = 16
+        const val MAX_REMOTE_STATS_NODES = 10_000
+        const val MAX_REMOTE_STATS_NS = 15_000_000_000L
+        const val MAX_REMOTE_ROW_FOLDERS = 50
+        const val MAX_REMOTE_ROW_DEPTH = 3
+        const val MAX_REMOTE_ROW_NODES = 2_000
+        const val MAX_REMOTE_ROW_DIR_NS = 1_500_000_000L
+        const val MAX_REMOTE_SESSION_NS = 12_000_000_000L
     }
 }

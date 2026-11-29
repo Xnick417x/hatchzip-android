@@ -139,6 +139,38 @@ internal fun swapArchiveExtension(name: String, format: ArchiveFormat): String {
     return "$base${format.extension}"
 }
 
+// Picks the archive filename when switching formats, keeping the full source name for single-file streams like .tar -> .tar.xz.
+internal fun archiveNameForFormat(
+    currentName: String,
+    previousFormat: ArchiveFormat,
+    nextFormat: ArchiveFormat,
+    singleSourceName: String? = null,
+): String {
+    val trimmed = currentName.trim()
+    if (singleSourceName != null) {
+        val prevDefault = defaultArchiveNameForSingle(singleSourceName, previousFormat)
+        if (trimmed.equals(prevDefault, ignoreCase = true)) {
+            return defaultArchiveNameForSingle(singleSourceName, nextFormat)
+        }
+    }
+    if (nextFormat.singleFileOnly) {
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val prevExt = previousFormat.extension
+        val stripped = if (lower.endsWith(prevExt) && trimmed.length > prevExt.length) {
+            trimmed.dropLast(prevExt.length)
+        } else {
+            trimmed
+        }
+        return "$stripped${nextFormat.extension}"
+    }
+    return swapArchiveExtension(trimmed, nextFormat)
+}
+
+private fun defaultArchiveNameForSingle(sourceName: String, format: ArchiveFormat): String {
+    val base = if (format.singleFileOnly) sourceName else stemOf(sourceName, isDirectory = false)
+    return "$base${format.extension}"
+}
+
 // The name offered when compressing: one item is named after itself, several after the folder they are in. [fallback] covers the device root, which has no name of its own.
 internal fun defaultZipName(
     selected: List<Pair<String, Boolean>>,

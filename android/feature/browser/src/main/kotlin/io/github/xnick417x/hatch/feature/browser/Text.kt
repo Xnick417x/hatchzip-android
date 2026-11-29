@@ -96,7 +96,8 @@ internal fun readOnlyText(res: Resources, reason: ReadOnlyReason): String = res.
     },
 )
 
-internal fun actionLabel(action: ItemAction): Int = when (action) {
+internal fun actionLabel(action: ItemAction, directDualPane: Boolean = false): Int = when (action) {
+    ItemAction.INSPECT_XAPK -> R.string.browser_inspect_xapk
     ItemAction.OPEN_ARCHIVE -> R.string.browser_open_archive
     ItemAction.OPEN_AS_ARCHIVE -> R.string.browser_open_as_archive
     ItemAction.EXTRACT_HERE -> R.string.browser_extract_here
@@ -106,7 +107,7 @@ internal fun actionLabel(action: ItemAction): Int = when (action) {
     ItemAction.EDIT_TEXT -> R.string.browser_edit_text
     ItemAction.OPEN_WITH -> R.string.browser_open_with
     ItemAction.COPY -> R.string.browser_copy
-    ItemAction.CUT -> R.string.browser_cut
+    ItemAction.CUT -> if (directDualPane) R.string.browser_move else R.string.browser_cut
     ItemAction.DELETE -> R.string.browser_delete
     ItemAction.SHARE -> R.string.browser_share
     ItemAction.RENAME -> R.string.browser_rename
@@ -116,6 +117,7 @@ internal fun actionLabel(action: ItemAction): Int = when (action) {
     ItemAction.MOVE_TO_OTHER_PANE -> R.string.browser_move_to_other_pane
     ItemAction.OPEN_IN_OTHER_PANE -> R.string.browser_open_in_other_pane
     ItemAction.COMPRESS -> R.string.browser_compress
+    ItemAction.PACK_XAPK -> R.string.browser_pack_xapk
     ItemAction.BOOKMARK -> R.string.browser_add_bookmark
     ItemAction.PROPERTIES -> R.string.browser_properties
 }

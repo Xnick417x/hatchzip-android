@@ -17,6 +17,8 @@ internal sealed interface PaneEvent {
     data object Search : PaneEvent
     data object Settings : PaneEvent
     data class SetViewMode(val mode: ViewMode) : PaneEvent
+    data class SetListSize(val size: Int) : PaneEvent
+    data class SetGridSize(val size: Int) : PaneEvent
     data class SetSort(val order: SortOrder) : PaneEvent
     data class SetShowHidden(val show: Boolean) : PaneEvent
     data object SelectAll : PaneEvent
@@ -44,7 +46,11 @@ internal sealed interface PaneEvent {
         val level: Int = 6,
         val password: String? = null,
         val encryption: ArchiveEncryption = ArchiveEncryption.AES_256,
+        val deleteSource: Boolean = false,
+        val separateArchives: Boolean = false,
+        val overwrite: Boolean? = null,
     ) : PaneEvent
+    data class RenameCompress(val dialog: BrowserDialog.ConfirmCompressOverwrite) : PaneEvent
     data class ExtractTo(val archives: List<String>, val destination: String) : PaneEvent
     data class Transfer(val paths: List<String>, val destination: String, val move: Boolean) : PaneEvent
     data class TransferToAppStorage(

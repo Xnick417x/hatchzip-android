@@ -34,8 +34,8 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Gavel
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
@@ -145,11 +145,13 @@ class SettingsActions(
     val setVerifyFirst: (Boolean) -> Unit,
     val setKeepArchive: (Boolean) -> Unit,
     val setOpenWhenDone: (Boolean) -> Unit,
+    val setDeleteSourceAfterCompress: (Boolean) -> Unit = {},
+    val setCreateSeparateArchives: (Boolean) -> Unit = {},
     val setShowHidden: (Boolean) -> Unit,
     val setShowThumbnails: (Boolean) -> Unit,
     val setFoldersFirst: (Boolean) -> Unit,
     val setDualPane: (DualPane) -> Unit,
-    val setGridSize: (Int) -> Unit,
+    val setDualPaneMode: (Boolean) -> Unit = {},
     val setUseTrash: (Boolean) -> Unit,
     val setTrashDays: (Int) -> Unit,
     val setConfirmDelete: (Boolean) -> Unit,
@@ -234,11 +236,13 @@ fun SettingsScreen(
             setVerifyFirst = viewModel::setVerifyFirst,
             setKeepArchive = viewModel::setKeepArchive,
             setOpenWhenDone = viewModel::setOpenWhenDone,
+            setDeleteSourceAfterCompress = viewModel::setDeleteSourceAfterCompress,
+            setCreateSeparateArchives = viewModel::setCreateSeparateArchives,
             setShowHidden = viewModel::setShowHidden,
             setShowThumbnails = viewModel::setShowThumbnails,
             setFoldersFirst = viewModel::setFoldersFirst,
             setDualPane = viewModel::setDualPane,
-            setGridSize = viewModel::setGridSize,
+            setDualPaneMode = viewModel::setDualPaneMode,
             setUseTrash = viewModel::setUseTrash,
             setTrashDays = viewModel::setTrashDays,
             setConfirmDelete = viewModel::setConfirmDelete,
@@ -512,6 +516,21 @@ private fun AppearanceSection(state: SettingsUiState, actions: SettingsActions, 
             onCheckedChange = actions.setHighContrast,
             icon = Icons.Outlined.Contrast,
         )
+        ChoiceRow(
+            title = stringResource(R.string.settings_dual_pane),
+            options = DualPane.entries,
+            selected = s.dualPane,
+            label = { stringResource(it.label()) },
+            onSelect = actions.setDualPane,
+            icon = Icons.Outlined.VerticalSplit,
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_dual_pane_mode),
+            summary = stringResource(R.string.settings_dual_pane_mode_summary),
+            checked = s.dualPaneMode,
+            onCheckedChange = actions.setDualPaneMode,
+            icon = Icons.Outlined.VerticalSplit,
+        )
     }
 }
 
@@ -562,6 +581,13 @@ private fun ExtractionSection(state: SettingsUiState, actions: SettingsActions) 
             enabled = !s.keepArchive,
         )
         SwitchRow(
+            title = stringResource(R.string.settings_open_when_done),
+            checked = s.openWhenDone,
+            onCheckedChange = actions.setOpenWhenDone,
+            icon = Icons.Outlined.FolderOpen,
+        )
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        SwitchRow(
             title = stringResource(R.string.settings_keep_archive),
             summary = stringResource(R.string.settings_keep_archive_summary),
             checked = s.keepArchive,
@@ -569,10 +595,18 @@ private fun ExtractionSection(state: SettingsUiState, actions: SettingsActions) 
             icon = Icons.Outlined.Inventory2,
         )
         SwitchRow(
-            title = stringResource(R.string.settings_open_when_done),
-            checked = s.openWhenDone,
-            onCheckedChange = actions.setOpenWhenDone,
-            icon = Icons.Outlined.FolderOpen,
+            title = stringResource(R.string.settings_delete_source_after_compress),
+            summary = stringResource(R.string.settings_delete_source_after_compress_summary),
+            checked = s.deleteSourceAfterCompress,
+            onCheckedChange = actions.setDeleteSourceAfterCompress,
+            icon = Icons.Outlined.Delete,
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_create_separate_archives),
+            summary = stringResource(R.string.settings_create_separate_archives_summary),
+            checked = s.createSeparateArchives,
+            onCheckedChange = actions.setCreateSeparateArchives,
+            icon = Icons.Outlined.FolderZip,
         )
     }
 }
@@ -623,22 +657,6 @@ private fun FilesSection(state: SettingsUiState, actions: SettingsActions) {
             onCheckedChange = actions.setFoldersFirst,
             icon = Icons.Outlined.SortByAlpha,
         )
-        ChoiceRow(
-            title = stringResource(R.string.settings_dual_pane),
-            options = DualPane.entries,
-            selected = s.dualPane,
-            label = { stringResource(it.label()) },
-            onSelect = actions.setDualPane,
-            icon = Icons.Outlined.VerticalSplit,
-        )
-        ChoiceRow(
-            title = stringResource(R.string.settings_grid_size),
-            options = GridSizes.ALL,
-            selected = s.gridSize.coerceIn(GridSizes.SMALL, GridSizes.LARGE),
-            label = { stringResource(gridLabel(it)) },
-            onSelect = actions.setGridSize,
-            icon = Icons.Outlined.GridView,
-        )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         SwitchRow(
             title = stringResource(R.string.settings_use_trash),
@@ -676,12 +694,6 @@ private fun DualPane.label(): Int = when (this) {
     DualPane.AUTO -> R.string.settings_dual_pane_auto
     DualPane.ON -> R.string.settings_dual_pane_on
     DualPane.OFF -> R.string.settings_dual_pane_off
-}
-
-private fun gridLabel(size: Int): Int = when (size) {
-    GridSizes.SMALL -> R.string.settings_grid_small
-    GridSizes.LARGE -> R.string.settings_grid_large
-    else -> R.string.settings_grid_medium
 }
 
 @Composable

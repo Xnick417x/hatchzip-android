@@ -166,7 +166,7 @@ object Archives {
     }
 
     // Formats people may open, besides the ones [isArchive] recognises on sight.
-    private val openable = listOf(".jar", ".apk", ".aab", ".cbz", ".cbr", ".epub", ".exe", ".xpi", ".docx", ".xlsx", ".pptx", ".odt")
+    private val openable = listOf(".jar", ".apk", ".xapk", ".apks", ".apkm", ".aab", ".cbz", ".cbr", ".epub", ".exe", ".xpi", ".docx", ".xlsx", ".pptx", ".odt")
 
     fun isArchive(name: String): Boolean {
         val lower = name.lowercase(Locale.ROOT)

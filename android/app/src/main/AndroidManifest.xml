@@ -198,6 +198,12 @@
                 <data android:pathPattern=".*\..*\.lz4" />
                 <data android:pathPattern=".*\.tlz4" />
                 <data android:pathPattern=".*\..*\.tlz4" />
+                <data android:pathPattern=".*\.xapk" />
+                <data android:pathPattern=".*\..*\.xapk" />
+                <data android:pathPattern=".*\.apks" />
+                <data android:pathPattern=".*\..*\.apks" />
+                <data android:pathPattern=".*\.apkm" />
+                <data android:pathPattern=".*\..*\.apkm" />
                 <data android:pathSuffix=".001" tools:targetApi="31" />
                 <data android:pathSuffix=".7z" tools:targetApi="31" />
                 <data android:pathSuffix=".rar" tools:targetApi="31" />
@@ -212,6 +218,9 @@
                 <data android:pathSuffix=".zst" tools:targetApi="31" />
                 <data android:pathSuffix=".lz4" tools:targetApi="31" />
                 <data android:pathSuffix=".tlz4" tools:targetApi="31" />
+                <data android:pathSuffix=".xapk" tools:targetApi="31" />
+                <data android:pathSuffix=".apks" tools:targetApi="31" />
+                <data android:pathSuffix=".apkm" tools:targetApi="31" />
             </intent-filter>
 
             <!-- Other apps asking to show a folder. The schemes keep out requests that carry a

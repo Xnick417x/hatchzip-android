@@ -156,6 +156,6 @@ data class ArchiveUiState(
 sealed interface ArchiveEffect {
     data object Close : ArchiveEffect
     data class OpenTask(val id: Long) : ArchiveEffect
-    data class OpenFile(val path: String, val name: String) : ArchiveEffect
+    data class OpenFile(val path: String, val name: String, val openAsText: Boolean = false) : ArchiveEffect
     data class Message(val text: String) : ArchiveEffect
 }

@@ -65,6 +65,7 @@ import io.github.xnick417x.hatch.data.DualPane
 import io.github.xnick417x.hatch.data.Settings
 import io.github.xnick417x.hatch.feature.archive.ArchiveScreen
 import io.github.xnick417x.hatch.feature.browser.AppStorageScreen
+import io.github.xnick417x.hatch.feature.browser.BrowserOpenTarget
 import io.github.xnick417x.hatch.feature.browser.BrowserScreen
 import io.github.xnick417x.hatch.feature.browser.NetworkScreen
 import io.github.xnick417x.hatch.feature.browser.RemoteBrowserScreen
@@ -81,6 +82,7 @@ import io.github.xnick417x.hatch.feature.tasks.rememberActiveWorkCount
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.WidthClass
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import java.io.File
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,7 +136,15 @@ fun HatchZipShell(
     val start: Any = remember { if (settings.onboardingDone) HomeRoute else OnboardingRoute }
     // There is one browser, under the Files tab. Opening a folder from anywhere switches to it and moves it there, numbered so the same folder can be opened twice in a row.
     var browseTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var browseOpenKind by rememberSaveable { mutableStateOf("L") }
+    var browseOpenValue by rememberSaveable { mutableStateOf<String?>(null) }
+    var browseOpenLabel by rememberSaveable { mutableStateOf("") }
     var browseRequest by rememberSaveable { mutableLongStateOf(0L) }
+    // Resets the "Don't ask again" move confirmation checkbox whenever Dual Pane Mode is turned off.
+    var skipDualPaneMoveConfirm by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settings.dualPaneMode) {
+        if (!settings.dualPaneMode) skipDualPaneMoveConfirm = false
+    }
     // The task to point at in the list. Kept here rather than in the route, since a tab that comes back restores its old route and would drop it.
     var highlight by rememberSaveable { mutableStateOf<Long?>(null) }
     val openTasks: (Long?) -> Unit = { id ->
@@ -143,9 +153,28 @@ fun HatchZipShell(
     }
     val openFolder: (String) -> Unit = { path ->
         browseTarget = path
+        browseOpenKind = "L"
+        browseOpenValue = path
+        browseOpenLabel = ""
         browseRequest += 1
         nav.navigateTopLevel(BrowseRoute())
         // The tab may come back with an archive open on top of the browser.
+        nav.popBackStack<BrowseRoute>(inclusive = false)
+    }
+    val openAppStorageInPane: (String, String) -> Unit = { uri, label ->
+        browseOpenKind = "A"
+        browseOpenValue = uri
+        browseOpenLabel = label
+        browseRequest += 1
+        nav.navigateTopLevel(BrowseRoute())
+        nav.popBackStack<BrowseRoute>(inclusive = false)
+    }
+    val openNetworkInPane: (String) -> Unit = { serverId ->
+        browseOpenKind = "N"
+        browseOpenValue = serverId
+        browseOpenLabel = ""
+        browseRequest += 1
+        nav.navigateTopLevel(BrowseRoute())
         nav.popBackStack<BrowseRoute>(inclusive = false)
     }
 
@@ -157,8 +186,7 @@ fun HatchZipShell(
                 is AppRequest.OpenTasks -> openTasks(r.highlight)
                 // Shown on the side: waiting for a snackbar here would hold up navigation.
                 is AppRequest.Message -> launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar(r.text)
+                    snackbar.showFastSnackbar(r.text)
                 }
             }
         }
@@ -210,8 +238,26 @@ fun HatchZipShell(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
             else -> WindowInsets(0)
         }
+        val openTarget = when (browseOpenKind) {
+            "A" -> browseOpenValue?.let { BrowserOpenTarget.AppStorage(it, browseOpenLabel) }
+            "N" -> browseOpenValue?.let { BrowserOpenTarget.Network(it) }
+            else -> browseTarget?.let { BrowserOpenTarget.Local(it) }
+        }
         Box(Modifier.fillMaxSize().consumeWindowInsets(consumed)) {
-            AppNavHost(nav, start, settings, layout.width, BrowseTarget(browseTarget, browseRequest), openFolder, openTasks, highlight)
+            AppNavHost(
+                nav = nav,
+                start = start,
+                settings = settings,
+                width = layout.width,
+                target = BrowseTarget(browseTarget, openTarget, browseRequest),
+                skipDualPaneMoveConfirm = skipDualPaneMoveConfirm,
+                onSkipDualPaneMoveConfirmChange = { skipDualPaneMoveConfirm = it },
+                openFolder = openFolder,
+                openAppStorageInPane = openAppStorageInPane,
+                openNetworkInPane = openNetworkInPane,
+                openTasks = openTasks,
+                highlight = highlight,
+            )
             SnackbarHost(
                 snackbar,
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
@@ -226,7 +272,7 @@ fun HatchZipShell(
 }
 
 // Where the browser was last asked to go, and which request that was.
-private data class BrowseTarget(val path: String?, val request: Long)
+private data class BrowseTarget(val path: String?, val openTarget: BrowserOpenTarget?, val request: Long)
 
 @Composable
 private fun AppNavHost(
@@ -235,7 +281,11 @@ private fun AppNavHost(
     settings: Settings,
     width: WidthClass,
     target: BrowseTarget,
+    skipDualPaneMoveConfirm: Boolean,
+    onSkipDualPaneMoveConfirmChange: (Boolean) -> Unit,
     openFolder: (String) -> Unit,
+    openAppStorageInPane: (String, String) -> Unit,
+    openNetworkInPane: (String) -> Unit,
     openTasks: (Long?) -> Unit,
     highlight: Long?,
 ) {
@@ -261,8 +311,20 @@ private fun AppNavHost(
                 onOpenTrash = { nav.navigate(TrashRoute) },
                 onOpenSearch = { nav.navigate(SearchRoute(StorageAccess.internalRoot)) },
                 onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
-                onOpenAppStorage = { uri, label -> nav.navigate(AppFolderRoute(uri, label)) },
-                onOpenNetworkServer = { serverId -> nav.navigate(RemoteFolderRoute(serverId)) },
+                onOpenAppStorage = { uri, label ->
+                    if (settings.dualPaneMode) {
+                        openAppStorageInPane(uri, label)
+                    } else {
+                        nav.navigate(AppFolderRoute(uri, label))
+                    }
+                },
+                onOpenNetworkServer = { serverId ->
+                    if (settings.dualPaneMode) {
+                        openNetworkInPane(serverId)
+                    } else {
+                        nav.navigate(RemoteFolderRoute(serverId))
+                    }
+                },
             )
         }
         composable<BrowseRoute> { back ->
@@ -271,7 +333,7 @@ private fun AppNavHost(
                 route.path ?: settings.lastFolder?.takeIf { File(it).isDirectory } ?: StorageAccess.internalRoot
             }
             val path = target.path ?: initial
-            val dual = when (settings.dualPane) {
+            val dual = settings.dualPaneMode || when (settings.dualPane) {
                 DualPane.ON -> width != WidthClass.COMPACT
                 DualPane.OFF -> false
                 DualPane.AUTO -> width == WidthClass.EXPANDED
@@ -283,12 +345,16 @@ private fun AppNavHost(
                 BrowserScreen(
                     path = path,
                     openRequest = target.request,
+                    openTarget = target.openTarget,
                     onOpenArchive = { path -> if (sidePane) sideArchive = path else nav.navigate(ArchiveRoute(path)) },
                     onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                     onOpenSearch = { root -> nav.navigate(SearchRoute(root)) },
                     onExitRoot = if (nav.previousBackStackEntry != null) ({ nav.popBackStack() }) else null,
                     onPathChanged = { p -> scope.launch { data.settings.update { it.copy(lastFolder = p) } } },
                     dualPane = dual && sideArchive == null,
+                    dualPaneMode = settings.dualPaneMode,
+                    skipMoveConfirm = skipDualPaneMoveConfirm,
+                    onSkipMoveConfirmChange = onSkipDualPaneMoveConfirmChange,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 AnimatedVisibility(
@@ -368,7 +434,13 @@ private fun AppNavHost(
         }
         composable<NetworkRoute> {
             NetworkScreen(
-                onOpenServer = { serverId -> nav.navigate(RemoteFolderRoute(serverId)) },
+                onOpenServer = { serverId ->
+                    if (settings.dualPaneMode) {
+                        openNetworkInPane(serverId)
+                    } else {
+                        nav.navigate(RemoteFolderRoute(serverId))
+                    }
+                },
             )
         }
         composable<RemoteFolderRoute> { back ->

@@ -18,6 +18,7 @@ import io.github.xnick417x.hatch.files.ArchiveEncryption
 import io.github.xnick417x.hatch.files.ArchiveFormat
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
+import java.util.Locale
 import java.util.zip.Deflater
 import io.github.xnick417x.hatch.files.Clipboard
 import io.github.xnick417x.hatch.files.FileItem
@@ -31,11 +32,15 @@ import io.github.xnick417x.hatch.files.OperationStatus
 import io.github.xnick417x.hatch.files.OperationsRepository
 import io.github.xnick417x.hatch.files.SortOrder
 import io.github.xnick417x.hatch.files.VolumeRepository
+import io.github.xnick417x.hatch.files.isApkFile
+import io.github.xnick417x.hatch.files.isObbFile
+import io.github.xnick417x.hatch.files.isPackageBundle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +130,7 @@ internal class BrowserViewModel(
 
     private var loadJob: Job? = null
     private var countJob: Job? = null
+    private var folderSizeJob: Job? = null
 
     // The path and hidden-files setting last asked for, to tell a navigation from a refresh.
     private var requested: Pair<String, Boolean>? = null
@@ -184,11 +190,15 @@ internal class BrowserViewModel(
 
     private fun startLoad(p: String, showHidden: Boolean, mode: LoadMode) {
         loadJob?.cancel()
+        folderSizeJob?.cancel()
         refreshAgain = false
         requested = p to showHidden
         when (mode) {
-            LoadMode.INITIAL -> _state.update { if (it.path == p) it.copy(content = FolderContent.Loading, refreshing = false) else it }
-            LoadMode.REFRESH -> _state.update { it.copy(refreshing = true) }
+            LoadMode.INITIAL -> _state.update { if (it.path == p) it.copy(content = FolderContent.Loading, refreshing = false, folderSizes = emptyMap()) else it }
+            LoadMode.REFRESH -> {
+                files.invalidateFolderSizes(p)
+                _state.update { it.copy(refreshing = true) }
+            }
             LoadMode.SILENT -> Unit
         }
         loadJob = viewModelScope.launch {
@@ -199,6 +209,12 @@ internal class BrowserViewModel(
                     val sort = _state.value.settings.sort
                     val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator()) }
                     val busy = withContext(deps.compute) { busyOf(sorted) }
+                    val cachedSizes = HashMap<String, Long>()
+                    for (item in sorted) {
+                        if (item.isDirectory) {
+                            files.cachedFolderSize(item.path)?.let { cachedSizes[item.path] = it }
+                        }
+                    }
                     raw = list
                     rawPath = p
                     folderCanWrite = folder?.canWrite == true
@@ -211,8 +227,10 @@ internal class BrowserViewModel(
                             refreshing = false,
                             selection = prune(s.selection, sorted),
                             readOnly = readOnlyReason(p, s.volume, folderCanWrite),
+                            folderSizes = cachedSizes,
                         )
                     }
+                    measureVisibleFolderSizes(p, sorted, cachedSizes)
                 },
                 onFailure = { e ->
                     val kind = when {
@@ -230,6 +248,7 @@ internal class BrowserViewModel(
                             selection = emptySet(),
                             refreshing = false,
                             readOnly = readOnlyReason(p, s.volume, false),
+                            folderSizes = emptyMap(),
                         )
                     }
                 },
@@ -237,6 +256,35 @@ internal class BrowserViewModel(
             if (refreshAgain && _state.value.path == p) {
                 refreshAgain = false
                 startLoad(p, _state.value.settings.showHidden, LoadMode.SILENT)
+            }
+        }
+    }
+
+    private fun measureVisibleFolderSizes(folderPath: String, items: List<FileItem>, initial: Map<String, Long>) {
+        val dirs = items.filter { it.isDirectory && it.canRead && !it.isSymlink && it.path !in initial }.take(200)
+        if (dirs.isEmpty()) return
+        // Run off the main thread and batch UI publishes so scrolling and navigation stay responsive.
+        folderSizeJob = viewModelScope.launch(deps.compute) {
+            delay(120)
+            val sizes = HashMap<String, Long>(initial)
+            var lastPublish = System.nanoTime()
+            var dirty = false
+            for (dir in dirs) {
+                if (_state.value.path != folderPath) break
+                val bytes = files.measureFolderSize(dir.path) ?: continue
+                sizes[dir.path] = bytes
+                dirty = true
+                val now = System.nanoTime()
+                if (now - lastPublish >= 350_000_000L) {
+                    val snapshot = sizes.toMap()
+                    _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
+                    lastPublish = now
+                    dirty = false
+                }
+            }
+            if (dirty && _state.value.path == folderPath) {
+                val snapshot = sizes.toMap()
+                _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
             }
         }
     }
@@ -276,6 +324,7 @@ internal class BrowserViewModel(
     // Reads the folder again. While a read is still going, another is queued rather than started over, so a folder that changes faster than it lists still gets listed.
     fun refresh(silent: Boolean = false) {
         val s = _state.value
+        files.invalidateFolderSizes(s.path)
         if (loadJob?.isActive == true && requested == (s.path to s.settings.showHidden)) {
             refreshAgain = true
             if (!silent) _state.update { it.copy(refreshing = true) }
@@ -365,12 +414,27 @@ internal class BrowserViewModel(
         }
         when {
             item.isDirectory -> navigate(item.path)
+            isPackageBundle(item.name) -> openXapk(item.path)
             item.isArchive && deps.engineAvailable -> openArchive(item.path)
             isHtmlFile(item.name) -> openEditor(item.path, htmlPreview = true)
             isEditableTextFile(item.name) -> openEditor(item.path, htmlPreview = false)
             isViewableMedia(item) -> openMedia(item)
             else -> launch(item.path)
         }
+    }
+
+    fun openXapk(p: String) {
+        clearSelection()
+        _effects.trySend(BrowserEffect.OpenXapk(p))
+    }
+
+    fun requestPackXapk(paths: List<String>) {
+        val selected = itemsFor(paths)
+        val apks = selected.filter { !it.isDirectory && isApkFile(it.name) }.map { it.path }
+        val obbs = selected.filter { !it.isDirectory && isObbFile(it.name) }.map { it.path }
+        if (apks.isEmpty()) return
+        clearSelection()
+        _effects.trySend(BrowserEffect.OpenPackXapk(apks, obbs))
     }
 
     fun openEditor(p: String, htmlPreview: Boolean) {
@@ -531,7 +595,7 @@ internal class BrowserViewModel(
     }
 
     // Copies or moves local items directly into a granted SAF app storage folder.
-    fun transferToAppStorage(paths: List<String>, treeUri: String, documentId: String, move: Boolean) {
+    fun transferToAppStorage(paths: List<String>, treeUri: String, documentId: String, move: Boolean, onDone: () -> Unit = {}) {
         dismissDialog()
         if (paths.isEmpty()) return
         if (move && anyBusy(paths)) {
@@ -545,6 +609,7 @@ internal class BrowserViewModel(
             repo.importLocalPaths(treeUri, documentId, paths, move).fold(
                 onSuccess = { count ->
                     if (move) refresh(silent = true)
+                    onDone()
                     show(BrowserMessage.Done(kind, count))
                 },
                 onFailure = { show(BrowserMessage.Failed(kind, it.message)) },
@@ -553,7 +618,7 @@ internal class BrowserViewModel(
     }
 
     // Copies or moves local items directly to a configured network server folder.
-    fun transferToNetwork(paths: List<String>, serverId: String, destPath: String, move: Boolean) {
+    fun transferToNetwork(paths: List<String>, serverId: String, destPath: String, move: Boolean, onDone: () -> Unit = {}) {
         dismissDialog()
         if (paths.isEmpty()) return
         if (move && anyBusy(paths)) {
@@ -571,6 +636,7 @@ internal class BrowserViewModel(
             net.uploadLocalPaths(server, destPath, paths, move).fold(
                 onSuccess = { count ->
                     if (move) refresh(silent = true)
+                    onDone()
                     show(BrowserMessage.Done(kind, count))
                 },
                 onFailure = { show(BrowserMessage.Failed(kind, it.message)) },
@@ -743,7 +809,6 @@ internal class BrowserViewModel(
         }
     }
 
-    // Opens the multi-format compression dialog for the selected paths.
     fun requestCompress(paths: List<String>, fallback: String) {
         if (paths.isEmpty()) return
         val s = _state.value
@@ -754,14 +819,79 @@ internal class BrowserViewModel(
         val selected = itemsFor(paths)
         val picked = selected.map { it.name to it.isDirectory }
         val singleRegularFile = selected.size == 1 && !selected[0].isDirectory
+        val allRegularFiles = selected.isNotEmpty() && selected.all { !it.isDirectory }
+        val singleSourceName = selected.singleOrNull()?.takeIf { !it.isDirectory }?.name
         val folderName = if (s.isVolumeRoot) s.volume?.label.orEmpty() else nameOf(s.path).takeIf { s.path != "/" }.orEmpty()
-        val existing = s.items.mapTo(HashSet()) { it.name }
-        val suggested = uniqueName(defaultZipName(picked, folderName, fallback), existing)
-        _state.update { it.copy(dialog = BrowserDialog.Compress(paths, suggested, singleRegularFile)) }
+        val remembered = ArchiveFormat.entries.firstOrNull { it.id == s.settings.lastArchiveFormat } ?: ArchiveFormat.ZIP
+        val allowSingle = singleRegularFile || (paths.size > 1 && s.settings.createSeparateArchives && allRegularFiles)
+        val initialFormat = if (!remembered.singleFileOnly || allowSingle) remembered else ArchiveFormat.ZIP
+        val suggested = if (singleSourceName != null && initialFormat.singleFileOnly) {
+            "$singleSourceName${initialFormat.extension}"
+        } else {
+            swapArchiveExtension(defaultZipName(picked, folderName, fallback), initialFormat)
+        }
+        _state.update {
+            it.copy(
+                dialog = BrowserDialog.Compress(
+                    sources = paths,
+                    suggested = suggested,
+                    singleRegularFile = singleRegularFile,
+                    allRegularFiles = allRegularFiles,
+                    singleSourceName = singleSourceName,
+                    initialFormat = initialFormat,
+                ),
+            )
+        }
     }
 
-    fun compressNameProblem(name: String, format: ArchiveFormat = ArchiveFormat.ZIP): NameProblem? =
-        if (name.isBlank()) NameProblem.EMPTY else files.nameProblem(_state.value.path, withArchiveExtension(name, format))
+    fun renameCompress(dialog: BrowserDialog.ConfirmCompressOverwrite) {
+        if (dialog.separateArchives && dialog.sources.size > 1) {
+            compress(
+                sources = dialog.sources,
+                name = dialog.name,
+                format = dialog.format,
+                level = dialog.level,
+                password = dialog.password,
+                encryption = dialog.encryption,
+                deleteSource = dialog.deleteSource,
+                separateArchives = true,
+                overwrite = false,
+            )
+            return
+        }
+        val taken = _state.value.items.mapTo(HashSet()) { it.name }
+        val candidate = withArchiveExtension(dialog.name, dialog.format)
+        val renamed = uniqueName(candidate, taken)
+        _state.update {
+            it.copy(
+                dialog = BrowserDialog.Compress(
+                    sources = dialog.sources,
+                    suggested = renamed,
+                    singleRegularFile = dialog.singleRegularFile,
+                    allRegularFiles = dialog.allRegularFiles,
+                    singleSourceName = dialog.singleSourceName,
+                    initialFormat = dialog.format,
+                    initialLevel = dialog.level,
+                    initialPassword = dialog.password.orEmpty(),
+                    initialEncryption = dialog.encryption,
+                    initialDeleteSource = dialog.deleteSource,
+                    initialSeparateArchives = false,
+                ),
+            )
+        }
+    }
+
+    fun compressNameProblem(name: String, format: ArchiveFormat = ArchiveFormat.ZIP): NameProblem? {
+        if (name.isBlank()) return NameProblem.EMPTY
+        val s = _state.value
+        val candidate = withArchiveExtension(name, format)
+        val problem = files.nameProblem(s.path, candidate)
+        if (problem == NameProblem.EXISTS) {
+            val isDir = s.items.any { it.isDirectory && it.name.equals(candidate, ignoreCase = true) }
+            return if (isDir) NameProblem.EXISTS else null
+        }
+        return problem
+    }
 
     fun compress(
         sources: List<String>,
@@ -770,10 +900,116 @@ internal class BrowserViewModel(
         level: Int = Deflater.DEFAULT_COMPRESSION,
         password: String? = null,
         encryption: ArchiveEncryption = ArchiveEncryption.AES_256,
+        deleteSource: Boolean = false,
+        separateArchives: Boolean = false,
+        overwrite: Boolean? = null,
     ) {
-        dismissDialog()
-        val archive = childOf(_state.value.path, withArchiveExtension(name, format))
-        enqueue(FileOperation.Compress(sources, archive, level, format, password, encryption))
+        val s = _state.value
+        val selected = itemsFor(sources)
+        val singleRegularFile = selected.size == 1 && !selected[0].isDirectory
+        val allRegularFiles = selected.isNotEmpty() && selected.all { !it.isDirectory }
+        val singleSourceName = selected.singleOrNull()?.takeIf { !it.isDirectory }?.name
+        val existingFiles = s.items.filter { !it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
+        val takenAll = s.items.mapTo(HashSet()) { it.name }
+        if (separateArchives && sources.size > 1) {
+            val byPath = s.items.associateBy { it.path }
+            val planned = sources.map { src ->
+                val item = byPath[src]
+                val srcName = item?.name ?: nameOf(src)
+                val isDir = item?.isDirectory == true
+                val base = if (format.singleFileOnly || isDir) srcName else stemOf(srcName, isDirectory = false)
+                src to withArchiveExtension(base.ifBlank { srcName }, format)
+            }
+            val collisions = planned.map { it.second }.filter { it.lowercase(Locale.ROOT) in existingFiles }.distinct()
+            if (overwrite == null && collisions.isNotEmpty()) {
+                _state.update {
+                    it.copy(
+                        dialog = BrowserDialog.ConfirmCompressOverwrite(
+                            sources = sources,
+                            name = name,
+                            format = format,
+                            level = level,
+                            password = password,
+                            encryption = encryption,
+                            deleteSource = deleteSource,
+                            separateArchives = true,
+                            existingNames = collisions,
+                            singleRegularFile = singleRegularFile,
+                            allRegularFiles = allRegularFiles,
+                            singleSourceName = singleSourceName,
+                        ),
+                    )
+                }
+                return
+            }
+            dismissDialog()
+            viewModelScope.launch { deps.settings.update { it.copy(lastArchiveFormat = format.id) } }
+            val shouldOverwrite = overwrite == true
+            val claimed = HashSet<String>()
+            for ((src, candidate) in planned) {
+                val finalName = if (shouldOverwrite && candidate.lowercase(Locale.ROOT) !in claimed) {
+                    candidate
+                } else {
+                    uniqueName(candidate, takenAll)
+                }
+                takenAll += finalName
+                claimed += finalName.lowercase(Locale.ROOT)
+                val archive = childOf(s.path, finalName)
+                enqueue(
+                    FileOperation.Compress(
+                        sources = listOf(src),
+                        zipPath = archive,
+                        level = level,
+                        format = format,
+                        password = password,
+                        encryption = encryption,
+                        deleteSource = deleteSource,
+                        overwrite = shouldOverwrite,
+                    ),
+                )
+            }
+        } else {
+            val candidate = withArchiveExtension(name, format)
+            val collides = candidate.lowercase(Locale.ROOT) in existingFiles
+            if (overwrite == null && collides) {
+                _state.update {
+                    it.copy(
+                        dialog = BrowserDialog.ConfirmCompressOverwrite(
+                            sources = sources,
+                            name = name,
+                            format = format,
+                            level = level,
+                            password = password,
+                            encryption = encryption,
+                            deleteSource = deleteSource,
+                            separateArchives = false,
+                            existingNames = listOf(candidate),
+                            singleRegularFile = singleRegularFile,
+                            allRegularFiles = allRegularFiles,
+                            singleSourceName = singleSourceName,
+                        ),
+                    )
+                }
+                return
+            }
+            dismissDialog()
+            viewModelScope.launch { deps.settings.update { it.copy(lastArchiveFormat = format.id) } }
+            val shouldOverwrite = overwrite == true && collides
+            val finalName = if (collides && !shouldOverwrite) uniqueName(candidate, takenAll) else candidate
+            val archive = childOf(s.path, finalName)
+            enqueue(
+                FileOperation.Compress(
+                    sources = sources,
+                    zipPath = archive,
+                    level = level,
+                    format = format,
+                    password = password,
+                    encryption = encryption,
+                    deleteSource = deleteSource,
+                    overwrite = shouldOverwrite,
+                ),
+            )
+        }
         clearSelection()
     }
 
@@ -907,6 +1143,10 @@ internal class BrowserViewModel(
     fun setSort(order: SortOrder) = updateSettings { it.copy(sort = order) }
 
     fun setViewMode(mode: ViewMode) = updateSettings { it.copy(viewMode = mode) }
+
+    fun setListSize(size: Int) = updateSettings { it.copy(listSize = size.coerceIn(0, 3)) }
+
+    fun setGridSize(size: Int) = updateSettings { it.copy(gridSize = size.coerceIn(0, 3)) }
 
     fun setShowHidden(show: Boolean) = updateSettings { it.copy(showHidden = show) }
 

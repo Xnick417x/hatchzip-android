@@ -45,6 +45,10 @@
     <string name="settings_keep_archive">Keep archives</string>
     <string name="settings_keep_archive_summary">Extract normally and leave the archive whole, like other extractors. This needs room for everything inside it.</string>
     <string name="settings_open_when_done">Open the folder when an extraction finishes</string>
+    <string name="settings_delete_source_after_compress">Delete source after compression</string>
+    <string name="settings_delete_source_after_compress_summary">Remove original files automatically once the archive is created</string>
+    <string name="settings_create_separate_archives">Create separate archive</string>
+    <string name="settings_create_separate_archives_summary">Create an individual archive for each selected item when compressing multiple selections</string>
     <string name="settings_engine_unavailable_title">The extraction engine is not available</string>
     <string name="settings_engine_unavailable_body">It could not be loaded on this device, so archives cannot be opened or extracted. These settings are still saved. Reinstalling Hatch from Google Play usually fixes this.</string>
 
@@ -59,10 +63,8 @@
     <string name="settings_dual_pane_auto">Automatic</string>
     <string name="settings_dual_pane_on">Always</string>
     <string name="settings_dual_pane_off">Never</string>
-    <string name="settings_grid_size">Grid size</string>
-    <string name="settings_grid_small">Small</string>
-    <string name="settings_grid_medium">Medium</string>
-    <string name="settings_grid_large">Large</string>
+    <string name="settings_dual_pane_mode">Dual Pane Mode</string>
+    <string name="settings_dual_pane_mode_summary">Work in two folders side by side on any screen and copy or move directly between panes</string>
     <string name="settings_use_trash">Use the trash</string>
     <string name="settings_use_trash_summary">Deleted files go to the trash first, so you can restore them</string>
     <string name="settings_trash_days">Keep deleted files for</string>

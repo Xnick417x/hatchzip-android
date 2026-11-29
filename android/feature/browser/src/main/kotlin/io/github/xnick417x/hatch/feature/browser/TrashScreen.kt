@@ -38,7 +38,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -69,6 +68,7 @@ import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.EmptyState
 import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 import kotlinx.coroutines.launch
 
@@ -87,11 +87,10 @@ fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         vm.messages.collect { m ->
             launch {
                 val text = messageText(res, m)
-                val r = snackbar.showSnackbar(
+                val r = snackbar.showFastSnackbar(
                     text.text,
                     text.action,
                     withDismissAction = text.action != null,
-                    duration = if (text.action != null) SnackbarDuration.Long else SnackbarDuration.Short,
                 )
                 if (r == SnackbarResult.ActionPerformed) vm.onMessageAction(m)
             }

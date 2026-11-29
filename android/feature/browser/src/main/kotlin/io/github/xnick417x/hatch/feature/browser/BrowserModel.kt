@@ -1,6 +1,8 @@
 package io.github.xnick417x.hatch.feature.browser
 
 import io.github.xnick417x.hatch.data.Settings
+import io.github.xnick417x.hatch.files.ArchiveEncryption
+import io.github.xnick417x.hatch.files.ArchiveFormat
 import io.github.xnick417x.hatch.files.ClipContent
 import io.github.xnick417x.hatch.files.FileItem
 import io.github.xnick417x.hatch.files.FileOperation
@@ -41,6 +43,7 @@ internal data class BrowserUiState(
     val dialog: BrowserDialog? = null,
     // An item to scroll to once it is listed, as after "Show" on a new ZIP.
     val reveal: String? = null,
+    val folderSizes: Map<String, Long> = emptyMap(),
 ) {
     val root: String get() = rootOf(volume)
     val canGoUp: Boolean get() = path != root && parentOf(path) != null
@@ -62,6 +65,28 @@ internal sealed interface BrowserDialog {
         val sources: List<String>,
         val suggested: String,
         val singleRegularFile: Boolean = false,
+        val allRegularFiles: Boolean = singleRegularFile,
+        val singleSourceName: String? = null,
+        val initialFormat: ArchiveFormat = ArchiveFormat.ZIP,
+        val initialLevel: Int? = null,
+        val initialPassword: String = "",
+        val initialEncryption: ArchiveEncryption = ArchiveEncryption.AES_256,
+        val initialDeleteSource: Boolean? = null,
+        val initialSeparateArchives: Boolean? = null,
+    ) : BrowserDialog
+    data class ConfirmCompressOverwrite(
+        val sources: List<String>,
+        val name: String,
+        val format: ArchiveFormat,
+        val level: Int,
+        val password: String?,
+        val encryption: ArchiveEncryption,
+        val deleteSource: Boolean,
+        val separateArchives: Boolean,
+        val existingNames: List<String>,
+        val singleRegularFile: Boolean = false,
+        val allRegularFiles: Boolean = singleRegularFile,
+        val singleSourceName: String? = null,
     ) : BrowserDialog
     data class PickExtractDestination(val archives: List<String>, val start: String) : BrowserDialog
 
@@ -159,6 +184,8 @@ internal sealed interface BrowserEffect {
     data class OpenArchive(val path: String) : BrowserEffect
     data class OpenEditor(val path: String, val htmlPreview: Boolean) : BrowserEffect
     data class OpenMedia(val items: List<MediaEntry>, val index: Int) : BrowserEffect
+    data class OpenXapk(val path: String) : BrowserEffect
+    data class OpenPackXapk(val apkPaths: List<String>, val obbPaths: List<String>) : BrowserEffect
 }
 
 // Where a folder's list was scrolled to, kept while the pane lives.

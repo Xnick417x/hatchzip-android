@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Preview
@@ -88,13 +89,38 @@ private val FabClearance = 96.dp
 // List rows read best at about this width; wider screens center them.
 internal val ReadingWidth = 720.dp
 
-internal fun gridCellSize(gridSize: Int): Dp = when (gridSize) {
-    0 -> 96.dp
-    2 -> 168.dp
-    else -> 128.dp
+internal data class ListRowMetrics(
+    val minHeight: Dp,
+    val verticalPadding: Dp,
+    val iconSize: Dp,
+    val compactTitle: Boolean,
+    val largeTitle: Boolean,
+)
+
+internal fun listRowMetrics(listSize: Int): ListRowMetrics = when (listSize) {
+    0 -> ListRowMetrics(minHeight = 48.dp, verticalPadding = 4.dp, iconSize = 30.dp, compactTitle = true, largeTitle = false)
+    2 -> ListRowMetrics(minHeight = 76.dp, verticalPadding = 10.dp, iconSize = 56.dp, compactTitle = false, largeTitle = false)
+    3 -> ListRowMetrics(minHeight = 96.dp, verticalPadding = 12.dp, iconSize = 76.dp, compactTitle = false, largeTitle = true)
+    else -> ListRowMetrics(minHeight = 64.dp, verticalPadding = 8.dp, iconSize = 40.dp, compactTitle = false, largeTitle = false)
 }
 
-internal fun actionIcon(action: ItemAction): ImageVector = when (action) {
+internal fun gridCellSize(gridSize: Int, dualPane: Boolean = false): Dp = if (dualPane) {
+    when (gridSize.coerceIn(0, 2)) {
+        0 -> 52.dp
+        1 -> 76.dp
+        else -> 124.dp
+    }
+} else {
+    when (gridSize) {
+        0 -> 76.dp
+        1 -> 100.dp
+        3 -> 172.dp
+        else -> 132.dp
+    }
+}
+
+internal fun actionIcon(action: ItemAction, directDualPane: Boolean = false): ImageVector = when (action) {
+    ItemAction.INSPECT_XAPK -> Icons.Outlined.Inventory2
     ItemAction.OPEN_ARCHIVE -> Icons.Outlined.FolderZip
     ItemAction.OPEN_AS_ARCHIVE -> Icons.Outlined.Archive
     ItemAction.EXTRACT_HERE -> Icons.Outlined.Unarchive
@@ -104,7 +130,7 @@ internal fun actionIcon(action: ItemAction): ImageVector = when (action) {
     ItemAction.EDIT_TEXT -> Icons.Outlined.EditNote
     ItemAction.OPEN_WITH -> Icons.AutoMirrored.Outlined.OpenInNew
     ItemAction.COPY -> Icons.Outlined.ContentCopy
-    ItemAction.CUT -> Icons.Outlined.ContentCut
+    ItemAction.CUT -> if (directDualPane) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCut
     ItemAction.DELETE -> Icons.Outlined.Delete
     ItemAction.SHARE -> Icons.Outlined.Share
     ItemAction.RENAME -> Icons.Outlined.DriveFileRenameOutline
@@ -114,6 +140,7 @@ internal fun actionIcon(action: ItemAction): ImageVector = when (action) {
     ItemAction.MOVE_TO_OTHER_PANE -> Icons.AutoMirrored.Outlined.DriveFileMove
     ItemAction.OPEN_IN_OTHER_PANE -> Icons.Outlined.VerticalSplit
     ItemAction.COMPRESS -> Icons.Outlined.FolderZip
+    ItemAction.PACK_XAPK -> Icons.Outlined.Inventory2
     ItemAction.BOOKMARK -> Icons.Outlined.BookmarkAdd
     ItemAction.PROPERTIES -> Icons.Outlined.Info
 }
@@ -157,93 +184,203 @@ internal fun FolderListing(
     dualPane: Boolean,
     onEvent: (PaneEvent) -> Unit,
     modifier: Modifier = Modifier,
+    showParentRow: Boolean = false,
+    compactPane: Boolean = false,
+    directDualPane: Boolean = false,
 ) {
     val formats = rememberFormats()
     val notes = infoNotes(state)
     val showThumbnails = state.settings.showThumbnails
+    val metrics = listRowMetrics(state.settings.listSize)
+    val titleStyle = when {
+        compactPane -> MaterialTheme.typography.bodyMedium
+        metrics.compactTitle -> MaterialTheme.typography.bodyMedium
+        metrics.largeTitle -> MaterialTheme.typography.titleMedium
+        else -> MaterialTheme.typography.bodyLarge
+    }
+    val rowHorizontalPadding = if (compactPane) 6.dp else 12.dp
+    val rowIconGap = if (compactPane) 8.dp else 14.dp
+    val rowIconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize
     Box(modifier.fillMaxSize()) {
-        if (state.settings.viewMode == io.github.xnick417x.hatch.data.ViewMode.GRID) {
-            val cell = gridCellSize(state.settings.gridSize)
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(cell),
-                state = gridState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = FabClearance),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                notes.forEach { note ->
-                    item(key = "note-$note", span = { GridItemSpan(maxLineSpan) }, contentType = "note") { InfoNoteRow(note) }
+        when (state.settings.viewMode) {
+            io.github.xnick417x.hatch.data.ViewMode.GRID -> {
+                val cell = gridCellSize(state.settings.gridSize, dualPane)
+                val compact = if (dualPane) state.settings.gridSize <= 1 else state.settings.gridSize == 0
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(cell),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = FabClearance),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                ) {
+                    notes.forEach { note ->
+                        item(key = "note-$note", span = { GridItemSpan(maxLineSpan) }, contentType = "note") { InfoNoteRow(note) }
+                    }
+                    if (showParentRow) {
+                        item(key = "parent-up", contentType = "parent") {
+                            ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { onEvent(PaneEvent.GoUp) })
+                        }
+                    }
+                    items(state.items, key = { it.path }, contentType = { if (it.isDirectory) 0 else 1 }) { item ->
+                        val selected = item.path in state.selection
+                        val isMedia = item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO
+                        FileGridCell(
+                            title = item.name,
+                            subtitle = if (compact) "" else subtitleOf(item, state.folderSizes[item.path], formats),
+                            selected = selected,
+                            dimmed = !item.canRead,
+                            compact = compact,
+                            onClick = { onEvent(PaneEvent.Open(item)) },
+                            onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
+                            thumbnail = {
+                                val size = cell * 0.58f
+                                if (showThumbnails || item.kind == FileKind.APK) {
+                                    FileThumbnail(
+                                        item.path,
+                                        item.kind,
+                                        size = size,
+                                        selected = selected,
+                                        enabled = item.canRead,
+                                        fillMedia = showThumbnails && isMedia,
+                                    )
+                                } else {
+                                    FileIcon(item.kind, size = size, selected = selected)
+                                }
+                            },
+                            badge = rowBadges(item, item.path in state.busy, compact = true),
+                        )
+                    }
                 }
-                items(state.items, key = { it.path }, contentType = { if (it.isDirectory) 0 else 1 }) { item ->
-                    val selected = item.path in state.selection
-                    FileGridCell(
-                        title = item.name,
-                        subtitle = subtitleOf(item, formats),
-                        selected = selected,
-                        dimmed = !item.canRead,
-                        onClick = { onEvent(PaneEvent.Open(item)) },
-                        onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
-                        thumbnail = {
-                            val size = cell * 0.6f
-                            if (showThumbnails || item.kind == FileKind.APK) {
-                                FileThumbnail(item.path, item.kind, size = size, selected = selected, enabled = item.canRead)
-                            } else {
-                                FileIcon(item.kind, size = size, selected = selected)
-                            }
-                        },
-                        badge = rowBadges(item, item.path in state.busy, compact = true),
-                    )
-                }
+                LazyGridFastScrollbar(
+                    state = gridState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
             }
-            LazyGridFastScrollbar(
-                state = gridState,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 4.dp, bottom = FabClearance),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                notes.forEach { note ->
-                    item(key = "note-$note", contentType = "note") { InfoNoteRow(note, Modifier.widthIn(max = ReadingWidth)) }
+            io.github.xnick417x.hatch.data.ViewMode.DUAL_LIST -> {
+                val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = FabClearance),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    notes.forEach { note ->
+                        item(key = "note-$note", span = { GridItemSpan(maxLineSpan) }, contentType = "note") { InfoNoteRow(note) }
+                    }
+                    if (showParentRow) {
+                        item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }, contentType = "parent") {
+                            ParentFolderRow(
+                                minHeight = metrics.minHeight,
+                                verticalPadding = metrics.verticalPadding,
+                                iconSize = dualIconSize,
+                                horizontalPadding = 8.dp,
+                                iconGap = 10.dp,
+                                onClick = { onEvent(PaneEvent.GoUp) },
+                            )
+                        }
+                    }
+                    items(state.items, key = { it.path }, contentType = { if (it.isDirectory) 0 else 1 }) { item ->
+                        val selected = item.path in state.selection
+                        val busy = item.path in state.busy
+                        FileRow(
+                            title = item.name,
+                            subtitle = subtitleOf(item, state.folderSizes[item.path], formats),
+                            selected = selected,
+                            dimmed = !item.canRead,
+                            minHeight = metrics.minHeight,
+                            verticalPadding = metrics.verticalPadding,
+                            horizontalPadding = 8.dp,
+                            iconGap = 10.dp,
+                            titleStyle = MaterialTheme.typography.bodyMedium,
+                            onClick = { onEvent(PaneEvent.Open(item)) },
+                            onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
+                            leading = {
+                                if (showThumbnails || item.kind == FileKind.APK) {
+                                    FileThumbnail(item.path, item.kind, size = dualIconSize, selected = selected, enabled = item.canRead)
+                                } else {
+                                    FileIcon(item.kind, size = dualIconSize, selected = selected)
+                                }
+                            },
+                            badge = rowBadges(item, busy, compact = true),
+                            trailing = if (state.selecting) null else ({ RowMenu(item, busy, state.writable, state.engineAvailable, dualPane, directDualPane, onEvent) }),
+                        )
+                    }
                 }
-                items(state.items, key = { it.path }, contentType = { if (it.isDirectory) 0 else 1 }) { item ->
-                    val selected = item.path in state.selection
-                    val busy = item.path in state.busy
-                    FileRow(
-                        title = item.name,
-                        subtitle = subtitleOf(item, formats),
-                        selected = selected,
-                        dimmed = !item.canRead,
-                        onClick = { onEvent(PaneEvent.Open(item)) },
-                        onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
-                        modifier = Modifier.widthIn(max = ReadingWidth).padding(horizontal = 4.dp),
-                        leading = {
-                            if (showThumbnails || item.kind == FileKind.APK) {
-                                FileThumbnail(item.path, item.kind, selected = selected, enabled = item.canRead)
-                            } else {
-                                FileIcon(item.kind, selected = selected)
-                            }
-                        },
-                        badge = rowBadges(item, busy, compact = false),
-                        trailing = if (state.selecting) null else ({ RowMenu(item, busy, state.writable, state.engineAvailable, dualPane, onEvent) }),
-                    )
-                }
+                LazyGridFastScrollbar(
+                    state = gridState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
             }
-            LazyListFastScrollbar(
-                state = listState,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
+            io.github.xnick417x.hatch.data.ViewMode.LIST -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = FabClearance),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    notes.forEach { note ->
+                        item(key = "note-$note", contentType = "note") { InfoNoteRow(note, Modifier.widthIn(max = ReadingWidth)) }
+                    }
+                    if (showParentRow) {
+                        item(key = "parent-up", contentType = "parent") {
+                            ParentFolderRow(
+                                minHeight = metrics.minHeight,
+                                verticalPadding = metrics.verticalPadding,
+                                iconSize = rowIconSize,
+                                horizontalPadding = rowHorizontalPadding,
+                                iconGap = rowIconGap,
+                                onClick = { onEvent(PaneEvent.GoUp) },
+                                modifier = Modifier.widthIn(max = ReadingWidth).padding(horizontal = if (compactPane) 2.dp else 4.dp),
+                            )
+                        }
+                    }
+                    items(state.items, key = { it.path }, contentType = { if (it.isDirectory) 0 else 1 }) { item ->
+                        val selected = item.path in state.selection
+                        val busy = item.path in state.busy
+                        FileRow(
+                            title = item.name,
+                            subtitle = subtitleOf(item, state.folderSizes[item.path], formats),
+                            selected = selected,
+                            dimmed = !item.canRead,
+                            minHeight = metrics.minHeight,
+                            verticalPadding = metrics.verticalPadding,
+                            horizontalPadding = rowHorizontalPadding,
+                            iconGap = rowIconGap,
+                            titleStyle = titleStyle,
+                            onClick = { onEvent(PaneEvent.Open(item)) },
+                            onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
+                            modifier = Modifier.widthIn(max = ReadingWidth).padding(horizontal = if (compactPane) 2.dp else 4.dp),
+                            leading = {
+                                if (showThumbnails || item.kind == FileKind.APK) {
+                                    FileThumbnail(item.path, item.kind, size = rowIconSize, selected = selected, enabled = item.canRead)
+                                } else {
+                                    FileIcon(item.kind, size = rowIconSize, selected = selected)
+                                }
+                            },
+                            badge = rowBadges(item, busy, compact = compactPane),
+                            trailing = if (state.selecting) null else ({ RowMenu(item, busy, state.writable, state.engineAvailable, dualPane, directDualPane, onEvent) }),
+                        )
+                    }
+                }
+                LazyListFastScrollbar(
+                    state = listState,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun subtitleOf(item: FileItem, formats: Formats): String = if (item.isDirectory) {
-    item.childCount?.let { pluralStringResource(R.plurals.browser_folder_items, it, it) }.orEmpty()
+private fun subtitleOf(item: FileItem, folderSize: Long?, formats: Formats): String = if (item.isDirectory) {
+    listOfNotNull(
+        item.childCount?.let { pluralStringResource(R.plurals.browser_folder_items, it, it) },
+        folderSize?.let { formats.shortSize(it) },
+        if (item.lastModified > 0L) formats.date(item.lastModified) else null,
+    ).joinToString(", ")
 } else {
     stringResource(R.string.browser_file_subtitle, formats.shortSize(item.size), formats.date(item.lastModified))
 }
@@ -267,19 +404,28 @@ private fun rowBadges(item: FileItem, busy: Boolean, compact: Boolean): (@Compos
 }
 
 @Composable
-private fun RowMenu(item: FileItem, busy: Boolean, writable: Boolean, engineAvailable: Boolean, dualPane: Boolean, onEvent: (PaneEvent) -> Unit) {
+private fun RowMenu(
+    item: FileItem,
+    busy: Boolean,
+    writable: Boolean,
+    engineAvailable: Boolean,
+    dualPane: Boolean,
+    directDualPane: Boolean,
+    onEvent: (PaneEvent) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
         }
         if (open) {
-            val actions = remember(item, busy, writable, engineAvailable, dualPane) {
-                availableActions(listOf(item), if (busy) setOf(item.path) else emptySet(), writable, engineAvailable, dualPane)
+            val actions = remember(item, busy, writable, engineAvailable, dualPane, directDualPane) {
+                availableActions(listOf(item), if (busy) setOf(item.path) else emptySet(), writable, engineAvailable, dualPane, directDualPane)
             }
             ActionMenu(
                 expanded = true,
                 actions = actions,
+                directDualPane = directDualPane,
                 onDismiss = { open = false },
                 onAction = {
                     open = false
@@ -296,12 +442,13 @@ internal fun ActionMenu(
     actions: List<AvailableAction>,
     onDismiss: () -> Unit,
     onAction: (ItemAction) -> Unit,
+    directDualPane: Boolean = false,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         actions.forEach { a ->
             DropdownMenuItem(
-                text = { Text(stringResource(actionLabel(a.action))) },
-                leadingIcon = { Icon(actionIcon(a.action), contentDescription = null) },
+                text = { Text(stringResource(actionLabel(a.action, directDualPane))) },
+                leadingIcon = { Icon(actionIcon(a.action, directDualPane), contentDescription = null) },
                 enabled = a.enabled,
                 onClick = { onAction(a.action) },
             )
@@ -323,15 +470,35 @@ internal fun ScrollableCentered(modifier: Modifier = Modifier, content: @Composa
 }
 
 @Composable
-internal fun EmptyFolder(state: BrowserUiState, modifier: Modifier = Modifier) {
-    ScrollableCentered(modifier) {
-        infoNotes(state).forEach { InfoNoteRow(it, Modifier.widthIn(max = ReadingWidth)) }
-        Box(Modifier.heightIn(min = 240.dp)) {
-            EmptyState(
-                icon = Icons.Outlined.FolderOpen,
-                title = stringResource(R.string.browser_empty_title),
-                body = if (state.settings.showHidden) null else stringResource(R.string.browser_empty_hidden),
+internal fun EmptyFolder(
+    state: BrowserUiState,
+    modifier: Modifier = Modifier,
+    showParentRow: Boolean = false,
+    compactPane: Boolean = false,
+    onGoUp: () -> Unit = {},
+) {
+    val metrics = listRowMetrics(state.settings.listSize)
+    Column(modifier.fillMaxSize()) {
+        if (showParentRow) {
+            ParentFolderRow(
+                minHeight = metrics.minHeight,
+                verticalPadding = metrics.verticalPadding,
+                iconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize,
+                horizontalPadding = if (compactPane) 6.dp else 12.dp,
+                iconGap = if (compactPane) 8.dp else 14.dp,
+                onClick = onGoUp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
+        }
+        ScrollableCentered(Modifier.weight(1f).fillMaxWidth()) {
+            infoNotes(state).forEach { InfoNoteRow(it, Modifier.widthIn(max = ReadingWidth)) }
+            Box(Modifier.heightIn(min = 240.dp)) {
+                EmptyState(
+                    icon = Icons.Outlined.FolderOpen,
+                    title = stringResource(R.string.browser_empty_title),
+                    body = if (state.settings.showHidden) null else stringResource(R.string.browser_empty_hidden),
+                )
+            }
         }
     }
 }
@@ -361,4 +528,5 @@ internal fun FailedFolder(content: FolderContent.Failed, canGoUp: Boolean, onEve
 }
 
 // How many rows sit above the files, so "scroll to this file" lands on it.
-internal fun headerCount(state: BrowserUiState): Int = infoNotes(state).size
+internal fun headerCount(state: BrowserUiState, showParentRow: Boolean = false): Int =
+    infoNotes(state).size + if (showParentRow) 1 else 0

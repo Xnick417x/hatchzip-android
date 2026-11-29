@@ -3,9 +3,13 @@ package io.github.xnick417x.hatch.feature.browser
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.files.FileItem
 import io.github.xnick417x.hatch.files.FileKind
+import io.github.xnick417x.hatch.files.isApkFile
+import io.github.xnick417x.hatch.files.isObbFile
+import io.github.xnick417x.hatch.files.isPackageBundle
 
 // What can be done to the items picked, in a row's menu or the selection bar.
 internal enum class ItemAction {
+    INSPECT_XAPK,
     OPEN_ARCHIVE,
     OPEN_AS_ARCHIVE,
     EXTRACT_HERE,
@@ -25,6 +29,7 @@ internal enum class ItemAction {
     MOVE_TO_OTHER_PANE,
     OPEN_IN_OTHER_PANE,
     COMPRESS,
+    PACK_XAPK,
     BOOKMARK,
     PROPERTIES,
 }
@@ -38,6 +43,7 @@ internal fun availableActions(
     writable: Boolean,
     engineAvailable: Boolean,
     dualPane: Boolean,
+    directDualPane: Boolean = false,
 ): List<AvailableAction> {
     if (items.isEmpty()) return emptyList()
     val single = items.singleOrNull()
@@ -45,6 +51,9 @@ internal fun availableActions(
     val canChange = writable && !anyBusy
     val anyFile = items.any { !it.isDirectory }
     return buildList {
+        if (single != null && !single.isDirectory && isPackageBundle(single.name)) {
+            add(AvailableAction(ItemAction.INSPECT_XAPK))
+        }
         if (single != null && single.isArchive) add(AvailableAction(ItemAction.OPEN_ARCHIVE, engineAvailable))
         if (single != null && !single.isDirectory && !single.isArchive && Archives.canOpenAsArchive(single.name)) {
             add(AvailableAction(ItemAction.OPEN_AS_ARCHIVE, engineAvailable))
@@ -67,11 +76,16 @@ internal fun availableActions(
         add(AvailableAction(ItemAction.COPY_TO))
         add(AvailableAction(ItemAction.MOVE_TO, canChange))
         if (dualPane) {
-            add(AvailableAction(ItemAction.COPY_TO_OTHER_PANE))
-            add(AvailableAction(ItemAction.MOVE_TO_OTHER_PANE, canChange))
+            if (!directDualPane) {
+                add(AvailableAction(ItemAction.COPY_TO_OTHER_PANE))
+                add(AvailableAction(ItemAction.MOVE_TO_OTHER_PANE, canChange))
+            }
             if (single != null && single.isDirectory) add(AvailableAction(ItemAction.OPEN_IN_OTHER_PANE))
         }
         add(AvailableAction(ItemAction.COMPRESS, writable))
+        if (items.all { !it.isDirectory && (isApkFile(it.name) || isObbFile(it.name)) } && items.any { isApkFile(it.name) }) {
+            add(AvailableAction(ItemAction.PACK_XAPK, canChange))
+        }
         if (single != null && single.isDirectory) add(AvailableAction(ItemAction.BOOKMARK))
         add(AvailableAction(ItemAction.PROPERTIES))
     }
