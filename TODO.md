@@ -4,13 +4,15 @@ Ticked when it is merged and tested, not when it is started.
 
 ## Hatch (Android)
 
-- [ ] Split view (dual-panel mode)
-- [ ] Delete source files after compression
-- [ ] Create separate archive for multiple selections toggle
+- [x] Split view (dual-panel mode)
+- [x] Delete source files after compression
+- [x] Create separate archive for multiple selections toggle
+- [x] XAPK / APKS / APKM decoder, inspector, packer and installer
+- [x] Folder properties option for visibility at top
+- [x] More grid/list view sizes for files and pictures
+- [x] Simultaneous compressions and extractions
+- [x] Reliable Cancel for compression and extraction
 - [ ] Root permissions support
-- [ ] XAPK decoder
-- [ ] Folder properties option for visibility at top
-- [ ] More grid/list view sizes for files and pictures
 
 ## Launch: before announcing anywhere
 

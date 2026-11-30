@@ -1,3 +1,5 @@
-- Upgraded underlying HatchZip workspace engine to v0.1.12
-- Fixed ZIP compression for files and archives larger than 4 GB (automatic ZIP64 support for >3.8 GB or >65,000 entries)
-- Includes all recent Hatch features: Dual Pane Mode, XAPK/APKS/APKM support, shared text/HTML editor, SAF & FTP/SFTP upgrades, and multi-threaded compression
+- HatchZip engine v0.1.12
+- Run several compressions and extractions at the same time
+- Fixed Cancel getting stuck on compressions and on .gz/.xz/.tar.* extractions
+- ZIP64 support for archives over 4 GB or 65,000 files
+- Temporary files now use .hatch names

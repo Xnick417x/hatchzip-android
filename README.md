@@ -35,6 +35,7 @@ Unofficial Hatchzip for Android</h1>
 - **In-place archive extraction** — Checks free space up front, extracts from the end, truncates or deletes finished archive bytes as files land safely on disk (using per-file and per-directory `fsync` for Android FUSE safety), and supports crash-safe **pause, resume, and restore** (ZIP, 7z, RAR 4/5 in Full builds, TAR, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.tar.lz4`, double-compressed streams, and split `.001` / `.z01` / `.partN.rar` volumes).
 - **Separate extract modes** — **Extract here**, **Extract to folder**, and **Extract to…** folder picker, plus inspecting archives and extracting single files or folders directly.
 - **Multi-format archive creation** — Create `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.BZ2`, `TAR.XZ`, `TAR.ZST`, `TAR.LZ4`, and single-stream compressed files with configurable compression levels and password encryption (`AES-256`, `AES-128`, `ZipCrypto`, and 7z encrypted filenames).
+- **Simultaneous tasks** — Run several compressions and extractions at once; each one can be paused or cancelled on its own, and tasks touching the same files wait their turn.
 - **Built-in viewers & editor** — Swipeable Material 3 **image, video, and audio viewer** (pinch-zoom, rotate, Fit/Fill, scrubbing, speed, loop, mute, metadata sheet), **text editor** (find, word wrap, atomic save), and **offline sandboxed HTML viewer**.
 - **Material 3 file manager** — Adaptive single/dual-pane layout, real APK icons, media thumbnails, pull-to-refresh, bookmarks, recents, recursive search, Trash with a permanent-delete toggle, Properties with SHA-256 hashing, and OLED pure-black + Dynamic Color themes.
 - **App Storage (SAF)** — Optional **Local storage** mode to discover and browse SAF-exposed app directories (Termux, emulators, etc.) with Home storage bars and full cross-storage Copy/Cut/Paste.
@@ -49,8 +50,8 @@ Download signed release APKs with verified `SHA256SUMS.txt` checksums directly f
 
 | Flavor | File | RAR Support | Intended Distribution |
 |---|---|---|---|
-| **Full** | `HatchZip-android-vX.Y.Z-full.apk` | Included (via UnRAR) | GitHub Releases & Google Play |
-| **FOSS** | `HatchZip-android-vX.Y.Z-foss.apk` | Excluded (100% FOSS) | F-Droid & GitHub Releases |
+| **Full** | `Hatch-android-vX.Y.Z-full.apk` | Included (via UnRAR) | GitHub Releases & Google Play |
+| **FOSS** | `Hatch-android-vX.Y.Z-foss.apk` | Excluded (100% FOSS) | F-Droid & GitHub Releases |
 
 Every release includes `SHA256SUMS.txt` so you can verify downloads before installing.
 

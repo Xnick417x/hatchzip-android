@@ -31,6 +31,7 @@ Compressing
 - Compress files and folders into ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream formats
 - Choose compression levels (Store through Maximum)
 - Optional password encryption with AES-256, AES-128, or ZipCrypto
+- Run several compressions and extractions at the same time, each with its own Cancel
 
 Built-in viewers & editor
 - Swipeable image, video, and audio viewer with pinch-to-zoom, rotate, Fit/Fill, playback speed, loop, mute, scrubbing, and media metadata details

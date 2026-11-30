@@ -12,6 +12,7 @@ Extracting (FOSS build):
 Compressing:
 - Create ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream archives
 - Select compression levels and optional password encryption (AES-256, AES-128, ZipCrypto)
+- Run several compressions and extractions at the same time, each with its own Cancel
 
 Built-in viewers & editor:
 - Swipeable image, video, and audio viewer with pinch-zoom, rotate, scrubbing, playback speed, loop, mute, and details sheet
