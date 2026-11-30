@@ -108,6 +108,6 @@ class TrashRepository(private val volumes: VolumeRepository) {
     }
 
     companion object {
-        const val TRASH_DIR = ".HatchZipTrash"
+        const val TRASH_DIR = ".HatchTrash"
     }
 }

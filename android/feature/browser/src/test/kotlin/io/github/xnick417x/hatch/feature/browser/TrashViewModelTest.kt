@@ -22,8 +22,8 @@ class TrashViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val trash = FakeTrash()
     private val operations = FakeOperations()
-    private val old = TrashItem("1", "old.txt", "$ROOT/old.txt", "$ROOT/.HatchZipTrash/files/1", deletedAt = 10, size = 100, isDirectory = false)
-    private val new = TrashItem("2", "new", "$ROOT/Docs/new", "$ROOT/.HatchZipTrash/files/2", deletedAt = 20, size = 50, isDirectory = true)
+    private val old = TrashItem("1", "old.txt", "$ROOT/old.txt", "$ROOT/.HatchTrash/files/1", deletedAt = 10, size = 100, isDirectory = false)
+    private val new = TrashItem("2", "new", "$ROOT/Docs/new", "$ROOT/.HatchTrash/files/2", deletedAt = 20, size = 50, isDirectory = true)
 
     @Before
     fun setUp() {

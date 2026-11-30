@@ -215,4 +215,4 @@ class FakePaths : PathChecker {
     override fun exists(path: String): Boolean = path !in missing
 }
 
-fun trashItem(id: String) = TrashItem(id, id, "$ROOT/$id", "$ROOT/.HatchZipTrash/files/$id", 0, 1, false)
+fun trashItem(id: String) = TrashItem(id, id, "$ROOT/$id", "$ROOT/.HatchTrash/files/$id", 0, 1, false)

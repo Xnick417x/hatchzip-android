@@ -352,7 +352,7 @@ class BrowserViewModelTest {
         val effects = effectsOf(vm)
         vm.requestDelete(listOf("$ROOT/a.txt"))
         val op = operations.enqueued.single()
-        trash.items.value = listOf(TrashItem("1", "a.txt", "$ROOT/a.txt", "$ROOT/.HatchZipTrash/files/1", 5, 30, false))
+        trash.items.value = listOf(TrashItem("1", "a.txt", "$ROOT/a.txt", "$ROOT/.HatchTrash/files/1", 5, 30, false))
         operations.finishedFlow.emit(OperationState(id = 1, operation = op, status = OperationStatus.DONE))
         val message = (effects.single() as BrowserEffect.Show).message
         assertEquals(BrowserMessage.Trashed(1, listOf("$ROOT/a.txt")), message)
