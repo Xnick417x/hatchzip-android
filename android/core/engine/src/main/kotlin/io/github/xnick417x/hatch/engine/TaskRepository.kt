@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -119,7 +121,7 @@ sealed interface TaskPrompt {
 // A task that ended, for notifications and messages.
 data class TaskEvent(val task: TaskState)
 
-// Extractions, tests and restores, run one at a time so they don't fight over the disk.
+// Extractions, tests and restores, run concurrently when their paths do not overlap.
 interface TaskRepository {
     val tasks: StateFlow<List<TaskState>>
 
@@ -172,6 +174,7 @@ class EngineTaskRepository(
     private val stateFile: File?,
     private val onActive: (Boolean) -> Unit = {},
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val maxConcurrent: Int = MAX_CONCURRENT_TASKS,
 ) : TaskRepository {
     // Whether a copy, move or delete is working on a path. An extraction never starts on an archive or into a folder that one is changing. Set by the app.
     @Volatile var fileBusy: (TaskState) -> Boolean = { false }
@@ -192,9 +195,10 @@ class EngineTaskRepository(
 
     private val kick = Channel<Unit>(Channel.CONFLATED)
     private val lock = Any()
+    private val promptLock = Mutex()
 
-    // The native id of the running task, and the answers it waits for.
-    private var running: Running? = null
+    // Active runs keyed by task id, each with its own native handle and prompt waiters.
+    private val running = mutableMapOf<Long, Running>()
 
     private class Running(val taskId: Long) {
         @Volatile var nativeId: Long = -1
@@ -273,15 +277,14 @@ class EngineTaskRepository(
                 notifyIdle()
             }
             task.phase.isRunning -> {
-                val r = running ?: return
-                if (r.taskId != id) return
+                val r = running[id] ?: return
                 r.stopRequested = true
                 update(id) { it.copy(phase = TaskPhase.PAUSING) }
                 if (r.nativeId >= 0) backend.stop(r.nativeId)
                 // A question waiting for an answer is answered with "gave up".
                 r.passwordAnswer?.complete(null)
                 r.replaceAnswer?.complete(null)
-                _prompt.value = null
+                _prompt.update { current -> if (current?.taskId == id) null else current }
             }
         }
     }
@@ -320,36 +323,72 @@ class EngineTaskRepository(
     }
 
     override fun answerPassword(taskId: Long, password: String?) {
-        val r = running ?: return
-        if (r.taskId != taskId) return
-        _prompt.value = null
+        val r = synchronized(lock) { running[taskId] } ?: return
+        _prompt.update { current -> if (current?.taskId == taskId) null else current }
         r.passwordAnswer?.complete(password)
     }
 
     override fun answerReplace(taskId: Long, answer: ReplaceAnswer?) {
-        val r = running ?: return
-        if (r.taskId != taskId) return
-        _prompt.value = null
+        val r = synchronized(lock) { running[taskId] } ?: return
+        _prompt.update { current -> if (current?.taskId == taskId) null else current }
         r.replaceAnswer?.complete(answer)
     }
 
     private suspend fun loop() {
         while (scope.isActive) {
             // Picked and marked running in one step, so a pause or cancel can't fall between.
-            val next = synchronized(lock) {
-                _tasks.value.firstOrNull { it.phase == TaskPhase.QUEUED }?.also { t ->
-                    running = Running(t.id)
-                    update(t.id) { it.copy(phase = TaskPhase.CHECKING, startedAt = now(), message = null, interrupted = false, speed = 0, etaSeconds = null) }
+            val batch = synchronized(lock) {
+                buildList {
+                    while (running.size < maxConcurrent) {
+                        val activeTasks = running.keys.mapNotNull { find(it) }
+                        val next = _tasks.value.firstOrNull { candidate ->
+                            candidate.phase == TaskPhase.QUEUED && activeTasks.none { conflictsWith(candidate, it) }
+                        } ?: break
+                        val r = Running(next.id)
+                        running[next.id] = r
+                        update(next.id) { it.copy(phase = TaskPhase.CHECKING, startedAt = now(), message = null, interrupted = false, speed = 0, etaSeconds = null) }
+                        add(next to r)
+                    }
                 }
             }
-            if (next == null) {
+            if (batch.isNotEmpty()) {
+                onActive(true)
+                for ((task, r) in batch) {
+                    scope.launch { run(task, r) }
+                }
+            } else {
                 notifyIdle()
-                kick.receive()
-                continue
             }
-            onActive(true)
-            run(next, running!!)
+            kick.receive()
         }
+    }
+
+    private fun conflictsWith(candidate: TaskState, active: TaskState): Boolean {
+        if (samePath(candidate.request.archive, active.request.archive)) return true
+        val outA = dedicatedOutput(candidate)
+        val outB = dedicatedOutput(active)
+        if (outA != null && outB != null && (withinPath(outA, outB) || withinPath(outB, outA))) return true
+        if (outA != null && withinPath(active.request.archive, outA)) return true
+        if (outB != null && withinPath(candidate.request.archive, outB)) return true
+        return false
+    }
+
+    private fun dedicatedOutput(task: TaskState): String? = when (val req = task.request) {
+        is TaskRequest.Extract -> {
+            val out = task.output ?: req.output
+            val parent = File(req.archive).parent
+            when {
+                out != null && (parent == null || !samePath(out, parent)) -> out
+                req.writes != null -> req.writes
+                else -> null
+            }
+        }
+        is TaskRequest.Restore -> {
+            val out = task.output
+            val parent = File(req.archive).parent
+            if (out != null && (parent == null || !samePath(out, parent))) out else null
+        }
+        is TaskRequest.Test -> null
     }
 
     private fun notifyIdle() {
@@ -357,46 +396,48 @@ class EngineTaskRepository(
     }
 
     private suspend fun run(task: TaskState, r: Running) {
-        if (fileBusy(find(task.id) ?: task)) {
-            update(task.id) {
-                it.copy(
-                    phase = TaskPhase.FAILED,
-                    message = "A copy, move or delete is working on this archive or its folder. Run it again once that is done.",
-                    finishedAt = now(),
-                )
+        try {
+            if (fileBusy(find(task.id) ?: task)) {
+                update(task.id) {
+                    it.copy(
+                        phase = TaskPhase.FAILED,
+                        message = "A copy, move or delete is working on this archive or its folder. Run it again once that is done.",
+                        finishedAt = now(),
+                    )
+                }
+                return
             }
-            running = null
-            finish(task.id)
-            return
-        }
-        val listener = Listener(r)
-        val started = withContext(Dispatchers.IO) { backend.start(find(task.id)?.request ?: task.request, listener) }
-        started.onFailure { e ->
-            update(task.id) { it.copy(phase = TaskPhase.FAILED, message = e.message, finishedAt = now()) }
-            running = null
-            finish(task.id)
-            return
-        }
-        r.nativeId = started.getOrThrow()
-        // A pause asked for before the engine had an id.
-        if (r.stopRequested) backend.stop(r.nativeId)
-        val poller = scope.launch { poll(r) }
-        r.done.await()
-        poller.cancelAndJoin()
-        sample(r, final = true)
-        backend.free(r.nativeId)
-        _prompt.value = null
-        if (!r.sawTerminal) {
-            update(task.id) {
-                if (r.stopRequested) {
-                    it.copy(phase = TaskPhase.PAUSED, finishedAt = now())
-                } else {
-                    it.copy(phase = TaskPhase.FAILED, message = "The task stopped without saying why. Run it again to continue.", finishedAt = now())
+            val listener = Listener(r)
+            val started = withContext(Dispatchers.IO) { backend.start(find(task.id)?.request ?: task.request, listener) }
+            started.onFailure { e ->
+                update(task.id) { it.copy(phase = TaskPhase.FAILED, message = e.message, finishedAt = now()) }
+                return
+            }
+            r.nativeId = started.getOrThrow()
+            // A pause asked for before the engine had an id.
+            if (r.stopRequested) backend.stop(r.nativeId)
+            val poller = scope.launch { poll(r) }
+            r.done.await()
+            poller.cancelAndJoin()
+            sample(r, final = true)
+            backend.free(r.nativeId)
+            _prompt.update { current -> if (current?.taskId == task.id) null else current }
+            if (!r.sawTerminal) {
+                update(task.id) {
+                    if (r.stopRequested) {
+                        it.copy(phase = TaskPhase.PAUSED, finishedAt = now())
+                    } else {
+                        it.copy(phase = TaskPhase.FAILED, message = "The task stopped without saying why. Run it again to continue.", finishedAt = now())
+                    }
                 }
             }
+        } finally {
+            synchronized(lock) { running.remove(task.id) }
+            _prompt.update { current -> if (current?.taskId == task.id) null else current }
+            finish(task.id)
+            kick.trySend(Unit)
+            notifyIdle()
         }
-        running = null
-        finish(task.id)
     }
 
     private suspend fun finish(id: Long) {
@@ -533,9 +574,22 @@ class EngineTaskRepository(
             if (r.stopRequested) return null
             val answer = CompletableDeferred<String?>()
             r.passwordAnswer = answer
-            _prompt.value = TaskPrompt.Password(r.taskId, find(r.taskId)?.name.orEmpty(), wrong)
-            // This is the engine's own thread, never the main thread.
-            return runBlocking { answer.await() }.also { r.passwordAnswer = null }
+            return try {
+                // This is the engine's own thread, never the main thread.
+                runBlocking {
+                    promptLock.withLock {
+                        if (r.stopRequested || answer.isCompleted) return@withLock null
+                        _prompt.value = TaskPrompt.Password(r.taskId, find(r.taskId)?.name.orEmpty(), wrong)
+                        try {
+                            answer.await()
+                        } finally {
+                            _prompt.update { current -> if (current?.taskId == r.taskId) null else current }
+                        }
+                    }
+                }
+            } finally {
+                r.passwordAnswer = null
+            }
         }
 
         override fun confirmReplace(json: String): String? {
@@ -543,9 +597,21 @@ class EngineTaskRepository(
             val question = runCatching { EngineJson.decodeFromString(ReplaceQuestion.serializer(), json) }.getOrNull() ?: return null
             val answer = CompletableDeferred<ReplaceAnswer?>()
             r.replaceAnswer = answer
-            _prompt.value = TaskPrompt.Replace(r.taskId, find(r.taskId)?.name.orEmpty(), question)
-            val got = runBlocking { answer.await() }
-            r.replaceAnswer = null
+            val got = try {
+                runBlocking {
+                    promptLock.withLock {
+                        if (r.stopRequested || answer.isCompleted) return@withLock null
+                        _prompt.value = TaskPrompt.Replace(r.taskId, find(r.taskId)?.name.orEmpty(), question)
+                        try {
+                            answer.await()
+                        } finally {
+                            _prompt.update { current -> if (current?.taskId == r.taskId) null else current }
+                        }
+                    }
+                }
+            } finally {
+                r.replaceAnswer = null
+            }
             return got?.let { EngineJson.encodeToString(ReplaceAnswer.serializer(), it) }
         }
 
@@ -615,4 +681,20 @@ class EngineTaskRepository(
     }
 
     private fun now() = System.currentTimeMillis()
+
+    companion object {
+        const val MAX_CONCURRENT_TASKS = 3
+
+        private fun normalizePath(path: String): String =
+            File(path).absolutePath.replace('\\', '/').trimEnd('/')
+
+        private fun samePath(a: String, b: String): Boolean =
+            normalizePath(a) == normalizePath(b)
+
+        private fun withinPath(path: String, root: String): Boolean {
+            val p = normalizePath(path)
+            val r = normalizePath(root)
+            return p == r || p.startsWith("$r/")
+        }
+    }
 }

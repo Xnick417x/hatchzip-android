@@ -25,11 +25,11 @@ object Busy {
         // Moving or deleting the output folder, or a folder around it.
         if (within(out, touched)) return true
         val writes = request.writes
-        return if (sameFolder(out, parent) && writes != null) {
-            // Extracting next to the archive, into a top folder or file the app named: the rest of the folder stays usable while it runs. Shared storage ignores case, so an existing folder that differs only in case is the one being written.
-            within(touched, writes, ignoreCase = true)
+        return if (sameFolder(out, parent)) {
+            // Extracting next to the archive: guard only a known target path so unrelated siblings stay usable.
+            writes != null && within(touched, writes, ignoreCase = true)
         } else {
-            // Otherwise everything in the output folder counts, which for a run next to the archive whose top name isn't known is the archive's whole folder.
+            // Dedicated output folder: everything inside it is guarded while the extraction runs.
             within(touched, out)
         }
     }

@@ -39,6 +39,7 @@ class ExtractionService : Service() {
     private var lastNotifyMs = 0L
     private var lastPhase: TaskPhase? = null
     private var lastTaskId: Long? = null
+    private var lastRunningCount = 0
 
     private val graph by lazy { EngineGraph.get(applicationContext) }
 
@@ -94,9 +95,9 @@ class ExtractionService : Service() {
             // Each task that starts renews the wake lock's time limit, so a long queue never outlives it.
             launch {
                 graph.tasks.tasks
-                    .map { list -> list.firstOrNull { it.phase.isRunning }?.id }
+                    .map { list -> list.filter { it.phase.isRunning }.map { it.id } }
                     .distinctUntilChanged()
-                    .collect { id -> if (id != null) holdWakeLock() }
+                    .collect { ids -> if (ids.isNotEmpty()) holdWakeLock() }
             }
         }
     }
@@ -135,12 +136,14 @@ class ExtractionService : Service() {
     private fun renderThrottled(tasks: List<TaskState>) {
         if (!foreground) return
         val current = tasks.firstOrNull { it.phase.isRunning } ?: tasks.firstOrNull { it.phase.isActive } ?: return
+        val runningCount = tasks.count { it.phase.isRunning }
         val now = System.currentTimeMillis()
-        val transition = current.id != lastTaskId || current.phase != lastPhase
+        val transition = current.id != lastTaskId || current.phase != lastPhase || runningCount != lastRunningCount
         if (!transition && now - lastNotifyMs < NOTIFY_INTERVAL_MS) return
         lastNotifyMs = now
         lastTaskId = current.id
         lastPhase = current.phase
+        lastRunningCount = runningCount
         notify(PROGRESS_ID, progressNotification(tasks))
     }
 
@@ -160,6 +163,8 @@ class ExtractionService : Service() {
 
     private fun progressNotification(tasks: List<TaskState>): Notification {
         val current = tasks.firstOrNull { it.phase.isRunning } ?: tasks.firstOrNull { it.phase.isActive }
+        val runningCount = tasks.count { it.phase.isRunning }
+        val otherRunning = (runningCount - 1).coerceAtLeast(0)
         val queued = tasks.count { it.phase == TaskPhase.QUEUED }
         val b = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_hatchzip)
@@ -204,7 +209,11 @@ class ExtractionService : Service() {
                 }
             }
         }
-        b.setContentText(if (queued > 0) "$text · ${resources.getQuantityString(R.plurals.engine_queued_more, queued, queued)}" else text)
+        val extra = buildList {
+            if (otherRunning > 0) add(resources.getQuantityString(R.plurals.engine_running_more, otherRunning, otherRunning))
+            if (queued > 0) add(resources.getQuantityString(R.plurals.engine_queued_more, queued, queued))
+        }
+        b.setContentText(if (extra.isNotEmpty()) "$text · ${extra.joinToString(" · ")}" else text)
         if (fraction == null || current.phase == TaskPhase.QUEUED) {
             b.setProgress(0, 0, true)
         } else {
@@ -241,6 +250,7 @@ class ExtractionService : Service() {
         watchJob = null
         lastTaskId = null
         lastPhase = null
+        lastRunningCount = 0
         lastNotifyMs = 0L
         releaseWakeLock()
         if (foreground) {

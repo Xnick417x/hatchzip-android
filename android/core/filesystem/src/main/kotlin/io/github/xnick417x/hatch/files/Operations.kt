@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -34,8 +35,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -221,6 +220,7 @@ class LocalOperationsRepository(
     private val freeSpace: (File) -> Long = { runCatching { android.os.StatFs(it.path).availableBytes }.getOrDefault(Long.MAX_VALUE) },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val backend: EngineBackend? = null,
+    private val maxConcurrent: Int = MAX_CONCURRENT_OPS,
 ) : OperationsRepository {
     private val ids = AtomicLong(1)
     private val _ops = MutableStateFlow<List<OperationState>>(emptyList())
@@ -229,10 +229,18 @@ class LocalOperationsRepository(
     override val finished: SharedFlow<OperationState> = _finished.asSharedFlow()
     override var busy: (String) -> Boolean = { false }
 
-    // One operation at a time per process: two copies to one card only slow each other down.
-    private val serial = Mutex()
+    // Runs disjoint operations concurrently up to [maxConcurrent] while serializing overlapping paths.
+    private val schedulerLock = Any()
+    private val runningPaths = mutableMapOf<Long, List<String>>()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val activeTempFiles = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val jobs = mutableMapOf<Long, Job>()
+    private val cancelledIds = mutableSetOf<Long>()
     private val answers = java.util.concurrent.ConcurrentHashMap<Long, CompletableDeferred<Pair<ConflictChoice, Boolean>>>()
+
+    init {
+        scope.launch { dispatch() }
+    }
 
     private fun update(id: Long, f: (OperationState) -> OperationState) =
         _ops.update { list -> list.map { if (it.id == id) f(it) else it } }
@@ -240,25 +248,80 @@ class LocalOperationsRepository(
     private fun state(id: Long) = _ops.value.firstOrNull { it.id == id }
 
     override fun enqueue(operation: FileOperation): Long {
-        val id = ids.getAndIncrement()
-        _ops.update { it + OperationState(id = id, operation = operation) }
-        onActive(true)
-        val job = scope.launch {
-            serial.withLock { run(id, operation) }
-            synchronized(jobs) { jobs.remove(id) }
-            if (_ops.value.none { it.isActive }) onActive(false)
+        val id = synchronized(schedulerLock) {
+            val nextId = ids.getAndIncrement()
+            _ops.update { it + OperationState(id = nextId, operation = operation) }
+            nextId
         }
-        synchronized(jobs) { jobs[id] = job }
+        onActive(true)
+        wake.trySend(Unit)
         return id
     }
 
     override fun cancel(id: Long) {
-        val s = state(id) ?: return
-        if (!s.isActive) return
-        synchronized(jobs) { jobs[id] }?.cancel()
+        var cancelledQueued = false
+        val jobToCancel = synchronized(schedulerLock) {
+            val s = state(id) ?: return
+            if (!s.isActive) return
+            if (s.status == OperationStatus.QUEUED) {
+                update(id) { it.copy(status = OperationStatus.CANCELLED, finishedAt = now()) }
+                cancelledQueued = true
+                null
+            } else {
+                cancelledIds += id
+                jobs[id]
+            }
+        }
         answers.remove(id)?.cancel()
-        if (s.status == OperationStatus.QUEUED) {
-            update(id) { it.copy(status = OperationStatus.CANCELLED, finishedAt = now()) }
+        if (cancelledQueued) {
+            wake.trySend(Unit)
+            if (_ops.value.none { it.isActive }) onActive(false)
+            return
+        }
+        jobToCancel?.cancel()
+    }
+
+    private suspend fun dispatch() {
+        while (scope.isActive) {
+            val toLaunch = synchronized(schedulerLock) {
+                buildList {
+                    while (runningPaths.size < maxConcurrent) {
+                        val next = _ops.value.firstOrNull { candidate ->
+                            if (candidate.status != OperationStatus.QUEUED) return@firstOrNull false
+                            val paths = lockPaths(candidate.operation)
+                            runningPaths.values.none { active -> pathsOverlap(paths, active) }
+                        } ?: break
+                        runningPaths[next.id] = lockPaths(next.operation)
+                        update(next.id) { it.copy(status = OperationStatus.RUNNING, startedAt = now()) }
+                        add(next.id to next.operation)
+                    }
+                }
+            }
+            for ((id, op) in toLaunch) {
+                val job = scope.launch {
+                    try {
+                        run(id, op)
+                    } finally {
+                        synchronized(schedulerLock) {
+                            runningPaths.remove(id)
+                            jobs.remove(id)
+                            cancelledIds.remove(id)
+                        }
+                        wake.trySend(Unit)
+                        if (_ops.value.none { it.isActive }) onActive(false)
+                    }
+                }
+                val cancelNow = synchronized(schedulerLock) {
+                    if (cancelledIds.remove(id)) {
+                        true
+                    } else {
+                        if (id in runningPaths) jobs[id] = job
+                        false
+                    }
+                }
+                if (cancelNow) job.cancel()
+            }
+            wake.receive()
         }
     }
 
@@ -284,8 +347,20 @@ class LocalOperationsRepository(
         is FileOperation.Restore -> op.items.map { it.originalPath }
         is FileOperation.EmptyTrash -> emptyList()
         is FileOperation.Compress -> op.sources + op.zipPath
-        is FileOperation.ExtractExtra -> listOf(op.archivePath, op.outputDir)
+        is FileOperation.ExtractExtra -> {
+            val parent = File(op.archivePath).parent
+            if (parent != null && samePath(op.outputDir, parent)) listOf(op.archivePath) else listOf(op.archivePath, op.outputDir)
+        }
     }
+
+    private fun lockPaths(op: FileOperation): List<String> = when (op) {
+        is FileOperation.Restore -> op.items.map { it.originalPath } + op.items.map { it.storedPath }
+        is FileOperation.EmptyTrash -> op.items.map { it.storedPath }
+        else -> pathsOf(op)
+    }
+
+    private fun pathsOverlap(a: List<String>, b: List<String>): Boolean =
+        a.any { pa -> b.any { pb -> within(pa, pb) || within(pb, pa) } }
 
     override fun dismiss(id: Long) {
         _ops.update { list -> list.filterNot { it.id == id && !it.isActive } }
@@ -547,6 +622,8 @@ class LocalOperationsRepository(
     // Copies into a temporary file next to the target and renames it into place, so a cancelled or failed copy never leaves a half-written file under the real name, and a replaced file is only replaced once the new one is complete.
     private suspend fun copyFile(ctx: RunContext, source: File, target: File, replace: Boolean): Boolean {
         val tmp = File(target.parentFile, ".${target.name}.hatchzip-copy")
+        val tmpKey = tmp.absolutePath
+        activeTempFiles += tmpKey
         try {
             FileInputStream(source).channel.use { input ->
                 FileOutputStream(tmp).channel.use { output ->
@@ -582,6 +659,8 @@ class LocalOperationsRepository(
             val why = if (e.message?.contains("ENOSPC") == true) "the disk is full" else e.message ?: e.toString()
             ctx.error("${source.name}: $why")
             return false
+        } finally {
+            activeTempFiles -= tmpKey
         }
     }
 
@@ -613,9 +692,9 @@ class LocalOperationsRepository(
         false
     }
 
-    // Removes copies a killed process left half written. Operations run one at a time, so none of these belongs to a copy still going.
+    // Removes copies a killed process left half written, skipping any temp file owned by a running operation.
     private fun clearStaleCopies(dir: File) {
-        dir.listFiles { f -> f.name.startsWith(".") && f.name.endsWith(".hatchzip-copy") }
+        dir.listFiles { f -> f.name.startsWith(".") && f.name.endsWith(".hatchzip-copy") && f.absolutePath !in activeTempFiles }
             ?.forEach { runCatching { Files.deleteIfExists(it.toPath()) } }
     }
 
@@ -742,6 +821,8 @@ class LocalOperationsRepository(
         update(ctx.id) { it.copy(bytesTotal = plan.bytes, itemsTotal = plan.items) }
         target.parentFile?.let(::clearStaleCopies)
         val tmp = File(target.parentFile, ".${target.name}.hatchzip-copy")
+        val tmpKey = tmp.absolutePath
+        activeTempFiles += tmpKey
         try {
             ZipOutputStream(FileOutputStream(tmp).buffered(1 shl 18)).use { out ->
                 out.setLevel(op.level)
@@ -758,6 +839,8 @@ class LocalOperationsRepository(
         } catch (e: Exception) {
             tmp.delete()
             throw e
+        } finally {
+            activeTempFiles -= tmpKey
         }
         if (op.deleteSource && target.isFile) removeCompressedSources(ctx, sources, target)
     }
@@ -866,7 +949,11 @@ class LocalOperationsRepository(
     private fun now() = System.currentTimeMillis()
 
     companion object {
+        const val MAX_CONCURRENT_OPS = 3
         private const val CHUNK = 8L shl 20
+
+        private fun samePath(a: String, b: String): Boolean =
+            File(a).absoluteFile.toPath().normalize() == File(b).absoluteFile.toPath().normalize()
 
         fun isLink(f: File): Boolean = runCatching { Files.isSymbolicLink(f.toPath()) }.getOrDefault(false)
 

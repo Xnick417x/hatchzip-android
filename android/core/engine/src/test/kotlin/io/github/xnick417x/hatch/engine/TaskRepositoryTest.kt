@@ -4,6 +4,9 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -57,8 +60,8 @@ class TaskRepositoryTest {
         override fun free(id: Long) = Unit
     }
 
-    private fun extract(archive: String, password: String? = null) =
-        TaskRequest.Extract(archive, "/out", 0, false, false, password, false)
+    private fun extract(archive: String, password: String? = null, output: String? = "/out") =
+        TaskRequest.Extract(archive, output, 0, false, false, password, output == null)
 
     private suspend fun TaskRepository.awaitDone(id: Long): TaskState = withTimeout(10_000) {
         tasks.first { list -> list.any { it.id == id && !it.phase.isActive } }.first { it.id == id }
@@ -207,5 +210,50 @@ class TaskRepositoryTest {
         kotlinx.coroutines.delay(300)
         assertTrue(repo.tasks.value.isEmpty())
         dir.deleteRecursively()
+    }
+
+    @Test
+    fun tasksWithDisjointOutputsRunInParallel() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        val bothStarted = CountDownLatch(2)
+        val ranTogether = AtomicBoolean(false)
+        val parallelScript = Script { l, _, _ ->
+            bothStarted.countDown()
+            if (bothStarted.await(5, TimeUnit.SECONDS)) ranTogether.set(true)
+            l.onUpdate("""{"type":"extracted","output":"/out","keep":false}""")
+        }
+        backend.scripts["/a.zip"] = parallelScript
+        backend.scripts["/b.zip"] = parallelScript
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val a = repo.submit(extract("/a.zip", output = "/out-a"), "a.zip")
+        val b = repo.submit(extract("/b.zip", output = "/out-b"), "b.zip")
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(a).phase)
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(b).phase)
+        assertTrue("disjoint extractions should run concurrently", ranTogether.get())
+    }
+
+    @Test
+    fun concurrentPasswordPromptsSerializeCleanly() = runBlocking<Unit> {
+        val backend = FakeBackend()
+        backend.scripts["/a.zip"] = Script { l, _, _ ->
+            val pw = l.askPassword(false)
+            assertEquals("pw-a", pw)
+            l.onUpdate("""{"type":"extracted","output":"/out-a","keep":false}""")
+        }
+        backend.scripts["/b.zip"] = Script { l, _, _ ->
+            val pw = l.askPassword(false)
+            assertEquals("pw-b", pw)
+            l.onUpdate("""{"type":"extracted","output":"/out-b","keep":false}""")
+        }
+        val repo = EngineTaskRepository(backend, stateFile = null)
+        val a = repo.submit(extract("/a.zip", output = "/out-a"), "a.zip")
+        val b = repo.submit(extract("/b.zip", output = "/out-b"), "b.zip")
+        val first = withTimeout(5_000) { repo.prompt.first { it != null } } as TaskPrompt.Password
+        repo.answerPassword(first.taskId, if (first.taskId == a) "pw-a" else "pw-b")
+        val second = withTimeout(5_000) { repo.prompt.first { it != null && it.taskId != first.taskId } } as TaskPrompt.Password
+        repo.answerPassword(second.taskId, if (second.taskId == a) "pw-a" else "pw-b")
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(a).phase)
+        assertEquals(TaskPhase.EXTRACTED, repo.awaitDone(b).phase)
+        assertNull(repo.prompt.value)
     }
 }

@@ -32,6 +32,8 @@ class FileOperationService : Service() {
     private var foreground = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotifyMs = 0L
+    private var lastOpId: Long? = null
+    private var lastActiveCount = 0
     private val seenActiveIds = mutableSetOf<Long>()
     private val notifiedDoneIds = mutableSetOf<Long>()
 
@@ -68,9 +70,15 @@ class FileOperationService : Service() {
                     if (list.none { it.isActive }) {
                         stop()
                     } else {
+                        val current = list.firstOrNull { it.status == OperationStatus.RUNNING || it.status == OperationStatus.WAITING }
+                            ?: list.firstOrNull { it.isActive }
+                        val activeCount = list.count { it.isActive }
                         val now = System.currentTimeMillis()
-                        if (now - lastNotifyMs >= NOTIFY_INTERVAL_MS) {
+                        val changed = current?.id != lastOpId || activeCount != lastActiveCount
+                        if (changed || now - lastNotifyMs >= NOTIFY_INTERVAL_MS) {
                             lastNotifyMs = now
+                            lastOpId = current?.id
+                            lastActiveCount = activeCount
                             post(NOTIFICATION_ID, build(list))
                         }
                     }
@@ -120,6 +128,8 @@ class FileOperationService : Service() {
         watchJob?.cancel()
         watchJob = null
         lastNotifyMs = 0L
+        lastOpId = null
+        lastActiveCount = 0
         releaseWakeLock()
         if (foreground) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -136,6 +146,9 @@ class FileOperationService : Service() {
     private fun build(list: List<OperationState>): Notification {
         val current = list.firstOrNull { it.status == OperationStatus.RUNNING || it.status == OperationStatus.WAITING }
             ?: list.firstOrNull { it.isActive }
+        val activeRunning = list.count { it.status == OperationStatus.RUNNING || it.status == OperationStatus.WAITING }
+        val otherRunning = (activeRunning - 1).coerceAtLeast(0)
+        val queued = list.count { it.status == OperationStatus.QUEUED }
         val b = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(io.github.xnick417x.hatch.engine.R.drawable.ic_stat_hatchzip)
             .setOngoing(true)
@@ -149,15 +162,21 @@ class FileOperationService : Service() {
         val pct = f?.let { "${(it.coerceIn(0f, 1f) * 100f).toInt()}%" }
         val baseTitle = title(this, current)
         b.setContentTitle(if (pct != null) "$baseTitle · $pct" else baseTitle)
+        val extra = buildList {
+            if (otherRunning > 0) add(resources.getQuantityString(R.plurals.files_op_running_more, otherRunning, otherRunning))
+            if (queued > 0) add(resources.getQuantityString(R.plurals.files_op_queued_more, queued, queued))
+        }
         if (current.status == OperationStatus.WAITING) {
-            b.setContentText(getString(R.string.files_op_waiting))
+            val waiting = getString(R.string.files_op_waiting)
+            b.setContentText(if (extra.isNotEmpty()) "$waiting · ${extra.joinToString(" · ")}" else waiting)
         } else {
             val sizeText = if (current.bytesTotal > 0) {
                 "${Formatter.formatShortFileSize(this, current.bytesDone)} / ${Formatter.formatShortFileSize(this, current.bytesTotal)}"
             } else {
                 "${current.itemsDone} / ${current.itemsTotal}"
             }
-            b.setContentText(listOfNotNull(pct, sizeText, current.currentName).joinToString(" · "))
+            val parts = listOfNotNull(pct, sizeText, current.currentName) + extra
+            b.setContentText(parts.joinToString(" · "))
         }
         if (f == null) b.setProgress(0, 0, true) else b.setProgress(1000, (f * 1000).toInt().coerceIn(0, 1000), false)
         b.addAction(

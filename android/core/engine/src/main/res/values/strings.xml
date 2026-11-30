@@ -15,6 +15,10 @@
     <string name="engine_phase_reading">Reading archive, %1$d%%</string>
     <string name="engine_phase_verifying">Checking every file before extracting</string>
     <string name="engine_phase_pausing">Pausing after the current files</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d more running</item>
+        <item quantity="other">%1$d more running</item>
+    </plurals>
     <plurals name="engine_queued_more">
         <item quantity="one">%1$d more queued</item>
         <item quantity="other">%1$d more queued</item>

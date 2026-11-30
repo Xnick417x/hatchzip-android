@@ -48,13 +48,17 @@ class BusyTest {
     }
 
     @Test
-    fun anUnknownTopNextToTheArchiveTakesTheWholeFolder() {
+    fun extractingNextToTheArchiveWithUnknownTopLeavesSiblingsUsable() {
         val t = task("/d/Download/MyGame-v1.2.zip", "/d/Download")
-        assertTrue(Busy.touches(t, "/d/Download/MyGame/levels"))
-        assertTrue(Busy.touches(t, "/d/Download/notes.txt"))
-        // Before the engine names the output, the archive's folder is assumed.
+        assertTrue(Busy.touches(t, "/d/Download/MyGame-v1.2.zip"))
+        assertTrue(Busy.touches(t, "/d/Download"))
+        assertFalse(Busy.touches(t, "/d/Download/notes.txt"))
+        assertFalse(Busy.touches(t, "/d/Download/other.zip"))
+        // Before the engine names the output, only the archive and its parent folder are locked.
         val fresh = task("/d/Download/game.zip", null)
-        assertTrue(Busy.touches(fresh, "/d/Download/whatever.txt"))
+        assertTrue(Busy.touches(fresh, "/d/Download/game.zip"))
+        assertTrue(Busy.touches(fresh, "/d/Download"))
+        assertFalse(Busy.touches(fresh, "/d/Download/whatever.txt"))
         assertFalse(Busy.touches(fresh, "/d/Music/song.mp3"))
     }
 

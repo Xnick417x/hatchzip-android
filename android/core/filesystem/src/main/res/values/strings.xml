@@ -13,6 +13,14 @@
     <string name="files_op_extracting">Extracting %1$s</string>
     <string name="files_op_finished">Finished: %1$s</string>
     <string name="files_op_failed">Problem with: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d more running</item>
+        <item quantity="other">%1$d more running</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d more queued</item>
+        <item quantity="other">%1$d more queued</item>
+    </plurals>
     <plurals name="files_op_copying">
         <item quantity="one">Copying %1$d item</item>
         <item quantity="other">Copying %1$d items</item>

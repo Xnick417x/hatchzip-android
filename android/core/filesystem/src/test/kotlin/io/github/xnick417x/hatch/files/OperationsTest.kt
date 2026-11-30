@@ -1,7 +1,21 @@
 package io.github.xnick417x.hatch.files
 
+import io.github.xnick417x.hatch.engine.ArchiveEntry
+import io.github.xnick417x.hatch.engine.ArchiveInfo
+import io.github.xnick417x.hatch.engine.EngineBackend
+import io.github.xnick417x.hatch.engine.EngineInfo
+import io.github.xnick417x.hatch.engine.JournalRecord
+import io.github.xnick417x.hatch.engine.Located
+import io.github.xnick417x.hatch.engine.NativeListener
+import io.github.xnick417x.hatch.engine.SpacePlan
+import io.github.xnick417x.hatch.engine.TaskRequest
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -318,5 +332,77 @@ class OperationsTest {
     fun namesSortAsPeopleExpect() {
         val names = listOf("file10", "File2", "file1", "a", "B")
         assertEquals(listOf("a", "B", "file1", "File2", "file10"), names.sortedWith(NaturalOrder))
+    }
+
+    private class FakeCompressBackend(private val onCompress: (String) -> Result<Boolean>) : EngineBackend {
+        private val opIds = AtomicLong(1)
+        override fun init(stateDir: String) = Result.success(EngineInfo("test", false))
+        override fun locate(path: String) = Result.success(Located(path, false, "$path.hatchzip", path))
+        override fun progressOf(path: String): Result<JournalRecord?> = Result.success(null)
+        override fun readsNew() = 0L
+        override fun readsGet(id: Long) = 0L to 0L
+        override fun readsFree(id: Long) = Unit
+        override fun open(path: String, password: String?, reads: Long): Result<ArchiveInfo> = Result.failure(IllegalStateException())
+        override fun list(handle: Long, dir: String): Result<List<ArchiveEntry>> = Result.success(emptyList())
+        override fun search(handle: Long, query: String, limit: Int): Result<List<ArchiveEntry>> = Result.success(emptyList())
+        override fun close(handle: Long) = Unit
+        override fun plan(handle: Long, output: String, keepArchive: Boolean, keepFree: Long): Result<SpacePlan> = Result.failure(IllegalStateException())
+        override fun start(request: TaskRequest, listener: NativeListener): Result<Long> = Result.failure(IllegalStateException())
+        override fun progress(id: Long) = LongArray(6)
+        override fun stop(id: Long) = Unit
+        override fun free(id: Long) = Unit
+        override fun compressNew() = opIds.getAndIncrement()
+        override fun compressRun(requestJson: String, opId: Long): Result<Boolean> = onCompress(requestJson)
+    }
+
+    @Test
+    fun disjointCompressionsRunInParallel() = runBlocking<Unit> {
+        val a = file("a.txt", "alpha")
+        val b = file("b.txt", "beta")
+        val bothStarted = CountDownLatch(2)
+        val ranTogether = AtomicBoolean(false)
+        val parallelOps = LocalOperationsRepository(
+            trash = trash,
+            freeSpace = { free },
+            backend = FakeCompressBackend {
+                bothStarted.countDown()
+                if (bothStarted.await(5, TimeUnit.SECONDS)) ranTogether.set(true)
+                Result.success(true)
+            },
+        )
+        val idA = parallelOps.enqueue(FileOperation.Compress(listOf(a.path), File(root, "a.zip").path, level = 6))
+        val idB = parallelOps.enqueue(FileOperation.Compress(listOf(b.path), File(root, "b.zip").path, level = 6))
+        val doneA = withTimeout(10_000) { parallelOps.operations.first { l -> l.any { it.id == idA && !it.isActive } }.first { it.id == idA } }
+        val doneB = withTimeout(10_000) { parallelOps.operations.first { l -> l.any { it.id == idB && !it.isActive } }.first { it.id == idB } }
+        assertEquals(doneA.message, OperationStatus.DONE, doneA.status)
+        assertEquals(doneB.message, OperationStatus.DONE, doneB.status)
+        assertTrue("disjoint compressions should run concurrently", ranTogether.get())
+    }
+
+    @Test
+    fun overlappingCompressionsSerializeSafely() = runBlocking<Unit> {
+        val a = file("a.txt", "alpha")
+        val b = file("b.txt", "beta")
+        val out = File(root, "same.zip")
+        val active = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val serialOps = LocalOperationsRepository(
+            trash = trash,
+            freeSpace = { free },
+            backend = FakeCompressBackend {
+                val nowActive = active.incrementAndGet()
+                peak.accumulateAndGet(nowActive, ::maxOf)
+                Thread.sleep(150)
+                active.decrementAndGet()
+                Result.success(true)
+            },
+        )
+        val idA = serialOps.enqueue(FileOperation.Compress(listOf(a.path), out.path, level = 6, overwrite = true))
+        val idB = serialOps.enqueue(FileOperation.Compress(listOf(b.path), out.path, level = 6, overwrite = true))
+        val doneA = withTimeout(10_000) { serialOps.operations.first { l -> l.any { it.id == idA && !it.isActive } }.first { it.id == idA } }
+        val doneB = withTimeout(10_000) { serialOps.operations.first { l -> l.any { it.id == idB && !it.isActive } }.first { it.id == idB } }
+        assertEquals(doneA.message, OperationStatus.DONE, doneA.status)
+        assertEquals(doneB.message, OperationStatus.DONE, doneB.status)
+        assertEquals(1, peak.get())
     }
 }
