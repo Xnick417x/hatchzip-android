@@ -185,7 +185,7 @@ private fun saveLocalEditorFile(path: String, content: String): Result<Unit> = r
     val target = File(path)
     val parent = target.parentFile
     val bytes = content.toByteArray(Charsets.UTF_8)
-    val tmp = if (parent != null) File(parent, ".${target.name}.hatchzip-edit") else null
+    val tmp = if (parent != null) File(parent, ".${target.name}.hatch-edit") else null
     if (tmp != null) {
         try {
             tmp.writeBytes(bytes)

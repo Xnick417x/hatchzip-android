@@ -92,9 +92,14 @@ fn state_for(id: i64) -> Arc<CompressState> {
         })
 }
 
+// Never ErrorKind::Interrupted: std::io::copy, read_exact and the tar/7z/xz readers retry on it forever, which froze cancelled tasks.
+fn cancelled() -> io::Error {
+    io::Error::other("Cancelled")
+}
+
 fn check_stop(state: &CompressState) -> io::Result<()> {
     if state.stop.load(Ordering::Relaxed) {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"));
+        return Err(cancelled());
     }
     Ok(())
 }
@@ -408,7 +413,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
     }
     let parent = output.parent().ok_or_else(|| anyhow!("invalid output path"))?;
     let name = output.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = parent.join(format!(".{name}.hatchzip-compress"));
+    let tmp = parent.join(format!(".{name}.hatch-compress"));
     let state = state_for(op_id);
     let sources: Vec<PathBuf> = req.sources.iter().map(PathBuf::from).collect();
     let fmt = req.format.to_ascii_lowercase();
@@ -483,6 +488,10 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
         let _ = fs::remove_file(&tmp);
         return Err(e);
     }
+    if state.stop.load(Ordering::Relaxed) {
+        let _ = fs::remove_file(&tmp);
+        bail!("Cancelled");
+    }
     fs::rename(&tmp, &output).with_context(|| format!("renaming output to {}", output.display()))?;
     Ok(true)
 }
@@ -512,7 +521,7 @@ fn unpack_tar_stream<R: Read>(
     let mut buf = vec![0u8; IO_BUF_SIZE];
     for entry in archive.entries()? {
         if stop.load(Ordering::Relaxed) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+            return Err(cancelled().into());
         }
         let mut entry = entry?;
         let Ok(rel) = safe_rel_path(&entry.path()?) else {
@@ -529,7 +538,7 @@ fn unpack_tar_stream<R: Read>(
             let mut out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(&target)?);
             loop {
                 if stop.load(Ordering::Relaxed) {
-                    return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+                    return Err(cancelled().into());
                 }
                 let n = entry.read(&mut buf)?;
                 if n == 0 {
@@ -701,14 +710,14 @@ fn extract_stream_reader<'a>(
         .unwrap_or("extracted");
     fs::create_dir_all(out_dir)?;
     let target = out_dir.join(out_name);
-    let tmp = out_dir.join(format!(".{out_name}.hatchzip-extract"));
+    let tmp = out_dir.join(format!(".{out_name}.hatch-extract"));
     let res = (|| -> Result<()> {
         let mut out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?);
         let mut chained = chained;
         let mut buf = vec![0u8; IO_BUF_SIZE];
         loop {
             if stop.load(Ordering::Relaxed) {
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled").into());
+                return Err(cancelled().into());
             }
             let read = chained.read(&mut buf)?;
             if read == 0 {
@@ -722,6 +731,10 @@ fn extract_stream_reader<'a>(
     if let Err(e) = res {
         let _ = fs::remove_file(&tmp);
         return Err(e);
+    }
+    if stop.load(Ordering::Relaxed) {
+        let _ = fs::remove_file(&tmp);
+        bail!("Cancelled");
     }
     fs::rename(&tmp, &target)?;
     Ok(target.to_string_lossy().into_owned())
@@ -753,7 +766,7 @@ struct CounterReader<R> {
 impl<R: Read> Read for CounterReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.counters.stop.load(Ordering::Relaxed) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"));
+            return Err(cancelled());
         }
         let n = self.inner.read(buf)?;
         if n > 0 {
@@ -788,7 +801,7 @@ pub fn extract_compressed_tar_fallback(
     });
     match extract_stream_reader(reader, &name, out_dir, &counters.stop, codec, suffix, name_is_tar) {
         Ok(_) => Ok(true),
-        Err(e) if e.chain().filter_map(|c| c.downcast_ref::<io::Error>()).any(|io| io.kind() == io::ErrorKind::Interrupted) => Ok(false),
+        Err(_) if counters.stop.load(Ordering::Relaxed) => Ok(false),
         Err(e) => Err(e),
     }
 }
@@ -796,6 +809,25 @@ pub fn extract_compressed_tar_fallback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // io::copy retries ErrorKind::Interrupted forever, so a stopped reader must surface a different kind or cancel hangs.
+    #[test]
+    fn stopped_reader_ends_io_copy() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let state = Arc::new(CompressState {
+                done: AtomicU64::new(0),
+                total: AtomicU64::new(0),
+                stop: AtomicBool::new(true),
+            });
+            let mut reader = ProgressReader::new(&[7u8; 64][..], state);
+            let _ = tx.send(io::copy(&mut reader, &mut io::sink()).is_err());
+        });
+        let errored = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a cancelled copy must stop instead of spinning");
+        assert!(errored);
+    }
 
     fn sample_dir(root: &Path) -> PathBuf {
         let src = root.join("sample");

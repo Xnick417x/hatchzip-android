@@ -280,7 +280,7 @@ class LocalFileRepository(
             }
             val to = File(parent, trimmed)
             val ok = if (caseOnly) {
-                val tmp = File(parent, ".hatchzip-rename-${System.nanoTime()}")
+                val tmp = File(parent, ".hatch-rename-${System.nanoTime()}")
                 from.renameTo(tmp) && (tmp.renameTo(to) || run { tmp.renameTo(from); false })
             } else {
                 from.renameTo(to)

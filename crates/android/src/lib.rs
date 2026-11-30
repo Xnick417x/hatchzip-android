@@ -293,7 +293,7 @@ pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_start<
         let target = env.new_global_ref(&listener)?;
         let (id, state) = bridge::task_new();
         std::thread::Builder::new()
-            .name(format!("hatchzip-task-{id}"))
+            .name(format!("hatch-task-{id}"))
             .spawn(move || {
                 let Ok(mut env) = vm.attach_current_thread() else {
                     state

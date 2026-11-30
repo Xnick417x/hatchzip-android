@@ -95,7 +95,7 @@ class OperationsTest {
         assertEquals("beta", File(dest, "folder/b.txt").readText())
         assertEquals(100_000, File(dest, "folder/deep/c.bin").length())
         assertTrue("sources stay", a.exists())
-        assertFalse("no temporary files are left", dest.walkTopDown().any { it.name.endsWith(".hatchzip-copy") })
+        assertFalse("no temporary files are left", dest.walkTopDown().any { it.name.endsWith(".hatch-copy") })
     }
 
     @Test

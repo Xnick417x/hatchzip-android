@@ -158,7 +158,7 @@ object UriResolver {
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "HatchZip")
         if (!dir.isDirectory && !dir.mkdirs()) return Resolved.Failed("Downloads/HatchZip could not be created")
         val target = LocalOperationsRepository.uniqueName(File(dir, name)).let { if (File(dir, name).exists()) it else File(dir, name) }
-        val tmp = File(dir, ".${target.name}.hatchzip-copy")
+        val tmp = File(dir, ".${target.name}.hatch-copy")
         return try {
             val input = context.contentResolver.openInputStream(uri) ?: return Resolved.Failed("the sending app gave nothing to read")
             input.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }

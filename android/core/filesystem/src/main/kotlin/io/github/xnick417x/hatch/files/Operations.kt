@@ -234,6 +234,7 @@ class LocalOperationsRepository(
     private val runningPaths = mutableMapOf<Long, List<String>>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val activeTempFiles = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val activeNativeOps = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private val jobs = mutableMapOf<Long, Job>()
     private val cancelledIds = mutableSetOf<Long>()
     private val answers = java.util.concurrent.ConcurrentHashMap<Long, CompletableDeferred<Pair<ConflictChoice, Boolean>>>()
@@ -272,6 +273,7 @@ class LocalOperationsRepository(
                 jobs[id]
             }
         }
+        activeNativeOps[id]?.let { backend?.compressStop(it) }
         answers.remove(id)?.cancel()
         if (cancelledQueued) {
             wake.trySend(Unit)
@@ -621,7 +623,7 @@ class LocalOperationsRepository(
 
     // Copies into a temporary file next to the target and renames it into place, so a cancelled or failed copy never leaves a half-written file under the real name, and a replaced file is only replaced once the new one is complete.
     private suspend fun copyFile(ctx: RunContext, source: File, target: File, replace: Boolean): Boolean {
-        val tmp = File(target.parentFile, ".${target.name}.hatchzip-copy")
+        val tmp = File(target.parentFile, ".${target.name}.hatch-copy")
         val tmpKey = tmp.absolutePath
         activeTempFiles += tmpKey
         try {
@@ -692,9 +694,9 @@ class LocalOperationsRepository(
         false
     }
 
-    // Removes copies a killed process left half written, skipping any temp file owned by a running operation.
+    // Removes copies a killed process left half written (including old .hatchzip-copy names), skipping any temp file owned by a running operation.
     private fun clearStaleCopies(dir: File) {
-        dir.listFiles { f -> f.name.startsWith(".") && f.name.endsWith(".hatchzip-copy") && f.absolutePath !in activeTempFiles }
+        dir.listFiles { f -> f.name.startsWith(".") && (f.name.endsWith(".hatch-copy") || f.name.endsWith(".hatchzip-copy")) && f.absolutePath !in activeTempFiles }
             ?.forEach { runCatching { Files.deleteIfExists(it.toPath()) } }
     }
 
@@ -820,7 +822,7 @@ class LocalOperationsRepository(
         val plan = measure(sources)
         update(ctx.id) { it.copy(bytesTotal = plan.bytes, itemsTotal = plan.items) }
         target.parentFile?.let(::clearStaleCopies)
-        val tmp = File(target.parentFile, ".${target.name}.hatchzip-copy")
+        val tmp = File(target.parentFile, ".${target.name}.hatch-copy")
         val tmpKey = tmp.absolutePath
         activeTempFiles += tmpKey
         try {
@@ -858,6 +860,13 @@ class LocalOperationsRepository(
     // Runs multi-format native Rust compression with polled progress and cancel support.
     private suspend fun compressNative(ctx: RunContext, op: FileOperation.Compress, native: EngineBackend) = coroutineScope {
         val opId = native.compressNew()
+        activeNativeOps[ctx.id] = opId
+        if (!currentCoroutineContext().isActive || synchronized(schedulerLock) { ctx.id in cancelledIds }) {
+            native.compressStop(opId)
+            activeNativeOps.remove(ctx.id)
+            native.compressFree(opId)
+            throw CancellationException()
+        }
         val level = if (op.level < 0) CompressionLevel.NORMAL.level else op.level.coerceIn(0, 9)
         val payload = Json.encodeToString(
             NativeCompressRequest.serializer(),
@@ -880,11 +889,13 @@ class LocalOperationsRepository(
         }
         try {
             val result = native.compressRun(payload, opId)
+            currentCoroutineContext().ensureActive()
             result.getOrThrow()
         } catch (e: CancellationException) {
             native.compressStop(opId)
             throw e
         } finally {
+            activeNativeOps.remove(ctx.id)
             poller.cancel()
             native.compressFree(opId)
         }
@@ -894,6 +905,13 @@ class LocalOperationsRepository(
     private suspend fun extractExtra(ctx: RunContext, op: FileOperation.ExtractExtra) = coroutineScope {
         val native = backend ?: throw IOException("The archive engine is not available.")
         val opId = native.compressNew()
+        activeNativeOps[ctx.id] = opId
+        if (!currentCoroutineContext().isActive || synchronized(schedulerLock) { ctx.id in cancelledIds }) {
+            native.compressStop(opId)
+            activeNativeOps.remove(ctx.id)
+            native.compressFree(opId)
+            throw CancellationException()
+        }
         val name = File(op.archivePath).name
         val poller = launch {
             while (isActive) {
@@ -903,11 +921,14 @@ class LocalOperationsRepository(
             }
         }
         try {
-            native.extractExtra(op.archivePath, op.outputDir, opId).getOrThrow()
+            val result = native.extractExtra(op.archivePath, op.outputDir, opId)
+            currentCoroutineContext().ensureActive()
+            result.getOrThrow()
         } catch (e: CancellationException) {
             native.compressStop(opId)
             throw e
         } finally {
+            activeNativeOps.remove(ctx.id)
             poller.cancel()
             native.compressFree(opId)
         }
