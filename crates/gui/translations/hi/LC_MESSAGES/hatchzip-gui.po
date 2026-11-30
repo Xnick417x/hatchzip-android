@@ -157,6 +157,9 @@ msgstr "संदर्भ मेन्यू प्रविष्टिया�
 msgid "Context menu entries removed."
 msgstr "संदर्भ मेन्यू प्रविष्टियाँ हटा दी गई हैं।"
 
+msgid "Move HatchZip to the Applications folder and open it from there, then turn this on again."
+msgstr "HatchZip को Applications फ़ोल्डर में ले जाएँ, उसे वहीं से खोलें, फिर इसे दोबारा चालू करें।"
+
 msgid "No entries remaining"
 msgstr "कोई प्रविष्टि शेष नहीं है"
 
@@ -609,3 +612,15 @@ msgstr[1] "अंदर के {} आर्काइव एक्सट्रै
 
 msgid "Only the files this run wrote were checked for archives."
 msgstr "इस रन में लिखी गई फ़ाइलों में ही आर्काइव खोजे गए।"
+
+msgid "Up to {} can be dragged out at once. Use Extract selected… for more."
+msgstr "एक बार में अधिकतम {} बाहर खींचा जा सकता है। इससे अधिक के लिए चयनित एक्सट्रैक्ट करें… का उपयोग करें।"
+
+msgid "Entries dragged out of the archive are still being extracted. Try again when they are done."
+msgstr "आर्काइव से बाहर खींची गई प्रविष्टियाँ अभी एक्सट्रैक्ट हो रही हैं। उनके पूरा होने पर फिर से प्रयास करें।"
+
+msgid "macOS adds these turned off. Turn them on once: right-click an archive in Finder, choose Quick Actions, then Customise…, and tick the HatchZip actions."
+msgstr "macOS इन्हें बंद करके जोड़ता है। इन्हें एक बार चालू करें: Finder में किसी आर्काइव पर राइट-क्लिक करें, Quick Actions चुनें, फिर Customise…, और HatchZip की क्रियाओं पर टिक लगाएँ।"
+
+msgid "To see them, tick them once under Quick Actions, Customise… in Finder."
+msgstr "इन्हें देखने के लिए Finder में Quick Actions, Customise… में इन पर एक बार टिक लगाएँ।"

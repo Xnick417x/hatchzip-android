@@ -9,7 +9,7 @@
 //!
 //! The backend can be installed once per process, so this is one test.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -789,10 +789,123 @@ fn selection_flow(scheme: ColorScheme, tag: &str) {
     key(Key::DownArrow);
     key(Key::Space);
     assert_eq!(ui.get_selection_count(), 2);
+
+    // A click in the empty space below the rows empties the selection, as
+    // in a file manager, but not with Ctrl, Cmd or Shift held, nor a click outside
+    // the list.
+    let last = inside_window(&ui, "Northwind/README.txt");
+    let below = slint::LogicalPosition::new(
+        last.absolute_position().x + last.size().width / 2.0,
+        last.absolute_position().y + last.size().height * 2.5,
+    );
+    for (modifier, name) in [
+        (Key::Control, "Ctrl"),
+        (Key::Meta, "Cmd"),
+        (Key::Shift, "Shift"),
+    ] {
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: modifier.into(),
+        });
+        click_at(&ui, below);
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: modifier.into(),
+        });
+        assert_eq!(
+            ui.get_selection_count(),
+            2,
+            "a click with {name} in empty space keeps the selection"
+        );
+    }
+    for _ in 0..2 {
+        click_control(&ui, "Verify archive before extracting");
+    }
+    assert_eq!(
+        ui.get_selection_count(),
+        2,
+        "a click outside the list keeps the selection"
+    );
+    click_at(&ui, below);
+    assert_eq!(
+        ui.get_selection_count(),
+        0,
+        "a click in empty space empties the selection"
+    );
+    assert_eq!(chosen("Northwind/data"), Some(false));
+    // The list keeps the keyboard: Space chooses the row under the cursor.
+    key(Key::Space);
+    assert_eq!(ui.get_selection_count(), 1);
+    key(Key::UpArrow);
+    key(Key::Space);
+    assert_eq!(ui.get_selection_count(), 2);
+    for path in ["Northwind/README.txt", "Northwind/data"] {
+        assert_eq!(chosen(path), Some(true), "{path} is chosen");
+    }
+
     inside_window(&ui, "Extract selected…");
     // With rows chosen the main button says it still takes everything.
     inside_window(&ui, "Extract all");
     shot(ui.window(), &format!("{tag}-21-selection"));
+
+    // Dragging a chosen row out takes the whole selection, and any other
+    // row goes alone. The system's drag can't run here, and Linux has none,
+    // so the window is told it has one and the paths are watched instead.
+    let dragged = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
+    let d = dragged.clone();
+    main_window::watch_drags(move |mut paths| {
+        paths.sort();
+        d.borrow_mut().push(paths);
+    });
+    ui.set_drag_out_available(true);
+    let open = inside_window(&ui, "Northwind/bin").accessible_expanded();
+    for label in ["Northwind/README.txt", "Northwind/bin"] {
+        drag_row(&ui, label);
+        let w = ui.as_weak();
+        wait_until("the drag to end", move || w.unwrap().get_drag_row() < 0);
+    }
+    assert_eq!(
+        *dragged.borrow(),
+        [
+            vec![
+                "Northwind/README.txt".to_string(),
+                "Northwind/data".to_string()
+            ],
+            vec!["Northwind/bin".to_string()],
+        ]
+    );
+    assert_eq!(
+        ui.get_selection_count(),
+        2,
+        "a drag's release chooses nothing"
+    );
+    assert_eq!(
+        inside_window(&ui, "Northwind/bin").accessible_expanded(),
+        open,
+        "nor opens or closes the folder it started on"
+    );
+    // A move within the threshold is still a click.
+    let row = inside_window(&ui, "Northwind/bin");
+    let (p, s) = (row.absolute_position(), row.size());
+    let at = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+    let near = slint::LogicalPosition::new(at.x + 3.0, at.y);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: at });
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: at,
+        button: PointerEventButton::Left,
+    });
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: near });
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: near,
+        button: PointerEventButton::Left,
+    });
+    assert_eq!(dragged.borrow().len(), 2, "no drag");
+    assert_eq!(
+        inside_window(&ui, "Northwind/bin").accessible_expanded(),
+        open.map(|o| !o)
+    );
+    click_control(&ui, "Northwind/bin");
+    ui.set_drag_out_available(false);
 
     let picked = dir.path().join("picked");
     let answer = picked.clone();
@@ -1422,11 +1535,37 @@ fn inside_window(ui: &MainWindow, label: &str) -> ElementHandle {
     element
 }
 
+/// Presses on the row, moves well past the drag threshold and releases.
+fn drag_row(ui: &MainWindow, label: &str) {
+    let row = inside_window(ui, label);
+    let p = row.absolute_position();
+    let s = row.size();
+    let from = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+    let to = slint::LogicalPosition::new(from.x + 30.0, from.y);
+    let window = ui.window();
+    window.dispatch_event(WindowEvent::PointerMoved { position: from });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position: from,
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerMoved { position: to });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position: to,
+        button: PointerEventButton::Left,
+    });
+}
+
 fn click_control(ui: &MainWindow, label: &str) {
     let button = inside_window(ui, label);
     let p = button.absolute_position();
     let s = button.size();
-    let position = slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0);
+    click_at(
+        ui,
+        slint::LogicalPosition::new(p.x + s.width / 2.0, p.y + s.height / 2.0),
+    );
+}
+
+fn click_at(ui: &MainWindow, position: slint::LogicalPosition) {
     ui.window()
         .dispatch_event(WindowEvent::PointerMoved { position });
     ui.window().dispatch_event(WindowEvent::PointerPressed {
