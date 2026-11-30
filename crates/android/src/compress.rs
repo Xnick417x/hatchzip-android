@@ -14,6 +14,12 @@ use zip::unstable::write::FileOptionsExt;
 
 static NEXT_OP_ID: AtomicI64 = AtomicI64::new(1);
 const IO_BUF_SIZE: usize = 256 * 1024;
+const ZIP64_BYTES_THRESHOLD: u64 = 3_800_000_000;
+const ZIP64_ENTRIES_THRESHOLD: usize = 65_000;
+
+fn should_use_zip64(total_bytes: u64, entry_count: usize) -> bool {
+    total_bytes >= ZIP64_BYTES_THRESHOLD || entry_count >= ZIP64_ENTRIES_THRESHOLD
+}
 
 fn worker_threads() -> u32 {
     std::thread::available_parallelism()
@@ -237,7 +243,13 @@ fn append_tar<W: Write>(
     Ok(())
 }
 
-fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &Arc<CompressState>) -> Result<()> {
+fn write_zip(
+    tmp: &Path,
+    entries: &[InputEntry],
+    total_bytes: u64,
+    req: &CompressRequest,
+    state: &Arc<CompressState>,
+) -> Result<()> {
     let file = File::create(tmp)?;
     let mut writer = zip::ZipWriter::new(BufWriter::with_capacity(IO_BUF_SIZE, file));
     let method = if req.level <= 0 {
@@ -245,7 +257,11 @@ fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &
     } else {
         zip::CompressionMethod::Deflated
     };
-    let mut file_opts = zip::write::SimpleFileOptions::default().compression_method(method);
+    let large_file = should_use_zip64(total_bytes, entries.len());
+    let dir_opts = zip::write::SimpleFileOptions::default().large_file(large_file);
+    let mut file_opts = zip::write::SimpleFileOptions::default()
+        .compression_method(method)
+        .large_file(large_file);
     if req.level > 0 {
         file_opts = file_opts.compression_level(Some(i64::from(req.level.clamp(1, 9))));
     }
@@ -262,13 +278,16 @@ fn write_zip(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &
     for entry in entries {
         check_stop(state)?;
         if entry.is_dir {
-            writer.add_directory(
-                format!("{}/", entry.archive_path),
-                zip::write::SimpleFileOptions::default(),
-            )?;
+            writer.add_directory(format!("{}/", entry.archive_path), dir_opts)?;
         } else {
-            writer.start_file(&entry.archive_path, file_opts)?;
             let src = File::open(&entry.disk_path)?;
+            let entry_len = src.metadata().map(|m| m.len()).unwrap_or(0);
+            let opts = if !large_file && entry_len >= ZIP64_BYTES_THRESHOLD {
+                file_opts.large_file(true)
+            } else {
+                file_opts
+            };
+            writer.start_file(&entry.archive_path, opts)?;
             let mut reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, src), state.clone());
             copy_buffered(&mut reader, &mut writer, &mut buf)?;
         }
@@ -401,7 +420,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
         let (entries, total) = collect_entries(&sources, &state)?;
         state.total.store(total, Ordering::Relaxed);
         match fmt.as_str() {
-            "zip" => write_zip(&tmp, &entries, &req, &state)?,
+            "zip" => write_zip(&tmp, &entries, total, &req, &state)?,
             "7z" => write_7z(&tmp, &entries, &req, &state)?,
             "tar" => {
                 let mut builder = tar::Builder::new(BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?));
@@ -959,5 +978,37 @@ mod tests {
         op_free(id3);
         assert!(zip_out.is_file());
         assert!(fs::metadata(&zip_out).unwrap().len() > 0);
+    }
+
+    #[test]
+    fn zip64_threshold_and_roundtrip_work() {
+        assert!(!should_use_zip64(100 * 1024 * 1024, 50));
+        assert!(should_use_zip64(4_000_000_000, 1));
+        assert!(should_use_zip64(14_820_000_000, 1));
+        assert!(should_use_zip64(1024, 65_536));
+
+        let tmp = tempfile::tempdir().unwrap();
+        let src = sample_dir(tmp.path());
+        let zip_out = tmp.path().join("large64.zip");
+        let id = op_new();
+        let state = state_for(id);
+        let (entries, _) = collect_entries(&[src], &state).unwrap();
+        let req = CompressRequest {
+            sources: vec![],
+            output: zip_out.to_string_lossy().into_owned(),
+            format: "zip".to_string(),
+            level: 3,
+            password: None,
+            encryption: None,
+            overwrite: true,
+        };
+        write_zip(&zip_out, &entries, 5_000_000_000, &req, &state).unwrap();
+        op_free(id);
+
+        let opened = crate::bridge::open(&zip_out.to_string_lossy(), None, 0).unwrap();
+        let out_file = tmp.path().join("extracted-zip64.txt");
+        crate::bridge::extract_entry(opened.handle, "sample/hello.txt", &out_file.to_string_lossy()).unwrap();
+        crate::bridge::close(opened.handle);
+        assert_eq!(fs::read(out_file).unwrap(), b"hello hatchzip world");
     }
 }
