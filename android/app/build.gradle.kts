@@ -36,6 +36,9 @@ android {
         }
     }
 
+    // The NDK that strips the engine and extracts its symbols, the same one cargo-ndk builds with.
+    ndkVersion = libs.versions.ndk.get()
+
     flavorDimensions += "distribution"
     productFlavors {
         // Full build (Google Play & GitHub releases): includes UnRAR when built with -Phatchzip.rar=true.
@@ -73,6 +76,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Function names for the Rust engine go into the App Bundle's metadata, so Play Console can read native crashes and ANRs. Users never download them.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 

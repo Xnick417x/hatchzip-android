@@ -131,6 +131,20 @@ jobs:
             "$readelf" -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
           done
 
+      - name: App Bundle carries native debug symbols, shipped libraries are stripped
+        shell: bash
+        run: |
+          set -euo pipefail
+          aab=$(ls android/app/build/outputs/bundle/fullRelease/*.aab | head -1)
+          unzip -l "$aab" | grep -E 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/.*libhatchzip_android\.so\.sym' || { echo "no native debug symbols in $aab"; exit 1; }
+          apk=$(ls android/app/build/outputs/apk/full/release/*.apk | head -1)
+          tmp=$(mktemp -d)
+          unzip -q -o "$apk" 'lib/arm64-v8a/libhatchzip_android.so' -d "$tmp"
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if "$readelf" -SW "$tmp/lib/arm64-v8a/libhatchzip_android.so" | grep -q ' \.symtab '; then
+            echo "release APK ships an unstripped engine"; exit 1
+          fi
+
       - name: release APK (FOSS / F-Droid flavor, no UnRAR)
         working-directory: android
         run: ./gradlew --no-configuration-cache --build-cache assembleFossRelease -Phatchzip.rar=false

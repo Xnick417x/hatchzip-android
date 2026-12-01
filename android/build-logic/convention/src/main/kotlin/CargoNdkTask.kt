@@ -44,6 +44,10 @@ abstract class CargoNdkTask @Inject constructor(
     @get:Input
     abstract val ndkVersion: Property<String>
 
+    // Part of the cache key, so an engine built before symbols were kept is never reused from the build cache.
+    @get:Input
+    val keepsSymbols: Boolean = true
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -66,6 +70,8 @@ abstract class CargoNdkTask @Inject constructor(
             args(args)
             environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.absolutePath)
             environment("ANDROID_NDK_ROOT", ndkDirectory.get().asFile.absolutePath)
+            // The workspace's release profile strips symbols, which suits the desktop builds. Android keeps them so Gradle can pack them into the App Bundle for Play's crash reports, then strips the libraries it ships itself.
+            environment("CARGO_PROFILE_RELEASE_STRIP", (!keepsSymbols).toString())
         }
         // cargo-ndk copies every .so in the target folder, which can include a dependency's own cdylib from an earlier build. Only the engine ships; its C++ runtime, for RAR, is linked into it (crates/android/build.rs).
         val wanted = setOf("libhatchzip_android.so")
