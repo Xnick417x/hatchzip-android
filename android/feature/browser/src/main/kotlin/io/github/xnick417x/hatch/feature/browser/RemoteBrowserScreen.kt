@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +75,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +111,7 @@ import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.files.mimeTypeOf
 import io.github.xnick417x.hatch.ui.components.Breadcrumbs
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
+import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.EditorLoaded
 import io.github.xnick417x.hatch.ui.components.EditorSource
 import io.github.xnick417x.hatch.ui.components.EmptyState
@@ -120,7 +122,6 @@ import io.github.xnick417x.hatch.ui.components.FileRow
 import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
 import io.github.xnick417x.hatch.ui.components.LazyGridFastScrollbar
 import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
-import io.github.xnick417x.hatch.ui.components.LoadingPane
 import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.StorageDestination
@@ -187,16 +188,19 @@ internal fun RemoteBrowserPane(
     val snackbar = externalSnackbar ?: localSnackbar
     val scope = rememberCoroutineScope()
     val formats = rememberFormats()
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
 
-    var currentPath by remember(serverId) { mutableStateOf(server?.initialPath?.takeIf { it.isNotBlank() }?.let(RemotePaths::normalize)) }
+    var currentPath by remember(serverId) {
+        mutableStateOf(BrowseMemory.remotePaths[serverId] ?: server?.initialPath?.takeIf { it.isNotBlank() }?.let(RemotePaths::normalize))
+    }
+    LaunchedEffect(serverId, currentPath) { currentPath?.let { BrowseMemory.remotePaths[serverId] = it } }
     var items by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
     var folderSummaries by remember { mutableStateOf<Map<String, RemoteFolderSummary>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The folder [items] and [error] belong to. Right after a folder change they still hold the last folder's, so the new one counts as loading until its own listing lands.
+    var listedPath by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
     var showNewFolder by remember { mutableStateOf(false) }
@@ -309,6 +313,7 @@ internal fun RemoteBrowserPane(
             loading = false
             refreshing = false
             error = "Server not found."
+            listedPath = activePath
             return@LaunchedEffect
         }
         if (!refreshing) loading = true
@@ -317,6 +322,7 @@ internal fun RemoteBrowserPane(
             val resolved = files.network.resolveInitialPath(srv)
             val start = resolved.getOrElse { err ->
                 error = err.message ?: "Could not connect to server."
+                listedPath = activePath
                 loading = false
                 refreshing = false
                 return@LaunchedEffect
@@ -327,6 +333,7 @@ internal fun RemoteBrowserPane(
         files.network.list(srv, targetPath, showHidden).fold(
             onSuccess = { listed ->
                 items = listed
+                listedPath = targetPath
                 val cached = HashMap<String, RemoteFolderSummary>()
                 for (entry in listed) {
                     if (entry.isDirectory) {
@@ -339,6 +346,7 @@ internal fun RemoteBrowserPane(
             },
             onFailure = {
                 error = it.message ?: "Could not list remote folder."
+                listedPath = targetPath
                 loading = false
                 refreshing = false
             },
@@ -738,288 +746,307 @@ internal fun RemoteBrowserPane(
                 val rowHorizontalPadding = if (compactPane) 6.dp else 12.dp
                 val rowIconGap = if (compactPane) 8.dp else 14.dp
                 val rowIconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize
-                when {
-                    loading -> LoadingPane(Modifier.fillMaxSize(), text = stringResource(R.string.browser_network_connecting))
-                    error != null -> EmptyState(
-                        icon = Icons.Outlined.ErrorOutline,
-                        title = stringResource(R.string.browser_error_title),
-                        body = error.orEmpty(),
-                        modifier = Modifier.fillMaxSize(),
-                        action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
-                    )
-                    items.isEmpty() -> Column(Modifier.fillMaxSize()) {
-                        if (showParentRow) {
-                            ParentFolderRow(
-                                minHeight = metrics.minHeight,
-                                verticalPadding = metrics.verticalPadding,
-                                iconSize = rowIconSize,
-                                horizontalPadding = rowHorizontalPadding,
-                                iconGap = rowIconGap,
-                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                val scrollMemory = remember(serverId) { BrowseMemory.remoteScroll.getOrPut(serverId) { HashMap() } }
+                val view = RemoteFolderView(activePath, items, loading || listedPath != activePath, error, folderSummaries)
+                FolderTransitionHost(view, keyOf = { it.path }, depthOf = { it.path.count { c -> c == '/' } }, loadingOf = { it.loading }, modifier = Modifier.fillMaxSize()) { folder ->
+                    // Each folder starts where it was left, so climbing back up lands where the person was.
+                    val saved = scrollMemory[folder.path] ?: ScrollPosition()
+                    val listState = remember { LazyListState(saved.index, saved.offset) }
+                    val gridState = remember { LazyGridState(saved.index, saved.offset) }
+                    val usesGrid = effectiveViewMode != ViewMode.LIST
+                    DisposableEffect(usesGrid) {
+                        val key = folder.path
+                        onDispose {
+                            scrollMemory[key] = if (usesGrid) {
+                                ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+                            } else {
+                                ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                            }
+                        }
+                    }
+                    when {
+                        folder.loading -> DelayedLoadingPane(text = stringResource(R.string.browser_network_connecting))
+                        folder.error != null -> EmptyState(
+                            icon = Icons.Outlined.ErrorOutline,
+                            title = stringResource(R.string.browser_error_title),
+                            body = folder.error.orEmpty(),
+                            modifier = Modifier.fillMaxSize(),
+                            action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
+                        )
+                        folder.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                            if (showParentRow) {
+                                ParentFolderRow(
+                                    minHeight = metrics.minHeight,
+                                    verticalPadding = metrics.verticalPadding,
+                                    iconSize = rowIconSize,
+                                    horizontalPadding = rowHorizontalPadding,
+                                    iconGap = rowIconGap,
+                                    onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                )
+                            }
+                            EmptyState(
+                                icon = Icons.Outlined.FolderOpen,
+                                title = stringResource(R.string.browser_empty_title),
+                                body = stringResource(R.string.browser_network_empty_folder),
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
-                        EmptyState(
-                            icon = Icons.Outlined.FolderOpen,
-                            title = stringResource(R.string.browser_empty_title),
-                            body = stringResource(R.string.browser_network_empty_folder),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
-                    else -> Box(Modifier.fillMaxSize()) {
-                        val titleStyle = when {
-                            compactPane -> MaterialTheme.typography.bodyMedium
-                            metrics.compactTitle -> MaterialTheme.typography.bodyMedium
-                            metrics.largeTitle -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.bodyLarge
-                        }
-                        val openRemoteItem: (RemoteFileItem) -> Unit = { item ->
-                            if (item.isDirectory) {
-                                currentPath = item.path
-                            } else {
+                        else -> Box(Modifier.fillMaxSize()) {
+                            val titleStyle = when {
+                                compactPane -> MaterialTheme.typography.bodyMedium
+                                metrics.compactTitle -> MaterialTheme.typography.bodyMedium
+                                metrics.largeTitle -> MaterialTheme.typography.titleMedium
+                                else -> MaterialTheme.typography.bodyLarge
+                            }
+                            val openRemoteItem: (RemoteFileItem) -> Unit = { item ->
+                                if (item.isDirectory) {
+                                    currentPath = item.path
+                                } else {
+                                    val srv = server
+                                    if (srv != null) {
+                                        scope.launch {
+                                            busy = true
+                                            files.network.downloadToCache(srv, item, context.cacheDir).fold(
+                                                onSuccess = { downloaded ->
+                                                    when {
+                                                        isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
+                                                        isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
+                                                        !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) ->
+                                                            snackbar.showFastSnackbar(msgNoApp)
+                                                    }
+                                                },
+                                                onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
+                                            )
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            }
+                            val downloadAndAct: (RemoteFileItem, (File) -> Unit) -> Unit = { item, action ->
                                 val srv = server
                                 if (srv != null) {
                                     scope.launch {
                                         busy = true
                                         files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                            onSuccess = { downloaded ->
-                                                when {
-                                                    isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
-                                                    isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
-                                                    !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) ->
-                                                        snackbar.showFastSnackbar(msgNoApp)
-                                                }
-                                            },
+                                            onSuccess = { downloaded -> action(downloaded) },
                                             onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
                                         )
                                         busy = false
                                     }
                                 }
                             }
-                        }
-                        val downloadAndAct: (RemoteFileItem, (File) -> Unit) -> Unit = { item, action ->
-                            val srv = server
-                            if (srv != null) {
-                                scope.launch {
-                                    busy = true
-                                    files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                        onSuccess = { downloaded -> action(downloaded) },
-                                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
-                                    )
-                                    busy = false
-                                }
-                            }
-                        }
-                        when (effectiveViewMode) {
-                            ViewMode.GRID -> {
-                                val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
-                                val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
-                                LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(cell),
-                                    state = gridState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up") {
-                                            ParentFolderGridCell(
-                                                cellSize = cell,
-                                                compact = compact,
-                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
-                                            )
+                            when (effectiveViewMode) {
+                                ViewMode.GRID -> {
+                                    val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
+                                    val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Adaptive(cell),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up") {
+                                                ParentFolderGridCell(
+                                                    cellSize = cell,
+                                                    compact = compact,
+                                                    onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                                )
+                                            }
+                                        }
+                                        items(folder.items, key = { it.path }) { item ->
+                                            var menu by remember { mutableStateOf(false) }
+                                            val subtitle = if (compact) "" else remoteSubtitle(item, folder.summaries[item.path], formats)
+                                            Box {
+                                                FileGridCell(
+                                                    title = item.name,
+                                                    subtitle = subtitle,
+                                                    selected = false,
+                                                    compact = compact,
+                                                    onClick = { openRemoteItem(item) },
+                                                    onLongClick = { menu = true },
+                                                    thumbnail = { FileIcon(item.kind, size = cell * 0.58f) },
+                                                )
+                                                RemoteItemDropdown(
+                                                    expanded = menu,
+                                                    onDismiss = { menu = false },
+                                                    item = item,
+                                                    directDualPane = directDualPane,
+                                                    onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                    onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                    onOpenWith = {
+                                                        downloadAndAct(item) { downloaded ->
+                                                            if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                                scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                            }
+                                                        }
+                                                    },
+                                                    onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                    onCopy = { handleCopyAction(item) },
+                                                    onCut = { handleCutAction(item) },
+                                                    onCopyTo = { transferTarget = item to false },
+                                                    onMoveTo = { transferTarget = item to true },
+                                                    onProperties = { propertiesTarget = item },
+                                                    onRename = { renameTarget = item },
+                                                    onDelete = { deleteTarget = item },
+                                                )
+                                            }
                                         }
                                     }
-                                    items(items, key = { it.path }) { item ->
-                                        var menu by remember { mutableStateOf(false) }
-                                        val subtitle = if (compact) "" else remoteSubtitle(item, folderSummaries[item.path], formats)
-                                        Box {
-                                            FileGridCell(
+                                    LazyGridFastScrollbar(
+                                        state = gridState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
+                                }
+                                ViewMode.DUAL_LIST -> {
+                                    val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(2),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
+                                                ParentFolderRow(
+                                                    minHeight = metrics.minHeight,
+                                                    verticalPadding = metrics.verticalPadding,
+                                                    iconSize = dualIconSize,
+                                                    horizontalPadding = 8.dp,
+                                                    iconGap = 10.dp,
+                                                    onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                                )
+                                            }
+                                        }
+                                        items(folder.items, key = { it.path }) { item ->
+                                            var menu by remember { mutableStateOf(false) }
+                                            val subtitle = remoteSubtitle(item, folder.summaries[item.path], formats)
+                                            FileRow(
                                                 title = item.name,
                                                 subtitle = subtitle,
                                                 selected = false,
-                                                compact = compact,
-                                                onClick = { openRemoteItem(item) },
-                                                onLongClick = { menu = true },
-                                                thumbnail = { FileIcon(item.kind, size = cell * 0.58f) },
-                                            )
-                                            RemoteItemDropdown(
-                                                expanded = menu,
-                                                onDismiss = { menu = false },
-                                                item = item,
-                                                directDualPane = directDualPane,
-                                                onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
-                                                onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
-                                                onOpenWith = {
-                                                    downloadAndAct(item) { downloaded ->
-                                                        if (!files.opener.openWith(downloaded.path, "*/*")) {
-                                                            scope.launch { snackbar.showFastSnackbar(msgNoApp) }
-                                                        }
-                                                    }
-                                                },
-                                                onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
-                                                onCopy = { handleCopyAction(item) },
-                                                onCut = { handleCutAction(item) },
-                                                onCopyTo = { transferTarget = item to false },
-                                                onMoveTo = { transferTarget = item to true },
-                                                onProperties = { propertiesTarget = item },
-                                                onRename = { renameTarget = item },
-                                                onDelete = { deleteTarget = item },
-                                            )
-                                        }
-                                    }
-                                }
-                                LazyGridFastScrollbar(
-                                    state = gridState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
-                            }
-                            ViewMode.DUAL_LIST -> {
-                                val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(2),
-                                    state = gridState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
-                                            ParentFolderRow(
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
-                                                iconSize = dualIconSize,
                                                 horizontalPadding = 8.dp,
                                                 iconGap = 10.dp,
-                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                                titleStyle = MaterialTheme.typography.bodyMedium,
+                                                onClick = { openRemoteItem(item) },
+                                                onLongClick = { menu = true },
+                                                leading = { FileIcon(item.kind, size = dualIconSize) },
+                                                trailing = {
+                                                    Box {
+                                                        IconButton(onClick = { menu = true }) {
+                                                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+                                                        }
+                                                        RemoteItemDropdown(
+                                                            expanded = menu,
+                                                            onDismiss = { menu = false },
+                                                            item = item,
+                                                            directDualPane = directDualPane,
+                                                            onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                            onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                            onOpenWith = {
+                                                                downloadAndAct(item) { downloaded ->
+                                                                    if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                                        scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                                    }
+                                                                }
+                                                            },
+                                                            onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                            onCopy = { handleCopyAction(item) },
+                                                            onCut = { handleCutAction(item) },
+                                                            onCopyTo = { transferTarget = item to false },
+                                                            onMoveTo = { transferTarget = item to true },
+                                                            onProperties = { propertiesTarget = item },
+                                                            onRename = { renameTarget = item },
+                                                            onDelete = { deleteTarget = item },
+                                                        )
+                                                    }
+                                                },
                                             )
                                         }
                                     }
-                                    items(items, key = { it.path }) { item ->
-                                        var menu by remember { mutableStateOf(false) }
-                                        val subtitle = remoteSubtitle(item, folderSummaries[item.path], formats)
-                                        FileRow(
-                                            title = item.name,
-                                            subtitle = subtitle,
-                                            selected = false,
-                                            minHeight = metrics.minHeight,
-                                            verticalPadding = metrics.verticalPadding,
-                                            horizontalPadding = 8.dp,
-                                            iconGap = 10.dp,
-                                            titleStyle = MaterialTheme.typography.bodyMedium,
-                                            onClick = { openRemoteItem(item) },
-                                            onLongClick = { menu = true },
-                                            leading = { FileIcon(item.kind, size = dualIconSize) },
-                                            trailing = {
-                                                Box {
-                                                    IconButton(onClick = { menu = true }) {
-                                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
-                                                    }
-                                                    RemoteItemDropdown(
-                                                        expanded = menu,
-                                                        onDismiss = { menu = false },
-                                                        item = item,
-                                                        directDualPane = directDualPane,
-                                                        onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
-                                                        onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
-                                                        onOpenWith = {
-                                                            downloadAndAct(item) { downloaded ->
-                                                                if (!files.opener.openWith(downloaded.path, "*/*")) {
-                                                                    scope.launch { snackbar.showFastSnackbar(msgNoApp) }
-                                                                }
-                                                            }
-                                                        },
-                                                        onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
-                                                        onCopy = { handleCopyAction(item) },
-                                                        onCut = { handleCutAction(item) },
-                                                        onCopyTo = { transferTarget = item to false },
-                                                        onMoveTo = { transferTarget = item to true },
-                                                        onProperties = { propertiesTarget = item },
-                                                        onRename = { renameTarget = item },
-                                                        onDelete = { deleteTarget = item },
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
+                                    LazyGridFastScrollbar(
+                                        state = gridState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
                                 }
-                                LazyGridFastScrollbar(
-                                    state = gridState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
-                            }
-                            ViewMode.LIST -> {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up") {
-                                            ParentFolderRow(
+                                ViewMode.LIST -> {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up") {
+                                                ParentFolderRow(
+                                                    minHeight = metrics.minHeight,
+                                                    verticalPadding = metrics.verticalPadding,
+                                                    iconSize = rowIconSize,
+                                                    horizontalPadding = rowHorizontalPadding,
+                                                    iconGap = rowIconGap,
+                                                    onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                                )
+                                            }
+                                        }
+                                        items(folder.items, key = { it.path }) { item ->
+                                            var menu by remember { mutableStateOf(false) }
+                                            val subtitle = remoteSubtitle(item, folder.summaries[item.path], formats)
+                                            FileRow(
+                                                title = item.name,
+                                                subtitle = subtitle,
+                                                selected = false,
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
-                                                iconSize = rowIconSize,
                                                 horizontalPadding = rowHorizontalPadding,
                                                 iconGap = rowIconGap,
-                                                onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                                titleStyle = titleStyle,
+                                                onClick = { openRemoteItem(item) },
+                                                onLongClick = { menu = true },
+                                                leading = { FileIcon(item.kind, size = rowIconSize) },
+                                                trailing = {
+                                                    Box {
+                                                        IconButton(onClick = { menu = true }) {
+                                                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+                                                        }
+                                                        RemoteItemDropdown(
+                                                            expanded = menu,
+                                                            onDismiss = { menu = false },
+                                                            item = item,
+                                                            directDualPane = directDualPane,
+                                                            onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
+                                                            onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
+                                                            onOpenWith = {
+                                                                downloadAndAct(item) { downloaded ->
+                                                                    if (!files.opener.openWith(downloaded.path, "*/*")) {
+                                                                        scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                                                    }
+                                                                }
+                                                            },
+                                                            onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
+                                                            onCopy = { handleCopyAction(item) },
+                                                            onCut = { handleCutAction(item) },
+                                                            onCopyTo = { transferTarget = item to false },
+                                                            onMoveTo = { transferTarget = item to true },
+                                                            onProperties = { propertiesTarget = item },
+                                                            onRename = { renameTarget = item },
+                                                            onDelete = { deleteTarget = item },
+                                                        )
+                                                    }
+                                                },
                                             )
                                         }
                                     }
-                                    items(items, key = { it.path }) { item ->
-                                        var menu by remember { mutableStateOf(false) }
-                                        val subtitle = remoteSubtitle(item, folderSummaries[item.path], formats)
-                                        FileRow(
-                                            title = item.name,
-                                            subtitle = subtitle,
-                                            selected = false,
-                                            minHeight = metrics.minHeight,
-                                            verticalPadding = metrics.verticalPadding,
-                                            horizontalPadding = rowHorizontalPadding,
-                                            iconGap = rowIconGap,
-                                            titleStyle = titleStyle,
-                                            onClick = { openRemoteItem(item) },
-                                            onLongClick = { menu = true },
-                                            leading = { FileIcon(item.kind, size = rowIconSize) },
-                                            trailing = {
-                                                Box {
-                                                    IconButton(onClick = { menu = true }) {
-                                                        Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
-                                                    }
-                                                    RemoteItemDropdown(
-                                                        expanded = menu,
-                                                        onDismiss = { menu = false },
-                                                        item = item,
-                                                        directDualPane = directDualPane,
-                                                        onViewHtml = { downloadAndAct(item) { editorTarget = Triple(item, it, true) } },
-                                                        onEditText = { downloadAndAct(item) { editorTarget = Triple(item, it, false) } },
-                                                        onOpenWith = {
-                                                            downloadAndAct(item) { downloaded ->
-                                                                if (!files.opener.openWith(downloaded.path, "*/*")) {
-                                                                    scope.launch { snackbar.showFastSnackbar(msgNoApp) }
-                                                                }
-                                                            }
-                                                        },
-                                                        onShare = { downloadAndAct(item) { files.opener.share(listOf(it.path)) } },
-                                                        onCopy = { handleCopyAction(item) },
-                                                        onCut = { handleCutAction(item) },
-                                                        onCopyTo = { transferTarget = item to false },
-                                                        onMoveTo = { transferTarget = item to true },
-                                                        onProperties = { propertiesTarget = item },
-                                                        onRename = { renameTarget = item },
-                                                        onDelete = { deleteTarget = item },
-                                                    )
-                                                }
-                                            },
-                                        )
-                                    }
+                                    LazyListFastScrollbar(
+                                        state = listState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
                                 }
-                                LazyListFastScrollbar(
-                                    state = listState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
                             }
                         }
                     }
@@ -1450,3 +1477,12 @@ private fun RemotePropRow(label: String, value: String, trailing: (@Composable (
         trailing?.invoke()
     }
 }
+
+// One remote folder as its body draws it, kept per folder so a leaving folder still shows its own items while it animates out.
+private data class RemoteFolderView(
+    val path: String,
+    val items: List<RemoteFileItem>,
+    val loading: Boolean,
+    val error: String?,
+    val summaries: Map<String, RemoteFolderSummary>,
+)

@@ -3,8 +3,8 @@ package io.github.xnick417x.hatch.feature.browser
 import android.content.res.Resources
 import io.github.xnick417x.hatch.files.NameProblem
 
-// A snackbar's text and, when it has one, its action label.
-internal data class SnackText(val text: String, val action: String? = null)
+// A snackbar's text, its action label when it has one, and a second action shown before it.
+internal data class SnackText(val text: String, val action: String? = null, val secondary: String? = null)
 
 internal fun nameProblemText(res: Resources, problem: NameProblem): String = res.getString(
     when (problem) {
@@ -68,6 +68,12 @@ internal fun messageText(res: Resources, message: BrowserMessage): SnackText = w
     is BrowserMessage.Compressed -> SnackText(
         res.getString(R.string.browser_msg_compressed, nameOf(message.zipPath)),
         res.getString(R.string.browser_action_show),
+        res.getString(R.string.browser_action_open),
+    )
+    is BrowserMessage.Extracted -> SnackText(
+        res.getString(R.string.browser_msg_extracted_into, nameOf(message.folder)),
+        res.getString(R.string.browser_action_show),
+        res.getString(R.string.browser_action_open),
     )
     is BrowserMessage.PartlyFailed -> SnackText(partlyFailedText(res, message.kind, message.errors), res.getString(R.string.browser_action_details))
     is BrowserMessage.Failed -> SnackText(failedText(res, message.kind, message.reason))

@@ -1,6 +1,10 @@
 package io.github.xnick417x.hatch.feature.browser
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -29,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -50,9 +54,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xnick417x.hatch.data.ViewMode
-import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
+import io.github.xnick417x.hatch.ui.components.HatchSnackbarHost
+import io.github.xnick417x.hatch.ui.components.SnackbarChoice
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
+import io.github.xnick417x.hatch.ui.components.showTwoActionSnackbar
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Wires a [BrowserViewModel] to the stateless pane and routes its events.
@@ -125,6 +133,14 @@ internal fun BrowserPane(
                 is BrowserEffect.OpenPackXapk -> packXapkTarget.value = effect.apkPaths to effect.obbPaths
                 is BrowserEffect.Show -> launch {
                     val text = messageText(res, effect.message)
+                    if (text.action != null && text.secondary != null) {
+                        when (snackbar.showTwoActionSnackbar(text.text, text.action, text.secondary)) {
+                            SnackbarChoice.PRIMARY -> vm.onMessageAction(effect.message)
+                            SnackbarChoice.SECONDARY -> vm.onMessageSecondaryAction(effect.message)
+                            SnackbarChoice.DISMISSED -> Unit
+                        }
+                        return@launch
+                    }
                     val result = snackbar.showFastSnackbar(
                         message = text.text,
                         actionLabel = text.action,
@@ -145,22 +161,6 @@ internal fun BrowserPane(
 
     BackHandler(enabled = active && (state.selecting || state.canGoUp || state.dialog is BrowserDialog.Properties || onExitRoot != null)) {
         if (!vm.back()) onExitRoot?.invoke()
-    }
-
-    // Each folder gets its own scroll state, seeded from where it was left, so climbing back up lands where the person was.
-    val listState = remember(displayState.path) { vm.scrollFor(displayState.path).let { LazyListState(it.index, it.offset) } }
-    val gridState = remember(displayState.path) { vm.scrollFor(displayState.path).let { LazyGridState(it.index, it.offset) } }
-    val usesGrid = displayState.settings.viewMode != ViewMode.LIST
-    DisposableEffect(displayState.path, usesGrid) {
-        val p = displayState.path
-        onDispose {
-            val position = if (usesGrid) {
-                ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
-            } else {
-                ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-            }
-            vm.saveScroll(p, position)
-        }
     }
 
     val compressFallback = stringResource(R.string.browser_compress_fallback)
@@ -249,8 +249,8 @@ internal fun BrowserPane(
     BrowserPaneContent(
         state = displayState,
         properties = properties,
-        listState = listState,
-        gridState = gridState,
+        scrollFor = vm::scrollFor,
+        saveScroll = vm::saveScroll,
         snackbar = snackbar,
         active = active,
         dualPane = other != null,
@@ -424,8 +424,8 @@ private fun handleKey(e: KeyEvent, state: BrowserUiState, onEvent: (PaneEvent) -
 internal fun BrowserPaneContent(
     state: BrowserUiState,
     properties: PropertiesState?,
-    listState: LazyListState,
-    gridState: LazyGridState,
+    scrollFor: (String) -> ScrollPosition,
+    saveScroll: (String, ScrollPosition) -> Unit,
     snackbar: SnackbarHostState,
     active: Boolean,
     dualPane: Boolean,
@@ -440,14 +440,13 @@ internal fun BrowserPaneContent(
     onSwitchLocation: (() -> Unit)? = null,
     showSnackbarHost: Boolean = true,
 ) {
-    val showParentRow = directDualPane && state.canGoUp
-    LaunchedEffect(state.reveal, state.items) {
-        val target = state.reveal ?: return@LaunchedEffect
-        val index = state.items.indexOfFirst { it.path == target }
-        if (index < 0) return@LaunchedEffect
-        val at = index + headerCount(state, showParentRow)
-        if (state.settings.viewMode != ViewMode.LIST) gridState.animateScrollToItem(at) else listState.animateScrollToItem(at)
-        onEvent(PaneEvent.Revealed)
+    // Keeps the last folder on screen for a moment while the next one lists, so a quick change goes straight from one listing to the other with no spinner between them.
+    var shown by remember { mutableStateOf(state) }
+    val holdUntil = remember(state.path) { SystemClock.uptimeMillis() + LOADING_HOLD_MS }
+    LaunchedEffect(state, holdUntil) {
+        val leaving = state.path != shown.path && shown.content != FolderContent.Loading
+        if (leaving && state.content == FolderContent.Loading) delay(holdUntil - SystemClock.uptimeMillis())
+        shown = state
     }
 
     // Keyboard shortcuts need focus inside the pane, which touch alone never gives it.
@@ -491,7 +490,7 @@ internal fun BrowserPaneContent(
             },
             bottomBar = { PaneBottom(state, wide, dualPane, insets, onEvent, directDualPane = directDualPane, compactPane = compactPane) },
             floatingActionButton = { PaneFab(state, onEvent, compactPane = compactPane) },
-            snackbarHost = { if (showSnackbarHost && active) SnackbarHost(snackbar) },
+            snackbarHost = { if (showSnackbarHost && active) HatchSnackbarHost(snackbar) },
         ) { padding ->
             Row(Modifier.padding(padding).fillMaxSize()) {
                 PullToRefreshBox(
@@ -499,28 +498,21 @@ internal fun BrowserPaneContent(
                     onRefresh = { onEvent(PaneEvent.Refresh) },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) {
-                    when (val content = state.content) {
-                        FolderContent.Loading -> LoadingPane(text = stringResource(R.string.browser_loading))
-                        is FolderContent.Failed -> FailedFolder(content, state.canGoUp, onEvent)
-                        FolderContent.Ready -> if (state.items.isEmpty()) {
-                            EmptyFolder(
-                                state = state,
-                                showParentRow = showParentRow,
-                                compactPane = compactPane,
-                                onGoUp = { onEvent(PaneEvent.GoUp) },
-                            )
-                        } else {
-                            FolderListing(
-                                state = state,
-                                listState = listState,
-                                gridState = gridState,
-                                dualPane = dualPane,
-                                onEvent = onEvent,
-                                showParentRow = showParentRow,
-                                compactPane = compactPane,
-                                directDualPane = directDualPane,
-                            )
-                        }
+                    AnimatedContent(
+                        targetState = shown,
+                        contentKey = { it.path },
+                        transitionSpec = { folderTransition(folderDirection(initialState.path, targetState.path)) },
+                        label = "folder",
+                    ) { folder ->
+                        FolderBody(
+                            folder = folder,
+                            scrollFor = scrollFor,
+                            saveScroll = saveScroll,
+                            dualPane = dualPane,
+                            directDualPane = directDualPane,
+                            compactPane = compactPane,
+                            onEvent = onEvent,
+                        )
                     }
                 }
                 if (panel) {
@@ -538,4 +530,78 @@ internal fun BrowserPaneContent(
         }
         PaneDialogs(state, properties, propertiesInPanel = panel, checks = checks, onEvent = onEvent)
     }
+}
+
+
+// One folder's listing. A leaving folder keeps the state it had, so it slides out showing its own items, not the next folder's.
+@Composable
+private fun FolderBody(
+    folder: BrowserUiState,
+    scrollFor: (String) -> ScrollPosition,
+    saveScroll: (String, ScrollPosition) -> Unit,
+    dualPane: Boolean,
+    directDualPane: Boolean,
+    compactPane: Boolean,
+    onEvent: (PaneEvent) -> Unit,
+) {
+    val showParentRow = directDualPane && folder.canGoUp
+    // Each folder gets its own scroll state, seeded from where it was left, so climbing back up lands where the person was.
+    val listState = remember { scrollFor(folder.path).let { LazyListState(it.index, it.offset) } }
+    val gridState = remember { scrollFor(folder.path).let { LazyGridState(it.index, it.offset) } }
+    val usesGrid = folder.settings.viewMode != ViewMode.LIST
+    DisposableEffect(usesGrid) {
+        val p = folder.path
+        onDispose {
+            val position = if (usesGrid) {
+                ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+            } else {
+                ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            }
+            saveScroll(p, position)
+        }
+    }
+    LaunchedEffect(folder.reveal, folder.items) {
+        val target = folder.reveal ?: return@LaunchedEffect
+        val index = folder.items.indexOfFirst { it.path == target }
+        if (index < 0) return@LaunchedEffect
+        val at = index + headerCount(folder, showParentRow)
+        if (usesGrid) gridState.animateScrollToItem(at) else listState.animateScrollToItem(at)
+        onEvent(PaneEvent.Revealed)
+    }
+    Crossfade(targetState = folder.content == FolderContent.Loading, animationSpec = tween(150), label = "loading") { loading ->
+        if (loading) {
+            DelayedLoadingPane(text = stringResource(R.string.browser_loading))
+            return@Crossfade
+        }
+        when (val content = folder.content) {
+            FolderContent.Loading -> Unit
+            is FolderContent.Failed -> FailedFolder(content, folder.canGoUp, onEvent)
+            FolderContent.Ready -> if (folder.items.isEmpty()) {
+                EmptyFolder(
+                    state = folder,
+                    showParentRow = showParentRow,
+                    compactPane = compactPane,
+                    onGoUp = { onEvent(PaneEvent.GoUp) },
+                )
+            } else {
+                FolderListing(
+                    state = folder,
+                    listState = listState,
+                    gridState = gridState,
+                    dualPane = dualPane,
+                    onEvent = onEvent,
+                    showParentRow = showParentRow,
+                    compactPane = compactPane,
+                    directDualPane = directDualPane,
+                )
+            }
+        }
+    }
+}
+
+// 1 into a subfolder, -1 up to an ancestor, 0 for a jump elsewhere.
+private fun folderDirection(from: String, to: String): Int = when {
+    to.startsWith(from.trimEnd('/') + "/") -> 1
+    from.startsWith(to.trimEnd('/') + "/") -> -1
+    else -> 0
 }

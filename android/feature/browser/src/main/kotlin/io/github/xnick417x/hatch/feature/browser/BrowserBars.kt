@@ -713,7 +713,8 @@ internal fun PaneBottom(
 
 @Composable
 internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit, compactPane: Boolean = false) {
-    if (state.selecting || state.content !is FolderContent.Ready) return
+    // Loading keeps the buttons: readOnly still holds the last listed folder's answer, so quick in and out of folders doesn't blink them away and back.
+    if (state.selecting || state.content is FolderContent.Failed) return
     val clip = state.clip
     if (clip != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -736,7 +737,7 @@ internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit, compac
         }
         return
     }
-    if (!state.writable) return
+    if (state.readOnly != null) return
     var open by remember { mutableStateOf(false) }
     Box {
         if (compactPane) {

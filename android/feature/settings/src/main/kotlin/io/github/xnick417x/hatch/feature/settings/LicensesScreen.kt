@@ -56,7 +56,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.xnick417x.hatch.engine.EngineGraph
 import io.github.xnick417x.hatch.ui.components.EmptyState
-import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.WindowLayout
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import io.github.xnick417x.hatch.ui.components.webIntent
@@ -149,7 +149,7 @@ fun LicensesContent(
     ) { padding ->
         val body = Modifier.padding(padding).fillMaxSize()
         when {
-            state.loading -> LoadingPane(body)
+            state.loading -> DelayedLoadingPane(body)
             layout.isCompact -> if (selected != null) {
                 LicenseDetail(selected, state.document, onRetry, onOpenLink, body)
             } else {
@@ -219,7 +219,7 @@ private fun LicenseDetail(
     modifier: Modifier,
 ) {
     when (document) {
-        LicenseDocument.None, LicenseDocument.Loading -> LoadingPane(modifier)
+        LicenseDocument.None, LicenseDocument.Loading -> DelayedLoadingPane(modifier)
         LicenseDocument.Failed -> EmptyState(
             icon = Icons.Outlined.ErrorOutline,
             title = stringResource(R.string.settings_license_load_failed),

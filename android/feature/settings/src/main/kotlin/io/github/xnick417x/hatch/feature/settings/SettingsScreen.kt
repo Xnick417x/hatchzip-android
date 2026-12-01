@@ -103,7 +103,7 @@ import io.github.xnick417x.hatch.data.DualPane
 import io.github.xnick417x.hatch.data.ThemeMode
 import io.github.xnick417x.hatch.engine.EngineGraph
 import io.github.xnick417x.hatch.ui.components.EmptyState
-import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.SectionHeader
 import io.github.xnick417x.hatch.ui.components.WindowLayout
 import io.github.xnick417x.hatch.ui.components.notificationSettingsIntent
@@ -334,7 +334,7 @@ fun SettingsContent(
     ) { padding ->
         val body = Modifier.padding(padding).fillMaxSize()
         when {
-            state.loading -> LoadingPane(body)
+            state.loading -> DelayedLoadingPane(body)
             state.loadFailed -> EmptyState(
                 icon = Icons.Outlined.ErrorOutline,
                 title = stringResource(R.string.settings_load_failed_title),

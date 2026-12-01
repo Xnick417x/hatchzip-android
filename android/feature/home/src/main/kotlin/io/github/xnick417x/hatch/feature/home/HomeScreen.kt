@@ -61,7 +61,7 @@ import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.ui.components.AllFilesAccessCard
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.EmptyState
-import io.github.xnick417x.hatch.ui.components.LoadingPane
+import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.WidthClass
@@ -242,7 +242,7 @@ fun HomeContent(
         val inner = Modifier.padding(padding).fillMaxSize()
         when {
             state.error != null -> ErrorPane(state.error, actions.retry, inner)
-            state.loading -> LoadingPane(inner)
+            state.loading -> DelayedLoadingPane(inner)
             else -> Box(inner) {
                 HomeBody(state = state, hasAccess = hasAccess, layout = layout, actions = actions, scrollModifier = listScroll)
             }

@@ -1,5 +1,8 @@
 package io.github.xnick417x.hatch.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.xnick417x.hatch.ui.R
+import kotlinx.coroutines.delay
 
 // Shown when a list is empty or a screen has nothing to show yet.
 @Composable
@@ -88,6 +92,19 @@ fun LoadingPane(modifier: Modifier = Modifier, text: String? = null, fraction: F
             }
             if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+// A spinner that stays hidden for its first 400 ms and then fades in, so quick loads never flash one. Past about that point people notice a wait, which is when the spinner helps.
+@Composable
+fun DelayedLoadingPane(modifier: Modifier = Modifier, text: String? = null) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(400L)
+        visible = true
+    }
+    AnimatedVisibility(visible = visible, enter = fadeIn(tween(200)), modifier = modifier.fillMaxSize()) {
+        LoadingPane(text = text)
     }
 }
 

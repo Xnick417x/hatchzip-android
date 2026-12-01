@@ -11,6 +11,8 @@ import io.github.xnick417x.hatch.data.SettingsRepository
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.EngineGraph
+import io.github.xnick417x.hatch.engine.TaskEvent
+import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRepository
 import io.github.xnick417x.hatch.engine.TaskRequest
 import io.github.xnick417x.hatch.files.AndroidAppStorageRepository
@@ -128,6 +130,9 @@ internal class BrowserViewModel(
     // Operations this pane started; only those get a snackbar here.
     private val mine = HashSet<Long>()
 
+    // Extractions this pane started, so only those announce themselves when done.
+    private val mineTasks = HashSet<Long>()
+
     private var loadJob: Job? = null
     private var countJob: Job? = null
     private var folderSizeJob: Job? = null
@@ -164,6 +169,7 @@ internal class BrowserViewModel(
                 .collect { op -> _state.update { it.copy(activeOperation = op) } }
         }
         viewModelScope.launch { operations.finished.collect(::onFinished) }
+        viewModelScope.launch { deps.tasks.finished.collect(::onTaskFinished) }
         viewModelScope.launch { path.flatMapLatest { files.watch(it) }.collect { refresh(silent = true) } }
         viewModelScope.launch {
             // What is busy changes when an extraction or operation starts or ends, not with every progress tick, so only those moments trigger a recount.
@@ -541,6 +547,7 @@ internal class BrowserViewModel(
     fun paste() {
         val s = _state.value
         val clip = s.clip ?: return
+        if (s.content == FolderContent.Loading) return
         if (!s.writable) {
             show(BrowserMessage.ReadOnly)
             return
@@ -754,6 +761,8 @@ internal class BrowserViewModel(
     // [defaultName] is the localized "New folder" or "New file", made unique here.
     fun requestNew(folder: Boolean, defaultName: String) {
         val s = _state.value
+        // The New button stays up while a folder loads; a tap then waits for the listing instead of calling the folder read only.
+        if (s.content == FolderContent.Loading) return
         if (!s.writable) {
             show(BrowserMessage.ReadOnly)
             return
@@ -1041,7 +1050,7 @@ internal class BrowserViewModel(
                 enqueue(FileOperation.ExtractExtra(a.path, target))
             } else {
                 coreCount++
-                deps.tasks.submit(
+                mineTasks += deps.tasks.submit(
                     TaskRequest.Extract(
                         archive = a.path,
                         output = target,
@@ -1092,7 +1101,7 @@ internal class BrowserViewModel(
                 enqueue(FileOperation.ExtractExtra(a.path, destination))
             } else {
                 coreCount++
-                deps.tasks.submit(
+                mineTasks += deps.tasks.submit(
                     TaskRequest.Extract(
                         archive = a.path,
                         output = destination,
@@ -1188,10 +1197,37 @@ internal class BrowserViewModel(
                 navigate(folder)
                 _state.update { it.copy(reveal = message.zipPath) }
             }
+            is BrowserMessage.Extracted -> {
+                val parent = parentOf(message.folder)
+                if (parent == null) {
+                    navigate(message.folder)
+                } else {
+                    navigate(parent)
+                    _state.update { it.copy(reveal = message.folder) }
+                }
+            }
             is BrowserMessage.PartlyFailed ->
                 _state.update { it.copy(dialog = BrowserDialog.ErrorDetails(message.kind, message.errors)) }
             else -> Unit
         }
+    }
+
+    // The snackbar's second action, drawn before the main one, was pressed for [message].
+    fun onMessageSecondaryAction(message: BrowserMessage) {
+        when (message) {
+            is BrowserMessage.Compressed -> openArchive(message.zipPath)
+            is BrowserMessage.Extracted -> navigate(message.folder)
+            else -> Unit
+        }
+    }
+
+    // With "Open when done" on, the app already opens the folder, so the banner would only repeat it.
+    private fun onTaskFinished(event: TaskEvent) {
+        val task = event.task
+        if (!mineTasks.remove(task.id)) return
+        val output = task.output ?: return
+        if (task.phase != TaskPhase.EXTRACTED || _state.value.settings.openWhenDone) return
+        show(BrowserMessage.Extracted(output))
     }
 
     private fun show(message: BrowserMessage) {

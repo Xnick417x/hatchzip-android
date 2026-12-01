@@ -160,6 +160,9 @@ internal sealed interface BrowserMessage {
     // "Show" opens the folder holding it.
     data class Compressed(val zipPath: String) : BrowserMessage
 
+    // An extraction this pane started finished; "Open" goes into [folder], "Show" points it out in its parent.
+    data class Extracted(val folder: String) : BrowserMessage
+
     // Some items failed while the rest went on; "Details" lists them.
     data class PartlyFailed(val kind: OperationKind, val errors: List<String>) : BrowserMessage
     data class Failed(val kind: OperationKind, val reason: String?) : BrowserMessage
