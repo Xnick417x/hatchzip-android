@@ -1,0 +1,6 @@
+- Smooth, fast animations when opening and leaving folders, in every browser
+- App Storage and FTP/SFTP remember your folder and scroll position
+- New Open button after compressing: jump straight into the new archive
+- New banner after extracting, with Open and Show
+- Loading spinners only appear when something is actually slow
+- Fixed the New file/folder button flickering when moving between folders
