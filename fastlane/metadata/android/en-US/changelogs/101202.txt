@@ -1,0 +1,1 @@
+- Includes native debug symbols for Google Play, so crash reports from the Play Store show where a problem happened
