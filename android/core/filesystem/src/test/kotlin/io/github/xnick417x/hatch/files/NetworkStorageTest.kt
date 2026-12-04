@@ -1,6 +1,7 @@
 package io.github.xnick417x.hatch.files
 
 import java.io.File
+import java.net.InetAddress
 import java.net.ServerSocket
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -73,6 +74,42 @@ class NetworkStorageTest {
     }
 
     @Test
+    fun localFtpServerServesOnlyLanInterfaces() {
+        val wifi = InetAddress.getByName("192.168.1.20")
+        val hotspot = InetAddress.getByName("10.42.0.1")
+        val ethernet = InetAddress.getByName("172.16.5.9")
+        val candidates = listOf(
+            "rmnet_data0" to InetAddress.getByName("10.1.2.3"),
+            "ccmni1" to InetAddress.getByName("192.168.200.2"),
+            "v4-rmnet_data0" to InetAddress.getByName("192.0.0.4"),
+            "tun0" to InetAddress.getByName("10.8.0.2"),
+            "wlan0" to InetAddress.getByName("100.70.1.2"),
+            "wlan0" to InetAddress.getByName("8.8.4.4"),
+            "wlan0" to InetAddress.getByName("fe80::1"),
+            "eth0" to ethernet,
+            "swlan0" to hotspot,
+            "wlan0" to wifi,
+        )
+        assertEquals(listOf("10.42.0.1", "192.168.1.20", "172.16.5.9"), LocalFtpServer.pickLanAddresses(candidates))
+        assertTrue(LocalFtpServer.pickLanAddresses(candidates.take(4)).isEmpty())
+        assertFalse(LocalFtpServer.isLanInterface("rmnet_data0"))
+        assertTrue(LocalFtpServer.isLanInterface("ap0"))
+    }
+
+    @Test
+    fun localFtpServerRefusesToStartWithoutLan() {
+        val root = temp.newFolder("ftp_nolan")
+        var lastError: String? = null
+        val server = LocalFtpServer(
+            LocalFtpConfig(port = 2121, rootPath = root.path),
+            onStatus = { lastError = it.error },
+            lanAddresses = { emptyList() },
+        )
+        assertTrue(server.start().isFailure)
+        assertEquals(LocalFtpServer.NO_NETWORK_MESSAGE, lastError)
+    }
+
+    @Test
     fun localFtpServerRoundTripsWithNetworkRepository() = runBlocking {
         val root = temp.newFolder("ftp_live")
         val seed = File(root, "hello.txt").apply { writeText("hatchzip-network") }
@@ -80,6 +117,7 @@ class NetworkStorageTest {
         val server = LocalFtpServer(
             LocalFtpConfig(port = freePort, anonymous = true, rootPath = root.path, readOnly = false),
             onStatus = {},
+            lanAddresses = { listOf("127.0.0.1") },
         )
         val started = server.start()
         assertTrue("FTP server failed to start: ${started.exceptionOrNull()}", started.isSuccess)

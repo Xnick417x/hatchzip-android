@@ -9,7 +9,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -29,6 +31,11 @@ class LocalFtpController(private val context: Context) {
 
     fun start(config: LocalFtpConfig) {
         pendingConfig = config
+        // Checked here so no foreground service is started that would have to stop before showing its notification.
+        if (LocalFtpServer.findLanIpAddresses().isEmpty()) {
+            _status.value = LocalFtpStatus(running = false, port = config.port, error = LocalFtpServer.NO_NETWORK_MESSAGE)
+            return
+        }
         val intent = Intent(context, LocalFtpService::class.java).setAction(LocalFtpService.ACTION_START)
         runCatching { ContextCompat.startForegroundService(context, intent) }
             .onFailure { err ->
@@ -66,12 +73,27 @@ class LocalFtpService : Service() {
         val config = controller.pendingConfig
         createChannel(this)
         server?.stop()
-        val ftp = LocalFtpServer(config) { status ->
+        lateinit var ftp: LocalFtpServer
+        ftp = LocalFtpServer(config) { status ->
             controller.updateStatus(status)
-            if (status.running) postNotification(buildNotification(status))
+            if (status.running) {
+                postNotification(buildNotification(status))
+            } else if (status.error == LocalFtpServer.IDLE_MESSAGE) {
+                Handler(Looper.getMainLooper()).post { stoppedItself(ftp) }
+            }
         }
         val started = ftp.start()
         if (started.isFailure) {
+            // Android kills the app if a service started with startForegroundService never calls startForeground.
+            runCatching {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    buildNotification(LocalFtpStatus()),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                )
+            }
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -94,6 +116,16 @@ class LocalFtpService : Service() {
             acquire(6L * 60 * 60 * 1000)
         }
         return START_STICKY
+    }
+
+    // The server already stopped and reported why; only the service is left to wind down, keeping that message on screen.
+    private fun stoppedItself(ftp: LocalFtpServer) {
+        if (server !== ftp) return
+        server = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun stopServer(controller: LocalFtpController) {
@@ -124,6 +156,18 @@ class LocalFtpService : Service() {
         }
     }
 
+    private fun openNetworkIntent(): PendingIntent? {
+        val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        launch.putExtra(EXTRA_OPEN_NETWORK, true)
+        return PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun buildNotification(status: LocalFtpStatus): Notification {
         val stopIntent = PendingIntent.getService(
             this,
@@ -134,11 +178,16 @@ class LocalFtpService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(io.github.xnick417x.hatch.engine.R.drawable.ic_stat_hatchzip)
             .setContentTitle(getString(R.string.files_ftp_notif_title))
-            .setContentText(status.url ?: getString(R.string.files_ftp_notif_running))
+            .setContentText(
+                when {
+                    status.waitingForNetwork -> getString(R.string.files_ftp_notif_waiting)
+                    else -> status.url ?: getString(R.string.files_ftp_notif_running)
+                },
+            )
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(ExtractionService.openAppIntent(this, null))
+            .setContentIntent(openNetworkIntent())
             .addAction(0, getString(R.string.files_ftp_notif_stop), stopIntent)
             .build()
     }
@@ -147,6 +196,7 @@ class LocalFtpService : Service() {
         const val CHANNEL = "local-ftp-server"
         const val ACTION_START = "io.github.xnick417x.hatch.files.FTP_START"
         const val ACTION_STOP = "io.github.xnick417x.hatch.files.FTP_STOP"
+        const val EXTRA_OPEN_NETWORK = "io.github.xnick417x.hatch.files.OPEN_NETWORK"
         private const val NOTIFICATION_ID = 1102
 
         fun createChannel(context: Context) {

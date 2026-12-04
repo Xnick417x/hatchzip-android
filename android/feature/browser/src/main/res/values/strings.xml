@@ -364,6 +364,17 @@
     <string name="browser_network_title">Network</string>
     <string name="browser_network_add">Add server</string>
     <string name="browser_network_edit">Edit server</string>
+    <string name="browser_props_real_location">Real location</string>
+    <string name="browser_props_copy_real_path">Copy real location</string>
+    <string name="browser_network_hostkey_new_title">Trust this server?</string>
+    <string name="browser_network_hostkey_new_body">This is the first connection to %1$s. Check that the fingerprint below matches the server\'s key before trusting it.</string>
+    <string name="browser_network_hostkey_changed_title">Server identity changed</string>
+    <string name="browser_network_hostkey_changed_body">The identity key of %1$s is different from the one you trusted. If the server was not reinstalled or changed, someone may be intercepting the connection.</string>
+    <string name="browser_network_hostkey_type">Key type: %1$s</string>
+    <string name="browser_network_hostkey_trust">Trust</string>
+    <string name="browser_network_hostkey_trust_new">Trust new key</string>
+    <string name="browser_network_hostkey_cancel">Cancel</string>
+    <string name="browser_network_password_unreadable">The saved password can\'t be read on this device. Edit the server to enter it again.</string>
     <string name="browser_network_save">Save</string>
     <string name="browser_network_test">Test</string>
     <string name="browser_network_test_ok">Connected</string>
@@ -396,6 +407,8 @@
     <string name="browser_network_ftp_server_title">Access from network</string>
     <string name="browser_network_ftp_server_summary">Share this device\'s files over Wi-Fi using FTP</string>
     <string name="browser_network_ftp_running">Running</string>
+    <string name="browser_network_ftp_waiting_badge">Waiting</string>
+    <string name="browser_network_ftp_waiting">Waiting for Wi-Fi or hotspot. Sharing resumes when one is connected.</string>
     <string name="browser_network_ftp_start">Start</string>
     <string name="browser_network_ftp_stop">Stop</string>
     <string name="browser_network_ftp_configure">FTP server settings</string>

@@ -2,6 +2,7 @@ package io.github.xnick417x.hatch.feature.browser
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -102,7 +104,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.DataGraph
+import io.github.xnick417x.hatch.data.SafCrumb
 import io.github.xnick417x.hatch.data.Settings
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
@@ -111,6 +115,7 @@ import io.github.xnick417x.hatch.files.ClipSource
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.FolderStats
 import io.github.xnick417x.hatch.files.SafItem
+import io.github.xnick417x.hatch.files.SafRealPath
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
@@ -240,6 +245,15 @@ internal fun AppStoragePane(
     var folderSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     val current = stack.lastOrNull()
+    // [trail] runs from the App Storage root to the folder being bookmarked.
+    val bookmarkSaf: (List<Pair<String, String>>, Boolean) -> Unit = { trail, isFile ->
+        trail.lastOrNull()?.let { (_, name) ->
+            scope.launch {
+                dataGraph.places.addBookmark(Bookmark.appStorage(treeUri, label, trail.map { (id, n) -> SafCrumb(id, n) }, name, isFile))
+                snackbar.showFastSnackbar(context.getString(R.string.browser_msg_bookmarked, name))
+            }
+        }
+    }
     val canGoUp = stack.size > 1
     val selecting = selection.isNotEmpty()
     val selectedItems = remember(items, selection) { items.filter { it.documentId in selection } }
@@ -538,6 +552,15 @@ internal fun AppStoragePane(
                                             },
                                         )
                                         DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_bookmark_folder)) },
+                                            leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                            enabled = current != null,
+                                            onClick = {
+                                                topMenu = false
+                                                bookmarkSaf(stack, false)
+                                            },
+                                        )
+                                        DropdownMenuItem(
                                             text = { Text(stringResource(R.string.browser_new_folder)) },
                                             leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, contentDescription = null) },
                                             enabled = current != null && !busy,
@@ -733,6 +756,15 @@ internal fun AppStoragePane(
                                                 )
                                             }
                                             DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.browser_bookmark_folder)) },
+                                                leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                                enabled = current != null,
+                                                onClick = {
+                                                    topMenu = false
+                                                    bookmarkSaf(stack, false)
+                                                },
+                                            )
+                                            DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.browser_show_hidden)) },
                                                 leadingIcon = {
                                                     Icon(
@@ -849,6 +881,16 @@ internal fun AppStoragePane(
                                                 repo.shareItemsIntent(selectedItems)?.let { intent ->
                                                     runCatching { context.startActivity(intent) }
                                                 }
+                                            },
+                                        )
+                                    }
+                                    if (selectedItems.size == 1) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(if (selectedItems[0].isDirectory) R.string.browser_bookmark_folder else R.string.browser_add_bookmark)) },
+                                            leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                            onClick = {
+                                                moreOpen = false
+                                                bookmarkSaf(stack + (selectedItems[0].documentId to selectedItems[0].name), !selectedItems[0].isDirectory)
                                             },
                                         )
                                     }
@@ -1047,8 +1089,21 @@ internal fun AppStoragePane(
                                 editorTarget = item to false
                             } else {
                                 runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                    .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                                    .onSuccess { BookmarkReturn.fileClosed() }
+                                    .onFailure {
+                                        BookmarkReturn.disarm()
+                                        scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                    }
                             }
+                        }
+                        // A bookmarked file: once its folder has listed, open it as a tap would.
+                        LaunchedEffect(current?.first, items, loading) {
+                            val (folderId, fileId) = BrowseMemory.safFilesToOpen[treeUri] ?: return@LaunchedEffect
+                            if (current?.first != folderId || loading) return@LaunchedEffect
+                            BrowseMemory.safFilesToOpen.remove(treeUri)
+                            val hit = items.firstOrNull { it.documentId == fileId }
+                            BookmarkReturn.arm()
+                            if (hit != null) openItem(hit) else BookmarkReturn.disarm()
                         }
                         when (effectiveViewMode) {
                             ViewMode.GRID -> {
@@ -1139,6 +1194,7 @@ internal fun AppStoragePane(
                                                     onCopyTo = { transferTargets = listOf(item) to false },
                                                     onMoveTo = { transferTargets = listOf(item) to true },
                                                     onProperties = { propertiesTargets = listOf(item) },
+                                                    onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
                                                     onRename = { renameTarget = item },
                                                     onDelete = { deleteTargets = listOf(item) },
                                                 )
@@ -1200,6 +1256,7 @@ internal fun AppStoragePane(
                                                     onCopyTo = { transferTargets = listOf(item) to false },
                                                     onMoveTo = { transferTargets = listOf(item) to true },
                                                     onProperties = { propertiesTargets = listOf(item) },
+                                                    onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
                                                     onRename = { renameTarget = item },
                                                     onDelete = { deleteTargets = listOf(item) },
                                                 )
@@ -1334,7 +1391,10 @@ internal fun AppStoragePane(
                 runCatching { context.startActivity(repo.shareIntent(target.uri, target.mimeType)) }
             },
             onSaved = { reloadKey++ },
-            onDismiss = { editorTarget = null },
+            onDismiss = {
+                editorTarget = null
+                BookmarkReturn.fileClosed()
+            },
         )
     }
 
@@ -1498,6 +1558,16 @@ private fun AppStoragePropertiesDialog(
                         Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.browser_props_copy_path))
                     }
                 }
+                val realPath = remember(treeUri, item.documentId) {
+                    SafRealPath.of(runCatching { Uri.parse(treeUri).authority }.getOrNull(), item.documentId)
+                }
+                if (realPath != null) {
+                    SafPropRow(stringResource(R.string.browser_props_real_location), realPath) {
+                        IconButton(onClick = { copyPath(realPath) }) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.browser_props_copy_real_path))
+                        }
+                    }
+                }
                 SafPropRow(
                     stringResource(R.string.browser_props_type),
                     when {
@@ -1631,6 +1701,7 @@ private fun SafRowMenu(
     onCopyTo: () -> Unit,
     onMoveTo: () -> Unit,
     onProperties: () -> Unit,
+    onBookmark: (() -> Unit)? = null,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -1714,6 +1785,16 @@ private fun SafRowMenu(
                     onClick = {
                         menu = false
                         onMoveTo()
+                    },
+                )
+            }
+            if (onBookmark != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (item.isDirectory) R.string.browser_bookmark_folder else R.string.browser_add_bookmark)) },
+                    leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onBookmark()
                     },
                 )
             }

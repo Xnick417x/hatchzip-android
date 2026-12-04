@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.net.toUri
 import java.io.ByteArrayOutputStream
@@ -20,22 +21,23 @@ import java.io.IOException
 import java.util.Locale
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 sealed interface XapkInstallState {
     data object Idle : XapkInstallState
-    data class Preparing(val current: Int, val total: Int, val fileName: String) : XapkInstallState
+    // fraction is the overall progress when known, so a multi-GB OBB doesn't sit on one step.
+    data class Preparing(val current: Int, val total: Int, val fileName: String, val fraction: Float? = null) : XapkInstallState
     data object PendingConfirmation : XapkInstallState
     data class Succeeded(val appName: String, val obbNote: String? = null) : XapkInstallState
     data class Failed(val message: String) : XapkInstallState
 }
+
+// An OBB copied under a hidden part name, moved to target only after Android reports the app installed.
+internal data class StagedObb(val part: File, val target: File)
 
 data class ApkInspectResult(
     val metadata: XapkPackMetadata,
@@ -45,12 +47,10 @@ data class ApkInspectResult(
 object XapkInstaller {
     private val _state = MutableStateFlow<XapkInstallState>(XapkInstallState.Idle)
     val state: StateFlow<XapkInstallState> = _state.asStateFlow()
-    private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile private var activeBundlePath: String? = null
     @Volatile private var activeAppName: String = ""
-    @Volatile private var activePackageName: String? = null
-    @Volatile private var pendingObbEntries: List<BundleObbEntry> = emptyList()
+    @Volatile private var stagedObbs: List<StagedObb> = emptyList()
+    @Volatile private var createdObbDirs: List<File> = emptyList()
 
     fun deviceProfile(context: Context): DeviceMatchProfile {
         val dpi = context.resources.displayMetrics.densityDpi
@@ -142,10 +142,9 @@ object XapkInstaller {
             return@withContext
         }
         val obbsToCopy = bundle.obbs.filter { it.entryPath in selectedObbEntries }
-        activeBundlePath = bundle.filePath
+        discardStagedObbs()
         activeAppName = bundle.appName
-        activePackageName = bundle.packageName
-        pendingObbEntries = obbsToCopy
+        val steps = apksToInstall.size + obbsToCopy.size
 
         val installer = app.packageManager.packageInstaller
         var sessionId = -1
@@ -164,7 +163,7 @@ object XapkInstaller {
                 val buf = ByteArray(256 * 1024)
                 ZipFile(File(bundle.filePath)).use { zip ->
                     apksToInstall.forEachIndexed { index, apk ->
-                        _state.value = XapkInstallState.Preparing(index + 1, apksToInstall.size, apk.fileName)
+                        _state.value = XapkInstallState.Preparing(index + 1, steps, apk.fileName)
                         val zipEntry = zip.getEntry(apk.entryPath)
                             ?: throw IOException("Missing APK entry: ${apk.fileName}")
                         val sizeBytes = zipEntry.size.takeIf { it > 0L } ?: -1L
@@ -180,6 +179,9 @@ object XapkInstaller {
                             s.fsync(out)
                         }
                     }
+                    if (obbsToCopy.isNotEmpty()) {
+                        stageObbs(zip, obbsToCopy, bundle.packageName, firstStep = apksToInstall.size, steps = steps)
+                    }
                 }
                 _state.value = XapkInstallState.PendingConfirmation
                 val callbackIntent = Intent(app, XapkInstallReceiver::class.java).apply {
@@ -192,16 +194,123 @@ object XapkInstaller {
             }
         } catch (e: CancellationException) {
             if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+            discardStagedObbs()
             throw e
         } catch (e: Exception) {
             if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+            discardStagedObbs()
             _state.value = XapkInstallState.Failed(e.message ?: "Could not start package installation.")
         }
+    }
+
+    // Copied before the install is committed: afterwards only a broadcast receiver's few seconds remain, too short for a multi-GB OBB.
+    private fun stageObbs(zip: ZipFile, obbs: List<BundleObbEntry>, pkg: String?, firstStep: Int, steps: Int) {
+        val externalRoot = Environment.getExternalStorageDirectory()
+        val needed = obbs.sumOf { obb -> zip.getEntry(obb.entryPath)?.size?.coerceAtLeast(0L) ?: obb.sizeBytes }
+        val free = runCatching { StatFs(externalRoot.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        if (needed + OBB_SPACE_MARGIN > free) {
+            throw IOException("Not enough free space for the game data: it needs ${formatBytes(needed)}, ${formatBytes(free)} is free.")
+        }
+        val staged = mutableListOf<StagedObb>()
+        val created = mutableListOf<File>()
+        stagedObbs = staged
+        createdObbDirs = created
+        val buf = ByteArray(256 * 1024)
+        obbs.forEachIndexed { index, obb ->
+            val step = firstStep + index
+            val target = resolveObbTarget(externalRoot, obb, pkg)
+            val dir = target.parentFile ?: throw IOException("Invalid game data path: ${obb.installPath}")
+            created += missingDirs(dir, externalRoot)
+            if (!dir.isDirectory && !dir.mkdirs()) {
+                throw IOException("Android did not allow writing game data to ${dir.path.removePrefix(externalRoot.path + "/")}.")
+            }
+            val part = File(dir, ".${target.name}$OBB_PART_SUFFIX")
+            staged += StagedObb(part, target)
+            val entry = zip.getEntry(obb.entryPath) ?: throw IOException("Missing game data entry: ${obb.fileName}")
+            val size = entry.size.coerceAtLeast(1L)
+            var copied = 0L
+            var lastShown = -1
+            _state.value = XapkInstallState.Preparing(step + 1, steps, obb.fileName, step.toFloat() / steps)
+            zip.getInputStream(entry).use { input ->
+                FileOutputStream(part).use { out ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        copied += n
+                        val percent = (copied * 100 / size).toInt()
+                        if (percent != lastShown) {
+                            lastShown = percent
+                            val fraction = (step + copied.toFloat() / size) / steps
+                            _state.value = XapkInstallState.Preparing(step + 1, steps, obb.fileName, fraction.coerceAtMost(1f))
+                        }
+                    }
+                    out.fd.sync()
+                }
+            }
+        }
+    }
+
+    // Folders from dir up to the storage root that don't exist yet, deepest first, so a cancel can remove only what we made.
+    private fun missingDirs(dir: File, root: File): List<File> {
+        val missing = mutableListOf<File>()
+        var cur: File? = dir
+        while (cur != null && cur != root && !cur.exists()) {
+            missing += cur
+            cur = cur.parentFile
+        }
+        return missing
+    }
+
+    // Moves staged OBBs into place; a rename on the same folder is instant, so it fits in the receiver's time.
+    private fun finishStagedObbs(): String? {
+        val staged = stagedObbs
+        stagedObbs = emptyList()
+        createdObbDirs = emptyList()
+        if (staged.isEmpty()) return null
+        var failed = 0
+        for (obb in staged) {
+            val ok = runCatching {
+                if (obb.target.exists()) obb.target.delete()
+                obb.part.renameTo(obb.target)
+            }.getOrDefault(false)
+            if (!ok) {
+                failed++
+                runCatching { obb.part.delete() }
+            }
+        }
+        return if (failed == 0) {
+            "Copied ${staged.size} OBB expansion file(s)."
+        } else {
+            "App installed, but $failed game data file(s) could not be moved into Android/obb. Use Extract to unpack them manually."
+        }
+    }
+
+    // Leaves no part files or empty folders behind when the install fails, is cancelled, or the copy stops.
+    private fun discardStagedObbs() {
+        val staged = stagedObbs
+        val created = createdObbDirs
+        stagedObbs = emptyList()
+        createdObbDirs = emptyList()
+        staged.forEach { runCatching { it.part.delete() } }
+        created.forEach { dir -> runCatching { if (dir.isDirectory && dir.list().isNullOrEmpty()) dir.delete() } }
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val units = listOf("B", "KB", "MB", "GB", "TB")
+        var value = bytes.toDouble()
+        var unit = 0
+        while (value >= 1000 && unit < units.lastIndex) {
+            value /= 1000
+            unit++
+        }
+        return if (unit == 0) "$bytes B" else String.format(Locale.US, "%.1f %s", value, units[unit])
     }
 
     internal fun onInstallResult(context: Context, intent: Intent, pendingResult: BroadcastReceiver.PendingResult? = null) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val rawMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_PENDING_USER_ACTION) discardStagedObbs()
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -213,27 +322,20 @@ object XapkInstaller {
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     runCatching { context.startActivity(confirm) }
-                        .onFailure { _state.value = XapkInstallState.Failed(it.message ?: "Could not open system installer.") }
+                        .onFailure {
+                            discardStagedObbs()
+                            _state.value = XapkInstallState.Failed(it.message ?: "Could not open system installer.")
+                        }
                 } else {
+                    discardStagedObbs()
                     _state.value = XapkInstallState.Failed("System installer prompt was unavailable.")
                 }
                 pendingResult?.finish()
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 val appLabel = activeAppName.ifBlank { "App" }
-                if (pendingObbEntries.isEmpty()) {
-                    _state.value = XapkInstallState.Succeeded(appLabel, null)
-                    pendingResult?.finish()
-                } else {
-                    receiverScope.launch {
-                        try {
-                            val obbNote = tryInstallPendingObbs()
-                            _state.value = XapkInstallState.Succeeded(appLabel, obbNote)
-                        } finally {
-                            pendingResult?.finish()
-                        }
-                    }
-                }
+                _state.value = XapkInstallState.Succeeded(appLabel, finishStagedObbs())
+                pendingResult?.finish()
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 _state.value = XapkInstallState.Failed("Installation was cancelled.")
@@ -262,46 +364,6 @@ object XapkInstaller {
         }
     }
 
-    private fun tryInstallPendingObbs(): String? {
-        val bundlePath = activeBundlePath ?: return null
-        val obbs = pendingObbEntries
-        pendingObbEntries = emptyList()
-        if (obbs.isEmpty()) return null
-        val externalRoot = Environment.getExternalStorageDirectory()
-        var copied = 0
-        var failed = 0
-        runCatching {
-            ZipFile(File(bundlePath)).use { zip ->
-                val buf = ByteArray(256 * 1024)
-                for (obb in obbs) {
-                    val dest = resolveObbTarget(externalRoot, obb, activePackageName)
-                    val entry = zip.getEntry(obb.entryPath) ?: continue
-                    val ok = runCatching {
-                        dest.parentFile?.mkdirs()
-                        zip.getInputStream(entry).use { input ->
-                            FileOutputStream(dest).use { out ->
-                                while (true) {
-                                    val n = input.read(buf)
-                                    if (n <= 0) break
-                                    out.write(buf, 0, n)
-                                }
-                            }
-                        }
-                        true
-                    }.getOrDefault(false)
-                    if (ok) copied++ else failed++
-                }
-            }
-        }.onFailure {
-            failed = obbs.size
-        }
-        return when {
-            failed == 0 && copied > 0 -> "Copied $copied OBB expansion file(s)."
-            failed > 0 -> "App installed, but Android restricted writing OBB files to Android/obb. Use Extract to unpack them manually."
-            else -> null
-        }
-    }
-
     private fun resolveObbTarget(externalRoot: File, obb: BundleObbEntry, pkg: String?): File {
         val clean = obb.installPath.replace('\\', '/').trimStart('/')
         return if (clean.startsWith("Android/obb/", ignoreCase = true) && !clean.contains("..")) {
@@ -312,6 +374,8 @@ object XapkInstaller {
         }
     }
 
+    private const val OBB_PART_SUFFIX = ".hatch-part"
+    private const val OBB_SPACE_MARGIN = 64L * 1024 * 1024
     internal const val ACTION_INSTALL_RESULT = "io.github.xnick417x.hatch.action.XAPK_INSTALL_RESULT"
     private const val EXTRA_SESSION_ID = "session_id"
 }

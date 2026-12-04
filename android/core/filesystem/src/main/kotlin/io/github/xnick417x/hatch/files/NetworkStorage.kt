@@ -1,7 +1,10 @@
 package io.github.xnick417x.hatch.files
 
 import com.jcraft.jsch.ChannelSftp
+import com.jcraft.jsch.HostKey
+import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.SftpATTRS
 import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
@@ -20,6 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPFile
@@ -33,6 +37,52 @@ enum class NetworkProtocol(val defaultPort: Int, val label: String) {
     FTP(21, "FTP"),
     FTPS(21, "FTPS (TLS)"),
     SFTP(22, "SFTP (SSH)"),
+}
+
+// The SFTP server's key isn't the one the user trusted, or none was trusted yet. Nothing was sent to the server.
+class UntrustedHostKeyException(
+    val fingerprint: String,
+    val keyType: String,
+    val changed: Boolean,
+) : java.io.IOException(
+    if (changed) {
+        "This server's identity key has changed. If you didn't change the server, someone may be intercepting the connection."
+    } else {
+        "Confirm this server's identity key to connect."
+    },
+)
+
+// Accepts only the host key saved with the server and records what the server offered, so the user can be asked about it.
+internal class TrustedHostKeyRepository(private val trusted: String) : HostKeyRepository {
+    @Volatile var offeredFingerprint: String? = null
+    @Volatile var offeredType: String? = null
+
+    override fun check(host: String?, key: ByteArray?): Int {
+        if (key == null) return HostKeyRepository.NOT_INCLUDED
+        val fingerprint = sshFingerprint(key)
+        offeredFingerprint = fingerprint
+        offeredType = runCatching { HostKey(host ?: "", key).type }.getOrNull()
+        return when {
+            trusted.isEmpty() -> HostKeyRepository.NOT_INCLUDED
+            trusted == fingerprint -> HostKeyRepository.OK
+            else -> HostKeyRepository.CHANGED
+        }
+    }
+
+    override fun add(hostkey: HostKey?, ui: UserInfo?) = Unit
+    override fun remove(host: String?, type: String?) = Unit
+    override fun remove(host: String?, type: String?, key: ByteArray?) = Unit
+    override fun getKnownHostsRepositoryID(): String = "hatch-trusted"
+    override fun getHostKey(): Array<HostKey> = emptyArray()
+    override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
+
+    companion object {
+        // OpenSSH's format: "SHA256:" and the unpadded Base64 of the key's SHA-256.
+        fun sshFingerprint(key: ByteArray): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(key)
+            return "SHA256:" + java.util.Base64.getEncoder().withoutPadding().encodeToString(digest)
+        }
+    }
 }
 
 // Saved FTP, FTPS, or SFTP server connection profile.
@@ -53,6 +103,10 @@ data class NetworkServer(
     val usedBytes: Long = -1L,
     val freeBytes: Long = -1L,
     val totalBytes: Long = -1L,
+    // SFTP host key the user trusted, as "SHA256:<base64>"; empty until the first confirmed connection.
+    val hostKey: String = "",
+    // Set when the saved password could not be decrypted and has to be entered again; never saved.
+    @Transient val passwordUnreadable: Boolean = false,
 ) {
     val effectivePort: Int
         get() = if (port in 1..65535) port else protocol.defaultPort
@@ -690,18 +744,36 @@ class NetworkRepository {
             }
         }
         val user = server.username.trim().ifEmpty { "root" }
+        val hostKeys = TrustedHostKeyRepository(server.hostKey)
+        jsch.hostKeyRepository = hostKeys
         val session = jsch.getSession(user, host, server.effectivePort)
         if (keyPath.isEmpty() && server.password.isNotEmpty()) {
             session.setPassword(server.password)
             session.userInfo = PasswordUserInfo(server.password)
         }
-        session.setConfig("StrictHostKeyChecking", "no")
-        session.setConfig("PreferredAuthentications", "publickey,password,keyboard-interactive")
+        // The key is checked before any login is sent, so an unknown or changed server never sees the password.
+        session.setConfig("StrictHostKeyChecking", "yes")
+        session.setConfig(
+            "PreferredAuthentications",
+            if (keyPath.isNotEmpty()) "publickey" else "password,keyboard-interactive",
+        )
         session.timeout = IO_TIMEOUT_MS
         runCatching { session.serverAliveInterval = 30_000 }
         var channel: ChannelSftp? = null
         try {
-            session.connect(CONNECT_TIMEOUT_MS)
+            try {
+                session.connect(CONNECT_TIMEOUT_MS)
+            } catch (e: JSchException) {
+                val offered = hostKeys.offeredFingerprint
+                if (offered != null && offered != server.hostKey) {
+                    throw UntrustedHostKeyException(offered, hostKeys.offeredType.orEmpty(), changed = server.hostKey.isNotEmpty())
+                }
+                val msg = e.message.orEmpty()
+                if (msg.startsWith("Auth") || msg.contains("authentication failures", ignoreCase = true)) {
+                    throw java.io.IOException("Wrong username or password.", e)
+                }
+                throw e
+            }
             channel = session.openChannel("sftp") as ChannelSftp
             channel.connect(CONNECT_TIMEOUT_MS)
             runCatching { channel.setFilenameEncoding("UTF-8") }
@@ -921,13 +993,15 @@ class NetworkRepository {
         }
     }
 
-    // Answers SFTP keyboard-interactive PAM prompts using the configured password.
+    // Answers SFTP password and keyboard-interactive prompts once each; resending a wrong password only gets the client locked out.
     private class PasswordUserInfo(private val secret: String) : UserInfo, UIKeyboardInteractive {
+        private var passwordTries = 0
+        private var keyboardTries = 0
         override fun getPassphrase(): String? = null
         override fun getPassword(): String = secret
-        override fun promptPassword(message: String?): Boolean = true
+        override fun promptPassword(message: String?): Boolean = passwordTries++ == 0
         override fun promptPassphrase(message: String?): Boolean = false
-        override fun promptYesNo(message: String?): Boolean = true
+        override fun promptYesNo(message: String?): Boolean = false
         override fun showMessage(message: String?) = Unit
         override fun promptKeyboardInteractive(
             destination: String?,
@@ -935,7 +1009,7 @@ class NetworkRepository {
             instruction: String?,
             prompt: Array<out String>?,
             echo: BooleanArray?,
-        ): Array<String> = Array(prompt?.size ?: 0) { secret }
+        ): Array<String>? = if (keyboardTries++ == 0) Array(prompt?.size ?: 0) { secret } else null
     }
 
     private companion object {

@@ -11,6 +11,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.RandomAccessFile
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -44,36 +45,35 @@ data class LocalFtpStatus(
     val anonymous: Boolean = true,
     val username: String = "hatchzip",
     val error: String? = null,
+    // Running but Wi-Fi and hotspot are both gone; nothing is listening until one comes back.
+    val waitingForNetwork: Boolean = false,
 )
 
 // Pure-Kotlin RFC-959 FTP server exposing device storage over the local Wi-Fi network.
 class LocalFtpServer(
     private val config: LocalFtpConfig,
+    // Servable addresses, best first; tests pass loopback here.
+    private val lanAddresses: () -> List<String> = { findLanIpAddresses() },
     private val onStatus: (LocalFtpStatus) -> Unit,
 ) {
     private val rootDir: File = File(
         config.rootPath.takeIf { it.isNotBlank() && File(it).isDirectory } ?: StorageAccess.internalRoot,
     ).canonicalFile
     private val activeClients = AtomicInteger(0)
+    @Volatile private var idleSince = System.currentTimeMillis()
     private val executor = Executors.newCachedThreadPool()
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
-    private var boundIp: String = "127.0.0.1"
-    private var boundPort: Int = config.port.coerceIn(1024, 65535)
+    @Volatile private var boundIp: String? = null
+    @Volatile private var boundPort: Int = config.port.coerceIn(1024, 65535)
 
     fun start(): Result<LocalFtpStatus> = runCatching {
-        val port = config.port.coerceIn(1024, 65535)
-        val socket = ServerSocket().apply {
-            reuseAddress = true
-            bind(InetSocketAddress(port))
-        }
-        serverSocket = socket
-        boundPort = socket.localPort
-        boundIp = findLanIpAddress() ?: "127.0.0.1"
+        val ip = lanAddresses().firstOrNull() ?: error(NO_NETWORK_MESSAGE)
+        bindTo(ip)
         running = true
         val status = currentStatus()
         onStatus(status)
-        executor.execute { acceptLoop(socket) }
+        executor.execute { watchNetwork() }
         status
     }.onFailure { err ->
         onStatus(
@@ -88,7 +88,8 @@ class LocalFtpServer(
         )
     }
 
-    fun stop() {
+    // reason is shown on the server card, e.g. when the server stops itself after going unused.
+    fun stop(reason: String? = null) {
         running = false
         runCatching { serverSocket?.close() }
         serverSocket = null
@@ -102,13 +103,56 @@ class LocalFtpServer(
                 readOnly = config.readOnly,
                 anonymous = config.anonymous,
                 username = config.username,
+                error = reason,
             ),
         )
     }
 
+    // Listens on the Wi-Fi or hotspot address only; the wildcard address would also serve mobile data, which can be reachable from the internet.
+    private fun bindTo(ip: String) {
+        val socket = ServerSocket().apply {
+            reuseAddress = true
+            bind(InetSocketAddress(InetAddress.getByName(ip), config.port.coerceIn(1024, 65535)))
+        }
+        serverSocket = socket
+        boundPort = socket.localPort
+        boundIp = ip
+        executor.execute { acceptLoop(socket) }
+    }
+
+    // The bound address dies with its network, so follow Wi-Fi as it drops and comes back.
+    private fun watchNetwork() {
+        while (running) {
+            try {
+                Thread.sleep(NETWORK_CHECK_MS)
+            } catch (_: InterruptedException) {
+                return
+            }
+            if (!running) return
+            // A forgotten server stops itself once nobody has been connected for a while.
+            if (activeClients.get() == 0 && System.currentTimeMillis() - idleSince >= IDLE_TIMEOUT_MS) {
+                stop(IDLE_MESSAGE)
+                return
+            }
+            val current = boundIp
+            val available = lanAddresses()
+            if (current != null && current in available) continue
+            val next = available.firstOrNull()
+            if (next == current) continue
+            runCatching { serverSocket?.close() }
+            serverSocket = null
+            boundIp = null
+            if (next != null && running) {
+                runCatching { bindTo(next) }
+            }
+            if (running) onStatus(currentStatus())
+        }
+    }
+
     private fun currentStatus(): LocalFtpStatus = LocalFtpStatus(
         running = running,
-        url = if (running) "ftp://$boundIp:$boundPort" else null,
+        url = boundIp?.takeIf { running }?.let { "ftp://$it:$boundPort" },
+        waitingForNetwork = running && boundIp == null,
         port = boundPort,
         clients = activeClients.get(),
         readOnly = config.readOnly,
@@ -125,15 +169,25 @@ class LocalFtpServer(
 
     private fun handleClient(socket: Socket) {
         activeClients.incrementAndGet()
+        idleSince = System.currentTimeMillis()
         onStatus(currentStatus())
         var pasvServer: ServerSocket? = null
         var activeDataTarget: InetSocketAddress? = null
+        val clientAddress: InetAddress = socket.inetAddress
         fun openDataSocket(): Socket? {
             val listener = pasvServer
             if (listener != null) {
                 pasvServer = null
                 return try {
-                    listener.accept()
+                    // Only the logged-in client may take the data connection, so another device can't race it to the port.
+                    var accepted: Socket? = null
+                    repeat(PASSIVE_ACCEPT_TRIES) {
+                        if (accepted != null) return@repeat
+                        val candidate = listener.accept()
+                        if (candidate.inetAddress == clientAddress) accepted = candidate
+                        else runCatching { candidate.close() }
+                    }
+                    accepted
                 } finally {
                     runCatching { listener.close() }
                 }
@@ -157,6 +211,7 @@ class LocalFtpServer(
             var authed = false
             var renameFrom: File? = null
             var restartAt = 0L
+            var failedLogins = 0
 
             send("220 HatchZip FTP server ready")
             while (running && !socket.isClosed) {
@@ -186,6 +241,13 @@ class LocalFtpServer(
                             send("230 Login successful")
                         } else {
                             authed = false
+                            failedLogins++
+                            // Slows password guessing; a client that keeps failing is dropped.
+                            Thread.sleep(FAILED_LOGIN_DELAY_MS)
+                            if (failedLogins >= MAX_FAILED_LOGINS) {
+                                send("421 Too many failed logins")
+                                break
+                            }
                             send("530 Login incorrect")
                         }
                     }
@@ -236,10 +298,10 @@ class LocalFtpServer(
                             "PASV" -> {
                                 runCatching { pasvServer?.close() }
                                 activeDataTarget = null
-                                val listener = ServerSocket(0).apply { soTimeout = 30_000 }
+                                val listener = ServerSocket(0, 1, socket.localAddress).apply { soTimeout = 30_000 }
                                 pasvServer = listener
                                 val p = listener.localPort
-                                val ip = (socket.localAddress as? Inet4Address)?.hostAddress ?: boundIp
+                                val ip = (socket.localAddress as? Inet4Address)?.hostAddress ?: boundIp.orEmpty()
                                 val octets = ip.split('.')
                                 if (octets.size == 4) {
                                     send("227 Entering Passive Mode (${octets[0]},${octets[1]},${octets[2]},${octets[3]},${p / 256},${p % 256})")
@@ -250,7 +312,7 @@ class LocalFtpServer(
                             "EPSV" -> {
                                 runCatching { pasvServer?.close() }
                                 activeDataTarget = null
-                                val listener = ServerSocket(0).apply { soTimeout = 30_000 }
+                                val listener = ServerSocket(0, 1, socket.localAddress).apply { soTimeout = 30_000 }
                                 pasvServer = listener
                                 send("229 Entering Extended Passive Mode (|||${listener.localPort}|)")
                             }
@@ -258,7 +320,10 @@ class LocalFtpServer(
                                 runCatching { pasvServer?.close() }
                                 pasvServer = null
                                 val parsed = parsePortArg(arg)
-                                if (parsed != null) {
+                                if (parsed != null && parsed.address != clientAddress) {
+                                    // Connecting to any other host would let a client use this phone to reach it (FTP bounce).
+                                    send("504 PORT must point to your own address")
+                                } else if (parsed != null) {
                                     activeDataTarget = parsed
                                     send("200 PORT command successful")
                                 } else {
@@ -456,6 +521,7 @@ class LocalFtpServer(
             runCatching { pasvServer?.close() }
             runCatching { socket.close() }
             activeClients.decrementAndGet()
+            idleSince = System.currentTimeMillis()
             if (running) onStatus(currentStatus())
         }
     }
@@ -515,23 +581,38 @@ class LocalFtpServer(
             return "$perms 1 owner group $size $date ${file.name}"
         }
 
-        // Picks the best LAN IPv4 address, preferring Wi-Fi interfaces over cellular or loopback.
-        fun findLanIpAddress(): String? = runCatching {
-            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-            var fallback: String? = null
-            for (ni in interfaces) {
-                if (!ni.isUp || ni.isLoopback || ni.isVirtual) continue
-                val addrs = ni.inetAddresses.toList().filterIsInstance<Inet4Address>()
-                for (addr in addrs) {
-                    if (addr.isLoopbackAddress) continue
-                    val ip = addr.hostAddress ?: continue
-                    if (ni.name.startsWith("wlan", ignoreCase = true) || ni.name.startsWith("ap", ignoreCase = true)) {
-                        return@runCatching ip
-                    }
-                    if (addr.isSiteLocalAddress && fallback == null) fallback = ip
-                }
-            }
-            fallback
-        }.getOrNull()
+        const val NO_NETWORK_MESSAGE = "Connect to Wi-Fi or turn on the hotspot to share files."
+        const val IDLE_MESSAGE = "Wi-Fi server stopped after 2 minutes of inactivity."
+        private const val IDLE_TIMEOUT_MS = 2 * 60_000L
+        private const val NETWORK_CHECK_MS = 3_000L
+        private const val PASSIVE_ACCEPT_TRIES = 3
+        private const val FAILED_LOGIN_DELAY_MS = 1_500L
+        private const val MAX_FAILED_LOGINS = 5
+
+        // Wi-Fi, hotspot, Ethernet and USB tethering; mobile data (rmnet, ccmni, clat) and VPN (tun) interfaces are never served.
+        private val WIFI_PREFIXES = listOf("wlan", "swlan", "ap", "softap")
+        private val LAN_INTERFACE_PREFIXES = listOf("wlan", "swlan", "ap", "softap", "wigig", "eth", "rndis", "usb", "ncm")
+
+        fun isLanInterface(name: String): Boolean =
+            LAN_INTERFACE_PREFIXES.any { name.startsWith(it, ignoreCase = true) }
+
+        // A private IPv4 address on a LAN interface; carrier NAT (100.64/10) and public addresses are refused.
+        fun isServableAddress(interfaceName: String, address: InetAddress): Boolean =
+            address is Inet4Address && address.isSiteLocalAddress && isLanInterface(interfaceName)
+
+        // Addresses the server may listen on, Wi-Fi and hotspot first; empty when there is none.
+        fun pickLanAddresses(candidates: List<Pair<String, InetAddress>>): List<String> =
+            candidates.filter { (name, addr) -> isServableAddress(name, addr) }
+                .sortedBy { (name, _) -> if (WIFI_PREFIXES.any { name.startsWith(it, ignoreCase = true) }) 0 else 1 }
+                .mapNotNull { it.second.hostAddress }
+                .distinct()
+
+        private fun interfaceAddresses(): List<Pair<String, InetAddress>> = runCatching {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { it.isUp && !it.isLoopback }
+                .flatMap { ni -> ni.inetAddresses.toList().map { ni.name to it } }
+        }.getOrDefault(emptyList())
+
+        fun findLanIpAddresses(): List<String> = pickLanAddresses(interfaceAddresses())
     }
 }

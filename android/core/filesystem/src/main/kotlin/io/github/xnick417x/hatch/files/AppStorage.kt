@@ -43,10 +43,11 @@ data class AppStorageProvider(
     val totalBytes: Long = -1L,
     val measuring: Boolean = false,
 ) {
+    // The app's share of the phone's storage.
     val usedFraction: Float
         get() = when {
-            usedBytes >= 0L && freeBytes > 0L -> (usedBytes.toFloat() / (usedBytes + freeBytes)).coerceIn(0f, 1f)
             usedBytes >= 0L && totalBytes > 0L -> (usedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+            usedBytes >= 0L && freeBytes > 0L -> (usedBytes.toFloat() / (usedBytes + freeBytes)).coerceIn(0f, 1f)
             else -> 0f
         }
 }
@@ -63,6 +64,42 @@ data class SafItem(
     val canWrite: Boolean,
     val kind: FileKind,
 )
+
+// Where a document from an App Storage location really is on the phone, for providers whose document IDs say so; null when it can't be known, never a guess.
+object SafRealPath {
+    private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+    private const val TERMUX = "com.termux.documents"
+    private val volumeId = Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
+
+    fun of(authority: String?, documentId: String, exists: (String) -> Boolean = { java.io.File(it).exists() }): String? {
+        if (authority == null || documentId.isEmpty()) return null
+        return when (authority) {
+            // Termux names every document by its absolute path inside its own home.
+            TERMUX -> documentId.takeIf { it.startsWith("/") }
+            EXTERNAL_STORAGE -> externalStoragePath(documentId)
+            // Other apps: only an ID that is an absolute path, and one that is there or inside an app's own data folder, which Hatch can't look into.
+            else -> documentId.takeIf { id ->
+                id.startsWith("/") && !id.contains("/../") && (exists(id) || appDataFolder.matches(id))
+            }
+        }
+    }
+
+    private val appDataFolder = Regex("^/data/(data|user/\\d+)/[A-Za-z0-9_.]+(/.*)?$")
+
+    // "primary:Download/a.txt" is on internal storage, "1A2B-3C4D:Music" on that SD card or USB drive.
+    private fun externalStoragePath(documentId: String): String? {
+        val volume = documentId.substringBefore(':', missingDelimiterValue = "")
+        if (volume.isEmpty()) return null
+        val rest = documentId.substringAfter(':').trim('/')
+        val root = when {
+            volume == "primary" -> "/storage/emulated/0"
+            volume == "home" -> "/storage/emulated/0/Documents"
+            volumeId.matches(volume) -> "/storage/$volume"
+            else -> return null
+        }
+        return if (rest.isEmpty()) root else "$root/$rest"
+    }
+}
 
 // Discovers and accesses app-exposed SAF document providers (Termux, emulators, etc.).
 class AndroidAppStorageRepository(

@@ -415,7 +415,7 @@ private fun XapkStatusBanner(
         is XapkInstallState.Preparing -> {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LinearProgressIndicator(
-                    progress = { installState.current.toFloat() / installState.total.coerceAtLeast(1).toFloat() },
+                    progress = { installState.fraction ?: (installState.current.toFloat() / installState.total.coerceAtLeast(1).toFloat()) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(

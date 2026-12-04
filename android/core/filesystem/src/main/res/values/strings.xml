@@ -5,6 +5,7 @@
     <string name="files_ftp_notif_title">FTP server running</string>
     <string name="files_ftp_notif_running">Sharing files over Wi-Fi</string>
     <string name="files_ftp_notif_stop">Stop</string>
+    <string name="files_ftp_notif_waiting">Waiting for Wi-Fi or hotspot</string>
     <string name="files_op_starting">Starting</string>
     <string name="files_op_waiting">Waiting for your choice in Hatch</string>
     <string name="files_op_cancel">Cancel</string>

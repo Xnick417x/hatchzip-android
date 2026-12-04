@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -95,6 +96,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.data.Settings
 import io.github.xnick417x.hatch.data.ViewMode
@@ -108,6 +110,7 @@ import io.github.xnick417x.hatch.files.RemoteFileItem
 import io.github.xnick417x.hatch.files.RemoteFolderSummary
 import io.github.xnick417x.hatch.files.RemotePaths
 import io.github.xnick417x.hatch.files.StorageAccess
+import io.github.xnick417x.hatch.files.UntrustedHostKeyException
 import io.github.xnick417x.hatch.files.mimeTypeOf
 import io.github.xnick417x.hatch.ui.components.Breadcrumbs
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
@@ -190,7 +193,7 @@ internal fun RemoteBrowserPane(
     val formats = rememberFormats()
 
     var currentPath by remember(serverId) {
-        mutableStateOf(BrowseMemory.remotePaths[serverId] ?: server?.initialPath?.takeIf { it.isNotBlank() }?.let(RemotePaths::normalize))
+        mutableStateOf(remoteStartPath(serverId, server?.initialPath))
     }
     LaunchedEffect(serverId, currentPath) { currentPath?.let { BrowseMemory.remotePaths[serverId] = it } }
     var items by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
@@ -202,6 +205,7 @@ internal fun RemoteBrowserPane(
     // The folder [items] and [error] belong to. Right after a folder change they still hold the last folder's, so the new one counts as loading until its own listing lands.
     var listedPath by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var keyToConfirm by remember { mutableStateOf<UntrustedHostKeyException?>(null) }
 
     var showNewFolder by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
@@ -212,6 +216,15 @@ internal fun RemoteBrowserPane(
     var editorTarget by remember { mutableStateOf<Triple<RemoteFileItem, File, Boolean>?>(null) }
 
     val activePath = currentPath ?: "/"
+    val bookmarkRemote: (String, Boolean) -> Unit = { path, isFile ->
+        server?.let { srv ->
+            val label = RemotePaths.nameOf(path).takeIf { it != "/" } ?: srv.displayName
+            scope.launch {
+                data.places.addBookmark(Bookmark.network(srv.id, RemotePaths.normalize(path), label, isFile))
+                snackbar.showFastSnackbar(context.getString(R.string.browser_msg_bookmarked, label))
+            }
+        }
+    }
 
     val msgCopied = stringResource(R.string.browser_app_storage_copied)
     val msgMoved = stringResource(R.string.browser_app_storage_moved)
@@ -307,7 +320,22 @@ internal fun RemoteBrowserPane(
         }
     }
 
-    LaunchedEffect(server?.id, currentPath, showHidden, reloadKey) {
+    val confirming = keyToConfirm
+    val confirmServer = server
+    if (confirming != null && confirmServer != null) {
+        HostKeyTrustDialog(
+            host = confirmServer.host,
+            untrusted = confirming,
+            onTrust = {
+                keyToConfirm = null
+                scope.launch { data.networkServers.save(confirmServer.copy(hostKey = confirming.fingerprint)) }
+            },
+            onDismiss = { keyToConfirm = null },
+        )
+    }
+
+    // Keyed on the trusted host key too, so trusting a key reconnects as soon as it is saved.
+    LaunchedEffect(server?.id, server?.hostKey, currentPath, showHidden, reloadKey) {
         val srv = server
         if (srv == null) {
             loading = false
@@ -321,6 +349,7 @@ internal fun RemoteBrowserPane(
         val targetPath = currentPath ?: run {
             val resolved = files.network.resolveInitialPath(srv)
             val start = resolved.getOrElse { err ->
+                if (err is UntrustedHostKeyException) keyToConfirm = err
                 error = err.message ?: "Could not connect to server."
                 listedPath = activePath
                 loading = false
@@ -345,6 +374,7 @@ internal fun RemoteBrowserPane(
                 refreshing = false
             },
             onFailure = {
+                if (it is UntrustedHostKeyException) keyToConfirm = it
                 error = it.message ?: "Could not list remote folder."
                 listedPath = targetPath
                 loading = false
@@ -458,6 +488,15 @@ internal fun RemoteBrowserPane(
                                         onClick = {
                                             topMenu = false
                                             onSwitchLocation()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_bookmark_folder)) },
+                                        leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                        enabled = server != null,
+                                        onClick = {
+                                            topMenu = false
+                                            bookmarkRemote(activePath, false)
                                         },
                                     )
                                     DropdownMenuItem(
@@ -610,6 +649,15 @@ internal fun RemoteBrowserPane(
                                                 },
                                             )
                                         }
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.browser_bookmark_folder)) },
+                                            leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                            enabled = server != null,
+                                            onClick = {
+                                                topMenu = false
+                                                bookmarkRemote(activePath, false)
+                                            },
+                                        )
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.browser_show_hidden)) },
                                             leadingIcon = {
@@ -812,16 +860,31 @@ internal fun RemoteBrowserPane(
                                                     when {
                                                         isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
                                                         isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
-                                                        !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) ->
+                                                        !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) -> {
+                                                            BookmarkReturn.disarm()
                                                             snackbar.showFastSnackbar(msgNoApp)
+                                                        }
+                                                        else -> BookmarkReturn.fileClosed()
                                                     }
                                                 },
-                                                onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
+                                                onFailure = {
+                                                    BookmarkReturn.disarm()
+                                                    snackbar.showFastSnackbar(it.message ?: "Download failed.")
+                                                },
                                             )
                                             busy = false
                                         }
                                     }
                                 }
+                            }
+                            // A bookmarked file: once its folder has listed, open it as a tap would.
+                            LaunchedEffect(listedPath, items) {
+                                val want = BrowseMemory.remoteFilesToOpen[serverId] ?: return@LaunchedEffect
+                                if (listedPath != RemotePaths.parent(want)) return@LaunchedEffect
+                                BrowseMemory.remoteFilesToOpen.remove(serverId)
+                                val hit = items.firstOrNull { it.path == want }
+                                BookmarkReturn.arm()
+                                if (hit != null) openRemoteItem(hit) else BookmarkReturn.disarm()
                             }
                             val downloadAndAct: (RemoteFileItem, (File) -> Unit) -> Unit = { item, action ->
                                 val srv = server
@@ -890,6 +953,7 @@ internal fun RemoteBrowserPane(
                                                     onCopyTo = { transferTarget = item to false },
                                                     onMoveTo = { transferTarget = item to true },
                                                     onProperties = { propertiesTarget = item },
+                                                    onBookmark = { bookmarkRemote(item.path, !item.isDirectory) },
                                                     onRename = { renameTarget = item },
                                                     onDelete = { deleteTarget = item },
                                                 )
@@ -963,6 +1027,7 @@ internal fun RemoteBrowserPane(
                                                             onCopyTo = { transferTarget = item to false },
                                                             onMoveTo = { transferTarget = item to true },
                                                             onProperties = { propertiesTarget = item },
+                                                            onBookmark = { bookmarkRemote(item.path, !item.isDirectory) },
                                                             onRename = { renameTarget = item },
                                                             onDelete = { deleteTarget = item },
                                                         )
@@ -1034,6 +1099,7 @@ internal fun RemoteBrowserPane(
                                                             onCopyTo = { transferTarget = item to false },
                                                             onMoveTo = { transferTarget = item to true },
                                                             onProperties = { propertiesTarget = item },
+                                                            onBookmark = { bookmarkRemote(item.path, !item.isDirectory) },
                                                             onRename = { renameTarget = item },
                                                             onDelete = { deleteTarget = item },
                                                         )
@@ -1230,7 +1296,10 @@ internal fun RemoteBrowserPane(
             },
             onShare = { files.opener.share(listOf(cachedFile.path)) },
             onSaved = { reloadKey++ },
-            onDismiss = { editorTarget = null },
+            onDismiss = {
+                editorTarget = null
+                BookmarkReturn.fileClosed()
+            },
         )
     }
 }
@@ -1342,9 +1411,10 @@ private fun remoteSubtitle(
             if (item.lastModified > 0L) formats.date(item.lastModified) else null,
         ).joinToString(", ")
     }
+    // Folders show their item count and size; permissions stay in Properties.
     return listOfNotNull(
         meta.takeIf { it.isNotEmpty() },
-        item.permissions.takeIf { it.isNotBlank() },
+        item.permissions.takeIf { it.isNotBlank() && !item.isDirectory },
     ).joinToString(" · ")
 }
 
@@ -1365,6 +1435,7 @@ private fun RemoteItemDropdown(
     onProperties: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onBookmark: (() -> Unit)? = null,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (!item.isDirectory) {
@@ -1440,6 +1511,16 @@ private fun RemoteItemDropdown(
                 onMoveTo()
             },
         )
+        if (onBookmark != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(if (item.isDirectory) R.string.browser_bookmark_folder else R.string.browser_add_bookmark)) },
+                leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onBookmark()
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.browser_properties)) },
             leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },

@@ -88,10 +88,9 @@
     <!-- App storage -->
     <string name="home_section_app_storage">App storage</string>
     <string name="home_app_storage_add">Add</string>
-    <string name="home_app_storage_usage">%1$s used · %2$s free</string>
+    <string name="home_app_storage_usage">%1$s on this phone · %2$s of storage</string>
     <string name="home_app_storage_used_only">%1$s used</string>
-    <string name="home_app_storage_calculating_free">Calculating… · %1$s free</string>
-    <string name="home_app_storage_calculating_progress">Calculating… %1$s · %2$s free</string>
+    <string name="home_app_storage_calculating_progress">Calculating… %1$s so far</string>
     <string name="home_app_storage_calculating">Calculating size…</string>
     <string name="home_app_storage_empty">Tap Add to grant access to Termux, emulators, or other apps.</string>
     <string name="home_app_storage_remove">Remove access</string>

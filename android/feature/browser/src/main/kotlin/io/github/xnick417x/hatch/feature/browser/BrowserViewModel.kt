@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.data.PlacesRepository
 import io.github.xnick417x.hatch.data.Settings
@@ -237,6 +238,7 @@ internal class BrowserViewModel(
                         )
                     }
                     measureVisibleFolderSizes(p, sorted, cachedSizes)
+                    openPendingFile(p, sorted)
                 },
                 onFailure = { e ->
                     val kind = when {
@@ -366,12 +368,26 @@ internal class BrowserViewModel(
     }
 
     // A folder chosen outside the pane, such as from the home screen or a bookmark. Only a new one moves the pane, so rotation or the app echoing back the current folder doesn't undo where the person went. Opens a folder picked elsewhere. [request] numbers the app's requests: a new number opens [to] even if it was opened before, and one already handled is not replayed after rotation or process death. Without numbers, only a different folder moves the pane.
+    // A bookmarked file opened from Home: once its folder is listed here, open it as a tap would.
+    private fun openPendingFile(p: String, items: List<FileItem>) {
+        val want = BrowseMemory.localFileToOpen?.takeIf { parentOf(it) == p } ?: return
+        BrowseMemory.localFileToOpen = null
+        val item = items.firstOrNull { it.path == want }
+        BookmarkReturn.arm()
+        if (item != null) open(item) else BookmarkReturn.disarm()
+    }
+
     fun openFromOutside(to: String, request: Long = 0L) {
         if (request > 0L) {
             if (handle.get<Long>(KEY_REQUEST) == request) return
             handle[KEY_REQUEST] = request
             handle[KEY_EXTERNAL] = to
-            if (to == _state.value.path) return
+            if (to == _state.value.path) {
+                // Already showing that folder, so no new listing will come to open the file from.
+                val s = _state.value
+                if (s.content == FolderContent.Ready) openPendingFile(to, s.items)
+                return
+            }
             record(to, isArchive = false)
             navigate(to)
             return
@@ -455,7 +471,7 @@ internal class BrowserViewModel(
     }
 
     private fun launch(p: String) {
-        if (!deps.launcher.open(p)) show(BrowserMessage.NoAppToOpen(p))
+        if (deps.launcher.open(p)) BookmarkReturn.fileClosed() else show(BrowserMessage.NoAppToOpen(p))
     }
 
     fun openArchive(p: String) {
@@ -1125,8 +1141,9 @@ internal class BrowserViewModel(
         val s = _state.value
         val v = volumes.volumeOf(p)
         val label = if (v != null && v.path == p) v.label else nameOf(p)
+        val isFile = s.items.firstOrNull { it.path == p }?.isDirectory == false
         viewModelScope.launch {
-            deps.places.addBookmark(p, label)
+            deps.places.addBookmark(Bookmark(p, label, isFile = isFile))
             show(BrowserMessage.Bookmarked(label))
         }
         if (s.selecting) clearSelection()

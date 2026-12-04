@@ -58,7 +58,7 @@ internal fun buildHomeState(input: HomeInputs): HomeUiState {
         showNetworkServersOnHome = input.showNetworkServersOnHome,
         networkServers = input.networkServers,
         quickAccess = quickAccess(input.folders, input.trashCount),
-        bookmarks = bookmarkEntries(input.bookmarks, input.volumes, ::missing),
+        bookmarks = bookmarkEntries(input.bookmarks, input.volumes, ::missing, input.networkServers, input.appStorages),
         recents = recentEntries(input.recents, input.volumes, ::missing),
         dialog = input.dialog,
     )
@@ -161,12 +161,39 @@ internal fun bookmarkEntries(
     bookmarks: List<Bookmark>,
     volumes: List<Volume>,
     missing: (String) -> Boolean,
+    servers: List<NetworkServer> = emptyList(),
+    appStorages: List<AppStorageProvider> = emptyList(),
 ): List<BookmarkEntry> = bookmarks.mapIndexed { i, b ->
+    val serverId = b.serverId
+    val treeUri = b.treeUri
+    val server = serverId?.let { id -> servers.firstOrNull { it.id == id } }
     BookmarkEntry(
         path = b.path,
         label = b.label.ifBlank { nameOf(b.path) },
-        location = displayPath(b.path, volumes),
-        missing = missing(b.path),
+        isFile = b.isFile,
+        fileName = when {
+            serverId != null -> nameOf(b.remotePath ?: "/")
+            treeUri != null -> b.safTrail?.lastOrNull()?.name.orEmpty()
+            else -> nameOf(b.path)
+        },
+        kind = when {
+            serverId != null -> BookmarkKind.SERVER
+            treeUri != null -> BookmarkKind.APP_STORAGE
+            else -> BookmarkKind.LOCAL
+        },
+        // A file's row shows the folder it is in; its name is the label.
+        location = when {
+            serverId != null -> (server?.displayName.orEmpty()) + (b.remotePath ?: "/").let { if (b.isFile) parentOf(it) else it }
+            treeUri != null -> listOfNotNull(b.appLabel).plus(b.safTrail.orEmpty().drop(1).let { if (b.isFile) it.dropLast(1) else it }.map { it.name }).joinToString("/")
+            b.isFile -> displayPath(parentOf(b.path), volumes)
+            else -> displayPath(b.path, volumes)
+        },
+        // A server or App Storage bookmark is gone once its server or granted folder is; while those lists are still empty nothing is flagged.
+        missing = when {
+            serverId != null -> servers.isNotEmpty() && server == null
+            treeUri != null -> appStorages.isNotEmpty() && appStorages.none { it.treeUri == treeUri }
+            else -> missing(b.path)
+        },
         canMoveUp = i > 0,
         canMoveDown = i < bookmarks.lastIndex,
     )

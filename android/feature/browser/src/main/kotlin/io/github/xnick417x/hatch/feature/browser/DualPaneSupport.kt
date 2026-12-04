@@ -177,11 +177,35 @@ internal fun PaneLocationPickerDialog(
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     SectionHeader(stringResource(R.string.browser_storage_bookmarks))
                     bookmarks.forEach { bm ->
+                        val serverId = bm.serverId
+                        val treeUri = bm.treeUri
+                        val where = when {
+                            serverId != null -> (servers.firstOrNull { it.id == serverId }?.displayName ?: "") + (bm.remotePath ?: "/")
+                            treeUri != null -> listOfNotNull(bm.appLabel).plus(bm.safTrail.orEmpty().drop(1).map { it.name }).joinToString("/")
+                            else -> bm.path
+                        }
                         ListItem(
                             headlineContent = { Text(bm.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(bm.path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(where, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             leadingContent = { Icon(Icons.Outlined.Bookmark, contentDescription = null) },
-                            modifier = Modifier.clickable { onSelect(BrowserOpenTarget.Local(bm.path)) },
+                            modifier = Modifier.clickable {
+                                when {
+                                    serverId != null -> {
+                                        if (bm.isFile) BrowseStart.remoteFile(serverId, bm.remotePath ?: "/") else BrowseStart.remote(serverId, bm.remotePath ?: "/")
+                                        onSelect(BrowserOpenTarget.Network(serverId))
+                                    }
+                                    treeUri != null -> {
+                                        val trail = bm.safTrail.orEmpty().map { it.documentId to it.name }
+                                        if (bm.isFile) BrowseStart.appStorageFile(treeUri, trail) else BrowseStart.appStorage(treeUri, trail)
+                                        onSelect(BrowserOpenTarget.AppStorage(treeUri, bm.appLabel.orEmpty()))
+                                    }
+                                    bm.isFile -> {
+                                        BrowseStart.localFile(bm.path)
+                                        onSelect(BrowserOpenTarget.Local(bm.path.substringBeforeLast('/')))
+                                    }
+                                    else -> onSelect(BrowserOpenTarget.Local(bm.path))
+                                }
+                            },
                         )
                     }
                 }

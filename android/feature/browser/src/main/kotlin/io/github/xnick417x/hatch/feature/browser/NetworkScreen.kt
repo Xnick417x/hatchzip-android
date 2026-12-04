@@ -65,10 +65,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -81,6 +83,7 @@ import io.github.xnick417x.hatch.files.LocalFtpStatus
 import io.github.xnick417x.hatch.files.NetworkProtocol
 import io.github.xnick417x.hatch.files.NetworkServer
 import io.github.xnick417x.hatch.files.StorageAccess
+import io.github.xnick417x.hatch.files.UntrustedHostKeyException
 import io.github.xnick417x.hatch.ui.components.Badge
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.EmptyState
@@ -299,7 +302,20 @@ private fun LocalFtpCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(stringResource(R.string.browser_network_ftp_server_title), style = MaterialTheme.typography.titleMedium)
-                        if (status.running) {
+                        if (status.running && status.waitingForNetwork) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(Color(0xFFFFB74D))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.browser_network_ftp_waiting_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF3E2100),
+                                )
+                            }
+                        } else if (status.running) {
                             Badge(stringResource(R.string.browser_network_ftp_running))
                         }
                     }
@@ -353,6 +369,12 @@ private fun LocalFtpCard(
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
+            } else if (status.running && status.waitingForNetwork) {
+                Text(
+                    stringResource(R.string.browser_network_ftp_waiting),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else if (!status.error.isNullOrBlank()) {
                 Text(
                     status.error.orEmpty(),
@@ -445,6 +467,13 @@ private fun ServerCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (server.passwordUnreadable) {
+                    Text(
+                        stringResource(R.string.browser_network_password_unreadable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (server.hasSpace) {
                     SpaceBar(server.usedFraction)
                     Text(
@@ -511,6 +540,8 @@ private fun ServerEditorDialog(
     var initialPath by remember(initial) { mutableStateOf(initial.initialPath) }
     var passiveMode by remember(initial) { mutableStateOf(initial.passiveMode) }
     var implicitTls by remember(initial) { mutableStateOf(initial.implicitTls) }
+    var hostKey by remember(initial) { mutableStateOf(initial.hostKey) }
+    var keyToConfirm by remember { mutableStateOf<UntrustedHostKeyException?>(null) }
 
     var testing by remember { mutableStateOf(false) }
     var testMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -527,9 +558,47 @@ private fun ServerEditorDialog(
         initialPath = initialPath.trim(),
         passiveMode = passiveMode,
         implicitTls = protocol == NetworkProtocol.FTPS && implicitTls,
+        hostKey = if (protocol == NetworkProtocol.SFTP) hostKey else "",
     )
 
     val canSubmit = host.trim().isNotEmpty() && !testing
+
+    val okMsg = stringResource(R.string.browser_network_test_ok)
+    val runTest: () -> Unit = {
+        testing = true
+        testMessage = null
+        val draft = buildDraft()
+        scope.launch {
+            onTest(draft).fold(
+                onSuccess = { space ->
+                    val msg = if (space != null && space.totalBytes > 0L) {
+                        "$okMsg (${formats.size(space.freeBytes)} free)"
+                    } else {
+                        okMsg
+                    }
+                    testMessage = true to msg
+                },
+                onFailure = { err ->
+                    if (err is UntrustedHostKeyException) keyToConfirm = err
+                    testMessage = false to (err.message ?: "Connection failed.")
+                },
+            )
+            testing = false
+        }
+    }
+
+    keyToConfirm?.let { untrusted ->
+        HostKeyTrustDialog(
+            host = host.trim(),
+            untrusted = untrusted,
+            onTrust = {
+                hostKey = untrusted.fingerprint
+                keyToConfirm = null
+                runTest()
+            },
+            onDismiss = { keyToConfirm = null },
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -565,14 +634,21 @@ private fun ServerEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = host,
-                        onValueChange = { host = it },
+                        onValueChange = {
+                            host = it
+                            hostKey = ""
+                        },
                         label = { Text(stringResource(R.string.browser_network_field_host)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = portText,
-                        onValueChange = { value -> portText = value.filter { it.isDigit() }.take(5) },
+                        onValueChange = { value ->
+                            portText = value.filter { it.isDigit() }.take(5)
+                            hostKey = ""
+                        },
                         label = { Text(stringResource(R.string.browser_network_field_port)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -595,6 +671,7 @@ private fun ServerEditorDialog(
                         onValueChange = { username = it },
                         label = { Text(stringResource(R.string.browser_network_field_user)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -602,6 +679,7 @@ private fun ServerEditorDialog(
                         onValueChange = { password = it },
                         label = { Text(stringResource(R.string.browser_network_field_pass)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
@@ -654,29 +732,8 @@ private fun ServerEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val okMsg = stringResource(R.string.browser_network_test_ok)
                     OutlinedButton(
-                        onClick = {
-                            testing = true
-                            testMessage = null
-                            val draft = buildDraft()
-                            scope.launch {
-                                onTest(draft).fold(
-                                    onSuccess = { space ->
-                                        val msg = if (space != null && space.totalBytes > 0L) {
-                                            "$okMsg (${formats.size(space.freeBytes)} free)"
-                                        } else {
-                                            okMsg
-                                        }
-                                        testMessage = true to msg
-                                    },
-                                    onFailure = { err ->
-                                        testMessage = false to (err.message ?: "Connection failed.")
-                                    },
-                                )
-                                testing = false
-                            }
-                        },
+                        onClick = runTest,
                         enabled = canSubmit,
                     ) {
                         if (testing) {
@@ -754,6 +811,7 @@ private fun LocalFtpConfigDialog(
                         onValueChange = { username = it },
                         label = { Text(stringResource(R.string.browser_network_field_user)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
@@ -761,6 +819,7 @@ private fun LocalFtpConfigDialog(
                         onValueChange = { password = it },
                         label = { Text(stringResource(R.string.browser_network_field_pass)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -820,4 +879,59 @@ private fun LocalFtpConfigDialog(
             onDismiss = { pickingRoot = false },
         )
     }
+}
+
+// Shows the SFTP server's key fingerprint so the user can compare it with the server's before trusting it.
+@Composable
+internal fun HostKeyTrustDialog(
+    host: String,
+    untrusted: UntrustedHostKeyException,
+    onTrust: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (untrusted.changed) R.string.browser_network_hostkey_changed_title else R.string.browser_network_hostkey_new_title,
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(
+                        if (untrusted.changed) R.string.browser_network_hostkey_changed_body else R.string.browser_network_hostkey_new_body,
+                        host,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (untrusted.changed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
+                if (untrusted.keyType.isNotBlank()) {
+                    Text(
+                        stringResource(R.string.browser_network_hostkey_type, untrusted.keyType),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text(
+                    untrusted.fingerprint,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onTrust) {
+                Text(
+                    stringResource(
+                        if (untrusted.changed) R.string.browser_network_hostkey_trust_new else R.string.browser_network_hostkey_trust,
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_network_hostkey_cancel)) }
+        },
+    )
 }

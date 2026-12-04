@@ -86,7 +86,7 @@ internal fun availableActions(
         if (items.all { !it.isDirectory && (isApkFile(it.name) || isObbFile(it.name)) } && items.any { isApkFile(it.name) }) {
             add(AvailableAction(ItemAction.PACK_XAPK, canChange))
         }
-        if (single != null && single.isDirectory) add(AvailableAction(ItemAction.BOOKMARK))
+        if (single != null) add(AvailableAction(ItemAction.BOOKMARK))
         add(AvailableAction(ItemAction.PROPERTIES))
     }
 }

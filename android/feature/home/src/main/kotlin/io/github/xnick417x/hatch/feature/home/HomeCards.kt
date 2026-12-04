@@ -536,6 +536,16 @@ private fun NetworkServerVolumeItem(
     }
 }
 
+// "0.4%" for small shares so an app using a little doesn't read as 0%.
+private fun sharePercent(fraction: Float): String {
+    val percent = fraction * 100f
+    return when {
+        percent <= 0f -> "0%"
+        percent < 1f -> String.format(java.util.Locale.getDefault(), "%.1f%%", percent)
+        else -> String.format(java.util.Locale.getDefault(), "%.0f%%", percent)
+    }
+}
+
 // Storage bar row for a granted app SAF folder inside the main Storage card.
 @Composable
 private fun AppStorageVolumeItem(
@@ -545,15 +555,14 @@ private fun AppStorageVolumeItem(
 ) {
     val formats = rememberFormats()
     var menu by remember { mutableStateOf(false) }
+    // About the app's own files only; the phone's free space is on the Internal storage card.
     val subtitle = when {
-        provider.measuring && provider.usedBytes > 0L && provider.freeBytes > 0L ->
-            stringResource(R.string.home_app_storage_calculating_progress, formats.size(provider.usedBytes), formats.size(provider.freeBytes))
-        provider.measuring && provider.freeBytes > 0L ->
-            stringResource(R.string.home_app_storage_calculating_free, formats.size(provider.freeBytes))
+        provider.measuring && provider.usedBytes > 0L ->
+            stringResource(R.string.home_app_storage_calculating_progress, formats.size(provider.usedBytes))
         provider.measuring ->
             stringResource(R.string.home_app_storage_calculating)
-        provider.usedBytes >= 0L && provider.freeBytes > 0L ->
-            stringResource(R.string.home_app_storage_usage, formats.size(provider.usedBytes), formats.size(provider.freeBytes))
+        provider.usedBytes >= 0L && (provider.totalBytes > 0L || provider.freeBytes > 0L) ->
+            stringResource(R.string.home_app_storage_usage, formats.size(provider.usedBytes), sharePercent(provider.usedFraction))
         provider.usedBytes >= 0L ->
             stringResource(R.string.home_app_storage_used_only, formats.size(provider.usedBytes))
         else ->
@@ -856,7 +865,15 @@ private fun BookmarkRow(entry: BookmarkEntry, actions: HomeActions) {
         onClick = { actions.openBookmark(entry.path) },
         onLongClick = { menu = true },
         dimmed = entry.missing,
-        leading = { FileIcon(FileKind.FOLDER, Modifier.alpha(if (entry.missing) DIMMED else 1f)) },
+        leading = {
+            val dim = Modifier.alpha(if (entry.missing) DIMMED else 1f)
+            when {
+                entry.isFile -> FileIcon(FileKind.of(entry.fileName, false), dim)
+                entry.kind == BookmarkKind.SERVER -> Icon(Icons.Outlined.Dns, contentDescription = null, modifier = dim.size(24.dp))
+                entry.kind == BookmarkKind.APP_STORAGE -> Icon(Icons.Outlined.Apps, contentDescription = null, modifier = dim.size(24.dp))
+                else -> FileIcon(FileKind.FOLDER, dim)
+            }
+        },
         trailing = {
             Box {
                 if (entry.missing) {

@@ -13,6 +13,7 @@ import io.github.xnick417x.hatch.data.Recent
 import io.github.xnick417x.hatch.data.SavedAppStorage
 import io.github.xnick417x.hatch.data.SettingsRepository
 import io.github.xnick417x.hatch.engine.ArchiveRepository
+import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.EngineGraph
 import io.github.xnick417x.hatch.engine.JournalRecord
 import io.github.xnick417x.hatch.engine.TaskRepository
@@ -269,7 +270,7 @@ class HomeViewModel(
 
     // Checks which bookmarked and recent paths still exist, and which recent archives are half extracted. Results are cached: without [force] only paths never checked are looked at.
     private suspend fun probe(snapshot: Places, force: Boolean) = probeLock.withLock {
-        val wanted = (snapshot.bookmarks.map { it.path } + snapshot.recents.map { it.path }).distinct()
+        val wanted = (snapshot.bookmarks.filter { it.isLocal }.map { it.path } + snapshot.recents.map { it.path }).distinct()
         val known = exists.value
         val check = if (force) wanted else wanted.filterNot { it in known }
         if (check.isNotEmpty()) {
@@ -472,18 +473,43 @@ class HomeViewModel(
         viewModelScope.launch { store.remove(serverId) }
     }
 
-    fun openBookmark(path: String) = openPath(path, isArchive = false)
+    fun openBookmark(path: String) {
+        viewModelScope.launch {
+            val bookmark = places.bookmarks.first().firstOrNull { it.path == path } ?: Bookmark(path, "")
+            val serverId = bookmark.serverId
+            val treeUri = bookmark.treeUri
+            when {
+                serverId != null -> _effects.send(HomeEffect.OpenServerFolder(serverId, bookmark.remotePath ?: "/", bookmark.isFile))
+                treeUri != null -> _effects.send(
+                    HomeEffect.OpenAppStorageFolder(
+                        treeUri,
+                        bookmark.appLabel.orEmpty(),
+                        bookmark.safTrail.orEmpty().map { it.documentId to it.name },
+                        bookmark.isFile,
+                    ),
+                )
+                // App bundles are archives too, but a tap opens their installer, so they go through the folder like other files.
+                bookmark.isFile && Archives.canOpenAsArchive(nameOf(path)) && !isAppBundle(path) -> openPath(path, isArchive = true)
+                bookmark.isFile -> openPath(path, isArchive = false, isFile = true)
+                else -> openPath(path, isArchive = false)
+            }
+        }
+    }
 
     fun openRecent(path: String, isArchive: Boolean) = openPath(path, isArchive)
 
     // Checks again before leaving: the cached answer may be minutes old, and opening a folder that is gone only to show an error is worse than saying so here.
-    private fun openPath(path: String, isArchive: Boolean) {
+    private fun isAppBundle(path: String): Boolean =
+        path.lowercase(java.util.Locale.ROOT).let { p -> p.endsWith(".xapk") || p.endsWith(".apks") || p.endsWith(".apkm") }
+
+    private fun openPath(path: String, isArchive: Boolean, isFile: Boolean = false) {
         viewModelScope.launch {
             val there = !access.value || withContext(io) { runCatching { paths.exists(path) }.getOrDefault(true) }
             exists.update { it + (path to there) }
             val effect = when {
                 !there -> HomeEffect.Message(HomeMessage.NotFound(nameOf(path), isArchive))
                 isArchive -> HomeEffect.OpenArchive(path)
+                isFile -> HomeEffect.OpenLocalFile(path)
                 else -> HomeEffect.OpenFolder(path)
             }
             _effects.send(effect)

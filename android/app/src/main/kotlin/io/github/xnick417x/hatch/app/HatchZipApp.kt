@@ -108,5 +108,6 @@ sealed interface AppRequest {
     data class OpenFolder(val path: String) : AppRequest
     data class OpenArchive(val path: String) : AppRequest
     data class OpenTasks(val highlight: Long?) : AppRequest
+    data object OpenNetwork : AppRequest
     data class Message(val text: String) : AppRequest
 }

@@ -26,14 +26,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -41,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 
 // Slim, translucent draggable fast-scroll bar for LazyColumn lists.
 @Composable
@@ -49,7 +50,6 @@ fun LazyListFastScrollbar(
     state: LazyListState,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
     val metrics by remember(state) {
         derivedStateOf {
             val info = state.layoutInfo
@@ -74,14 +74,20 @@ fun LazyListFastScrollbar(
             )
         }
     }
+    // The latest place the finger asked for; the list jumps there once a frame, skipping the steps in between, so it keeps up with a fast drag.
+    var target by remember(state) { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(state) {
+        snapshotFlow { target }.filterNotNull().collectLatest { (idx, offset) -> state.scrollToItem(idx, offset) }
+    }
     FastScrollbarOverlay(
         metrics = metrics,
         onDragFraction = { frac ->
-            val maxScroll = max(metrics.totalItems * metrics.avgItemSizePx - metrics.viewportPx, 0f)
+            val m = metrics
+            val maxScroll = max(m.totalItems * m.avgItemSizePx - m.viewportPx, 0f)
             val targetPx = frac * maxScroll
-            val targetIdx = (targetPx / metrics.avgItemSizePx).toInt().coerceIn(0, (metrics.totalItems - 1).coerceAtLeast(0))
-            val targetOffset = (targetPx - targetIdx * metrics.avgItemSizePx).roundToInt().coerceAtLeast(0)
-            scope.launch { state.scrollToItem(targetIdx, targetOffset) }
+            val targetIdx = (targetPx / m.avgItemSizePx).toInt().coerceIn(0, (m.totalItems - 1).coerceAtLeast(0))
+            val targetOffset = (targetPx - targetIdx * m.avgItemSizePx).roundToInt().coerceAtLeast(0)
+            target = targetIdx to targetOffset
         },
         modifier = modifier,
     )
@@ -93,7 +99,6 @@ fun LazyGridFastScrollbar(
     state: LazyGridState,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
     val metrics by remember(state) {
         derivedStateOf {
             val info = state.layoutInfo
@@ -121,17 +126,22 @@ fun LazyGridFastScrollbar(
             )
         }
     }
+    var target by remember(state) { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(state) {
+        snapshotFlow { target }.filterNotNull().collectLatest { (idx, offset) -> state.scrollToItem(idx, offset) }
+    }
     FastScrollbarOverlay(
         metrics = metrics,
         onDragFraction = { frac ->
-            val columns = metrics.columns.coerceAtLeast(1)
-            val totalRows = ((metrics.totalItems + columns - 1) / columns).coerceAtLeast(1)
-            val maxScroll = max(totalRows * metrics.avgItemSizePx - metrics.viewportPx, 0f)
+            val m = metrics
+            val columns = m.columns.coerceAtLeast(1)
+            val totalRows = ((m.totalItems + columns - 1) / columns).coerceAtLeast(1)
+            val maxScroll = max(totalRows * m.avgItemSizePx - m.viewportPx, 0f)
             val targetPx = frac * maxScroll
-            val targetRow = (targetPx / metrics.avgItemSizePx).toInt().coerceIn(0, (totalRows - 1).coerceAtLeast(0))
-            val targetIdx = (targetRow * columns).coerceIn(0, (metrics.totalItems - 1).coerceAtLeast(0))
-            val targetOffset = (targetPx - targetRow * metrics.avgItemSizePx).roundToInt().coerceAtLeast(0)
-            scope.launch { state.scrollToItem(targetIdx, targetOffset) }
+            val targetRow = (targetPx / m.avgItemSizePx).toInt().coerceIn(0, (totalRows - 1).coerceAtLeast(0))
+            val targetIdx = (targetRow * columns).coerceIn(0, (m.totalItems - 1).coerceAtLeast(0))
+            val targetOffset = (targetPx - targetRow * m.avgItemSizePx).roundToInt().coerceAtLeast(0)
+            target = targetIdx to targetOffset
         },
         modifier = modifier,
     )
@@ -204,33 +214,48 @@ private fun FastScrollbarOverlay(
             .onSizeChanged { trackHeightPx = it.height },
         contentAlignment = Alignment.TopEnd,
     ) {
+        // Only the thumb takes touches, and only while it shows: a full-height strip here caught taps meant for the rows' menu buttons along the edge.
+        val grabSlopPx = with(density) { 12.dp.toPx() }.roundToInt()
+        // Where the grab area was last placed in the track; a touch's position plus this is where the finger is on the track, however the area moves under it.
+        val grabTop = remember { IntArray(1) }
+        val currentFraction by rememberUpdatedState(activeFraction)
+    val dragTo by rememberUpdatedState(onDragFraction)
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .width(28.dp)
-                .pointerInput(metrics.totalItems, usableTrackPx, thumbHeightPx) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        dragging = true
-                        visible = true
-                        fun jumpTo(pointerY: Float) {
-                            val frac = ((pointerY - thumbHeightPx / 2f) / usableTrackPx).coerceIn(0f, 1f)
-                            dragFraction = frac
-                            onDragFraction(frac)
-                        }
-                        jumpTo(down.position.y)
-                        down.consume()
-                        do {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.pressed }
-                            if (change != null) {
-                                jumpTo(change.position.y)
-                                if (change.positionChanged()) change.consume()
+                .offset {
+                    grabTop[0] = (thumbOffsetY - grabSlopPx).coerceAtLeast(0)
+                    IntOffset(0, grabTop[0])
+                }
+                .width(24.dp)
+                .height(thumbHeightDp + 24.dp)
+                .then(
+                    if (visible || dragging) {
+                        Modifier.pointerInput(metrics.totalItems, usableTrackPx, thumbHeightPx) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                // The finger keeps its spot on the thumb, so the list doesn't jump when it is grabbed.
+                                val grip = (grabTop[0] + down.position.y) - currentFraction * usableTrackPx
+                                dragFraction = currentFraction
+                                dragging = true
+                                visible = true
+                                down.consume()
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.pressed }
+                                    if (change != null) {
+                                        val onTrack = grabTop[0] + change.position.y
+                                        dragFraction = ((onTrack - grip) / usableTrackPx).coerceIn(0f, 1f)
+                                        dragTo(dragFraction)
+                                        change.consume()
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                dragging = false
                             }
-                        } while (event.changes.any { it.pressed })
-                        dragging = false
-                    }
-                },
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
         )
 
         Box(

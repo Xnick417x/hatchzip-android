@@ -97,9 +97,15 @@ sealed interface QuickTile {
     data class System(val path: String) : QuickTile
 }
 
+enum class BookmarkKind { LOCAL, SERVER, APP_STORAGE }
+
 data class BookmarkEntry(
     val path: String,
     val label: String,
+    val kind: BookmarkKind = BookmarkKind.LOCAL,
+    val isFile: Boolean = false,
+    // The file's own name, for its icon; the label can be renamed.
+    val fileName: String = "",
     // Where it is, as shown to people.
     val location: String,
     val missing: Boolean,
@@ -126,6 +132,16 @@ sealed interface HomeEffect {
     data class OpenFolder(val path: String) : HomeEffect
     data class OpenArchive(val path: String) : HomeEffect
     data class OpenAppStorage(val treeUri: String, val label: String) : HomeEffect
+    // A file on the phone, opened in its folder as a tap there would.
+    data class OpenLocalFile(val path: String) : HomeEffect
+    data class OpenServerFolder(val serverId: String, val path: String, val isFile: Boolean = false) : HomeEffect
+    // [trail] runs from the App Storage root to the folder, or to the file when [isFile], as (document id, name) pairs.
+    data class OpenAppStorageFolder(
+        val treeUri: String,
+        val label: String,
+        val trail: List<Pair<String, String>>,
+        val isFile: Boolean = false,
+    ) : HomeEffect
     data class Message(val message: HomeMessage) : HomeEffect
 }
 

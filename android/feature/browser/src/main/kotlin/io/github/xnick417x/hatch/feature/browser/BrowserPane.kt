@@ -291,7 +291,10 @@ internal fun BrowserPane(
             onOpenWith = { p -> vm.openWith(p) },
             onShare = { p -> vm.share(listOf(p)) },
             onSaved = { vm.refresh(silent = true) },
-            onDismiss = { editorTarget.value = null },
+            onDismiss = {
+                editorTarget.value = null
+                BookmarkReturn.fileClosed()
+            },
         )
     }
 
@@ -303,7 +306,10 @@ internal fun BrowserPane(
             onOpenWith = { p -> vm.openWith(p) },
             onShare = { p -> vm.share(listOf(p)) },
             onDelete = { p -> vm.requestDelete(listOf(p)) },
-            onDismiss = { mediaTarget.value = null },
+            onDismiss = {
+                mediaTarget.value = null
+                BookmarkReturn.fileClosed()
+            },
         )
     }
 
@@ -316,7 +322,10 @@ internal fun BrowserPane(
                 vm.refresh(silent = true)
                 uiScope.launch { snackbar.showFastSnackbar(msg) }
             },
-            onDismiss = { xapkTarget.value = null },
+            onDismiss = {
+                xapkTarget.value = null
+                BookmarkReturn.fileClosed()
+            },
         )
     }
 

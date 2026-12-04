@@ -22,6 +22,7 @@ import io.github.xnick417x.hatch.data.Settings
 import io.github.xnick417x.hatch.data.ThemeMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.ExtractionService
+import io.github.xnick417x.hatch.files.LocalFtpService
 import io.github.xnick417x.hatch.ui.theme.HatchZipTheme
 import io.github.xnick417x.hatch.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +95,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(ExtractionService.EXTRA_OPEN_TASKS, false)) {
             val id = intent.getLongExtra(ExtractionService.EXTRA_TASK, -1).takeIf { it >= 0 }
             destinations.tryEmit(AppRequest.OpenTasks(id))
+            return
+        }
+        if (intent.getBooleanExtra(LocalFtpService.EXTRA_OPEN_NETWORK, false)) {
+            destinations.tryEmit(AppRequest.OpenNetwork)
             return
         }
         intent.getStringExtra(EXTRA_OPEN_FOLDER)?.let {

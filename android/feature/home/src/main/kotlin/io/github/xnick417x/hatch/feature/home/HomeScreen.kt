@@ -82,6 +82,10 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenAppStorage: (treeUri: String, label: String) -> Unit = { _, _ -> },
     onOpenNetworkServer: (serverId: String) -> Unit = {},
+    onOpenServerFolder: (serverId: String, path: String, isFile: Boolean) -> Unit = { id, _, _ -> onOpenNetworkServer(id) },
+    onOpenAppStorageFolder: (treeUri: String, label: String, trail: List<Pair<String, String>>, isFile: Boolean) -> Unit =
+        { uri, label, _, _ -> onOpenAppStorage(uri, label) },
+    onOpenLocalFile: (path: String) -> Unit = { path -> onOpenFolder(path.substringBeforeLast('/')) },
 ) {
     val app = LocalContext.current.applicationContext
     val viewModel: HomeViewModel = viewModel { HomeViewModel.create(app) }
@@ -104,6 +108,9 @@ fun HomeScreen(
     val openArchive by rememberUpdatedState(onOpenArchive)
     val openTasks by rememberUpdatedState(onOpenTasks)
     val openAppStorage by rememberUpdatedState(onOpenAppStorage)
+    val openServerFolder by rememberUpdatedState(onOpenServerFolder)
+    val openAppStorageFolder by rememberUpdatedState(onOpenAppStorageFolder)
+    val openLocalFile by rememberUpdatedState(onOpenLocalFile)
     LaunchedEffect(viewModel) {
         val scope = this
         viewModel.effects.collect { effect ->
@@ -111,6 +118,9 @@ fun HomeScreen(
                 is HomeEffect.OpenFolder -> openFolder(effect.path)
                 is HomeEffect.OpenArchive -> openArchive(effect.path)
                 is HomeEffect.OpenAppStorage -> openAppStorage(effect.treeUri, effect.label)
+                is HomeEffect.OpenServerFolder -> openServerFolder(effect.serverId, effect.path, effect.isFile)
+                is HomeEffect.OpenAppStorageFolder -> openAppStorageFolder(effect.treeUri, effect.label, effect.trail, effect.isFile)
+                is HomeEffect.OpenLocalFile -> openLocalFile(effect.path)
                 // A snackbar waits for its timeout; navigation must not wait behind it.
                 is HomeEffect.Message -> scope.launch {
                     val message = effect.message

@@ -1,8 +1,18 @@
 package io.github.xnick417x.hatch.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +37,9 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -36,6 +48,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -65,6 +79,8 @@ import io.github.xnick417x.hatch.data.DualPane
 import io.github.xnick417x.hatch.data.Settings
 import io.github.xnick417x.hatch.feature.archive.ArchiveScreen
 import io.github.xnick417x.hatch.feature.browser.AppStorageScreen
+import io.github.xnick417x.hatch.feature.browser.BookmarkReturn
+import io.github.xnick417x.hatch.feature.browser.BrowseStart
 import io.github.xnick417x.hatch.feature.browser.BrowserOpenTarget
 import io.github.xnick417x.hatch.feature.browser.BrowserScreen
 import io.github.xnick417x.hatch.feature.browser.NetworkScreen
@@ -85,6 +101,7 @@ import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import java.io.File
 import kotlin.reflect.KClass
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -115,8 +132,6 @@ private val fullScreen = setOf(
     SettingsRoute::class,
     LicensesRoute::class,
     TrashRoute::class,
-    AppFolderRoute::class,
-    RemoteFolderRoute::class,
 )
 
 @Composable
@@ -140,6 +155,18 @@ fun HatchZipShell(
     var browseOpenValue by rememberSaveable { mutableStateOf<String?>(null) }
     var browseOpenLabel by rememberSaveable { mutableStateOf("") }
     var browseRequest by rememberSaveable { mutableLongStateOf(0L) }
+    // The server left by tapping another tab; the Network tab reopens it, at the folder BrowseMemory kept.
+    var resumeServer by rememberSaveable { mutableStateOf<String?>(null) }
+    // A file opened from a Home bookmark returns here when closed: close any server or App Storage folder it was opened in, then show Home.
+    DisposableEffect(nav) {
+        BookmarkReturn.goHome = {
+            while (nav.currentDestination?.let { d -> d.hasRoute(RemoteFolderRoute::class) || d.hasRoute(AppFolderRoute::class) } == true) {
+                if (!nav.popBackStack()) break
+            }
+            nav.navigateTopLevel(HomeRoute)
+        }
+        onDispose { BookmarkReturn.goHome = null }
+    }
     // Resets the "Don't ask again" move confirmation checkbox whenever Dual Pane Mode is turned off.
     var skipDualPaneMoveConfirm by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settings.dualPaneMode) {
@@ -184,6 +211,7 @@ fun HatchZipShell(
                 is AppRequest.OpenFolder -> openFolder(r.path)
                 is AppRequest.OpenArchive -> nav.navigate(ArchiveRoute(r.path)) { launchSingleTop = true }
                 is AppRequest.OpenTasks -> openTasks(r.highlight)
+                is AppRequest.OpenNetwork -> nav.navigateTopLevel(NetworkRoute)
                 // Shown on the side: waiting for a snackbar here would hold up navigation.
                 is AppRequest.Message -> launch {
                     snackbar.showFastSnackbar(r.text)
@@ -213,10 +241,32 @@ fun HatchZipShell(
         layoutType = suiteType,
         navigationSuiteItems = {
             visibleTopLevels.forEach { top ->
-                val selected = destination?.hierarchy?.any { it.hasRoute(top.routeClass) } == true
+                // A server's folders belong to the Network tab and App Storage folders to Home, where they are opened from.
+                val inServer = top.routeClass == NetworkRoute::class && destination?.hierarchy?.any { it.hasRoute(RemoteFolderRoute::class) } == true
+                val inAppStorage = top.routeClass == HomeRoute::class && destination?.hierarchy?.any { it.hasRoute(AppFolderRoute::class) } == true
+                val selected = inServer || inAppStorage || destination?.hierarchy?.any { it.hasRoute(top.routeClass) } == true
                 item(
                     selected = selected,
-                    onClick = { nav.navigateTopLevel(top.route) },
+                    onClick = {
+                        val leftServer = nav.currentBackStackEntry
+                            ?.takeIf { it.destination.hasRoute(RemoteFolderRoute::class) }
+                            ?.toRoute<RemoteFolderRoute>()?.serverId
+                        // Server and App Storage folders sit on top of the tab they were opened from; close them first, or that tab's saved state brings them back.
+                        while (nav.currentDestination?.let { d -> d.hasRoute(RemoteFolderRoute::class) || d.hasRoute(AppFolderRoute::class) } == true) {
+                            if (!nav.popBackStack()) break
+                        }
+                        val toNetwork = top.routeClass == NetworkRoute::class
+                        nav.navigateTopLevel(top.route)
+                        when {
+                            // Tapping Network inside a server goes to the server list.
+                            toNetwork && leftServer != null -> resumeServer = null
+                            toNetwork -> resumeServer?.let {
+                                resumeServer = null
+                                nav.navigate(RemoteFolderRoute(it))
+                            }
+                            leftServer != null -> resumeServer = leftServer
+                        }
+                    },
                     icon = {
                         if (top.routeClass == TasksRoute::class && activeWork > 0) {
                             BadgedBox(badge = { Badge { Text(activeWork.toString()) } }) {
@@ -258,6 +308,7 @@ fun HatchZipShell(
                 openTasks = openTasks,
                 highlight = highlight,
             )
+            BookmarkCover()
             SnackbarHost(
                 snackbar,
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
@@ -269,6 +320,38 @@ fun HatchZipShell(
     // Questions from running work, wherever the person is.
     TaskPromptHost()
     OperationConflictHost()
+}
+
+// Hides the folder a bookmarked file is opened from, with the same fade as a tab change, until the file shows on top or can't be opened.
+@Composable
+private fun BookmarkCover() {
+    val covering = BookmarkReturn.covering
+    LaunchedEffect(covering) {
+        if (covering) {
+            delay(15_000)
+            BookmarkReturn.giveUp()
+        }
+    }
+    AnimatedVisibility(
+        visible = covering,
+        enter = fadeIn(tween(90, easing = FastOutLinearInEasing)),
+        exit = fadeOut(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)),
+    ) {
+        var showSpinner by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(400)
+            showSpinner = true
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (showSpinner && !BookmarkReturn.leaving) CircularProgressIndicator()
+        }
+    }
 }
 
 // Where the browser was last asked to go, and which request that was.
@@ -293,7 +376,14 @@ private fun AppNavHost(
     val data = remember(context) { DataGraph.get(context) }
     val scope = rememberCoroutineScope()
 
-    NavHost(nav, startDestination = start) {
+    NavHost(
+        nav,
+        startDestination = start,
+        enterTransition = { screenEnter() },
+        exitTransition = { screenExit() },
+        popEnterTransition = { screenEnter() },
+        popExitTransition = { screenExit() },
+    ) {
         composable<OnboardingRoute> {
             OnboardingScreen(onDone = {
                 if (nav.previousBackStackEntry != null) {
@@ -324,6 +414,26 @@ private fun AppNavHost(
                     } else {
                         nav.navigate(RemoteFolderRoute(serverId))
                     }
+                },
+                onOpenServerFolder = { serverId, path, isFile ->
+                    if (isFile) BrowseStart.remoteFile(serverId, path, returnHome = true) else BrowseStart.remote(serverId, path)
+                    if (settings.dualPaneMode) {
+                        openNetworkInPane(serverId)
+                    } else {
+                        nav.navigate(RemoteFolderRoute(serverId))
+                    }
+                },
+                onOpenAppStorageFolder = { uri, label, trail, isFile ->
+                    if (isFile) BrowseStart.appStorageFile(uri, trail, returnHome = true) else BrowseStart.appStorage(uri, trail)
+                    if (settings.dualPaneMode) {
+                        openAppStorageInPane(uri, label)
+                    } else {
+                        nav.navigate(AppFolderRoute(uri, label))
+                    }
+                },
+                onOpenLocalFile = { path ->
+                    BrowseStart.localFile(path, returnHome = true)
+                    openFolder(path.substringBeforeLast('/'))
                 },
             )
         }
@@ -467,6 +577,15 @@ private fun DefaultAppHint(onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.app_default_hint_ok)) } },
     )
 }
+
+private val ScreenEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+
+// A quick fade-through for every tab and screen change, timed like the folder transition: the old screen is gone before the new one shows, so nothing stale lingers.
+private fun screenEnter(): EnterTransition =
+    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+        scaleIn(tween(300, delayMillis = 90, easing = ScreenEasing), initialScale = 0.96f)
+
+private fun screenExit(): ExitTransition = fadeOut(tween(90, easing = FastOutLinearInEasing))
 
 // Top-level destinations keep their own back stacks, as the bottom bar's tabs.
 private fun NavHostController.navigateTopLevel(route: Any) {

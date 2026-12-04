@@ -73,6 +73,19 @@ fun BrowserScreen(
         }
     }
 
+    // Applied while composing, before the first frame: coming back to this tab from Home must open the new folder straight away, not draw the last one first. The pane ignores a request it already handled, so the effect below repeating it is harmless.
+    remember(openRequest) {
+        val local = openTarget as? BrowserOpenTarget.Local ?: if (openTarget == null) BrowserOpenTarget.Local(path) else null
+        if (openRequest > 0L && local != null) {
+            val pane = when {
+                activeIndex == 1 && second != null -> second.takeIf { pane1Source is PaneSource.Local }
+                else -> first.takeIf { pane0Source is PaneSource.Local }
+            }
+            pane?.openFromOutside(local.path, openRequest)
+        }
+        openRequest
+    }
+
     var lastHandledRequest by rememberSaveable { mutableLongStateOf(0L) }
     LaunchedEffect(path, openTarget, openRequest) {
         if (openRequest > 0L) {

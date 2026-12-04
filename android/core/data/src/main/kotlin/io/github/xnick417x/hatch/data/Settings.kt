@@ -13,9 +13,14 @@ import io.github.xnick417x.hatch.files.LocalFtpConfig
 import io.github.xnick417x.hatch.files.NetworkServer
 import io.github.xnick417x.hatch.files.SortField
 import io.github.xnick417x.hatch.files.SortOrder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -202,8 +207,41 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
     }
 }
 
+// [path] is the bookmark's key: a folder path on the phone, or for a server or App Storage folder a key made from where it is.
 @Serializable
-data class Bookmark(val path: String, val label: String)
+data class Bookmark(
+    val path: String,
+    val label: String,
+    val serverId: String? = null,
+    val remotePath: String? = null,
+    val treeUri: String? = null,
+    val appLabel: String? = null,
+    // Folders from the App Storage root down to the bookmarked one, so it reopens with its whole trail.
+    val safTrail: List<SafCrumb>? = null,
+    // A single file or archive rather than a folder; opening it opens the file itself.
+    val isFile: Boolean = false,
+) {
+    val isLocal: Boolean get() = serverId == null && treeUri == null
+
+    companion object {
+        fun network(serverId: String, remotePath: String, label: String, isFile: Boolean = false): Bookmark =
+            Bookmark(path = "net:$serverId:$remotePath", label = label, serverId = serverId, remotePath = remotePath, isFile = isFile)
+
+        // For a file, [trail] ends with the file itself.
+        fun appStorage(treeUri: String, appLabel: String, trail: List<SafCrumb>, label: String, isFile: Boolean = false): Bookmark =
+            Bookmark(
+                path = "saf:$treeUri#${trail.lastOrNull()?.documentId.orEmpty()}",
+                label = label,
+                treeUri = treeUri,
+                appLabel = appLabel,
+                safTrail = trail,
+                isFile = isFile,
+            )
+    }
+}
+
+@Serializable
+data class SafCrumb(val documentId: String, val name: String)
 
 @Serializable
 data class Recent(
@@ -217,6 +255,7 @@ interface PlacesRepository {
     val bookmarks: Flow<List<Bookmark>>
     val recents: Flow<List<Recent>>
     suspend fun addBookmark(path: String, label: String)
+    suspend fun addBookmark(bookmark: Bookmark) = addBookmark(bookmark.path, bookmark.label)
     suspend fun removeBookmark(path: String)
     suspend fun renameBookmark(path: String, label: String)
     suspend fun moveBookmark(from: Int, to: Int)
@@ -252,8 +291,10 @@ class DataStorePlacesRepository(context: Context) : PlacesRepository {
         store.edit { p -> p[bookmarksKey] = json.encodeToString(bookmarkList, f(bookmarksOf(p))) }
     }
 
-    override suspend fun addBookmark(path: String, label: String) =
-        editBookmarks { list -> if (list.any { it.path == path }) list else list + Bookmark(path, label) }
+    override suspend fun addBookmark(path: String, label: String) = addBookmark(Bookmark(path, label))
+
+    override suspend fun addBookmark(bookmark: Bookmark) =
+        editBookmarks { list -> if (list.any { it.path == bookmark.path }) list else list + bookmark }
 
     override suspend fun removeBookmark(path: String) = editBookmarks { list -> list.filterNot { it.path == path } }
 
@@ -349,35 +390,57 @@ interface NetworkServerStore {
 
 private val Context.networkData: DataStore<Preferences> by preferencesDataStore(name = "network_servers")
 
-class DataStoreNetworkServerStore(context: Context) : NetworkServerStore {
+// Passwords are encrypted with a key held in Android Keystore before they reach the DataStore file.
+class DataStoreNetworkServerStore(
+    context: Context,
+    private val cipher: SecretCipher = AesGcmSecretCipher { KeystoreSecretKey.get() },
+) : NetworkServerStore {
     private val store = context.applicationContext.networkData
     private val json = Json { ignoreUnknownKeys = true }
     private val serversKey = stringPreferencesKey("servers")
     private val ftpKey = stringPreferencesKey("local_ftp")
     private val serverList = ListSerializer(NetworkServer.serializer())
 
-    private fun readServers(p: Preferences): List<NetworkServer> =
+    init {
+        // Older versions saved passwords as plain text; rewrite them encrypted once.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { encryptPlainPasswords() } }
+    }
+
+    // Stored form, passwords still encrypted.
+    private fun storedServers(p: Preferences): List<NetworkServer> =
         p[serversKey]?.let { runCatching { json.decodeFromString(serverList, it) }.getOrNull() } ?: emptyList()
 
-    private fun readFtp(p: Preferences): LocalFtpConfig =
+    private fun storedFtp(p: Preferences): LocalFtpConfig =
         p[ftpKey]?.let { runCatching { json.decodeFromString(LocalFtpConfig.serializer(), it) }.getOrNull() } ?: LocalFtpConfig()
+
+    // A password is never written unencrypted: if the Keystore fails, a marker that reads as unreadable is saved instead.
+    private fun seal(password: String): String = runCatching { cipher.encrypt(password) }.getOrDefault(AesGcmSecretCipher.UNSEALED)
+
+    private fun open(server: NetworkServer): NetworkServer {
+        val plain = cipher.decrypt(server.password)
+        return server.copy(password = plain.orEmpty(), passwordUnreadable = plain == null)
+    }
 
     override val servers: Flow<List<NetworkServer>> = store.data
         .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
-        .map(::readServers)
+        .map { p -> storedServers(p).map(::open) }
+        // Keystore calls can take a while on StrongBox; keep them off the main thread.
+        .flowOn(Dispatchers.IO)
 
     override val localFtpConfig: Flow<LocalFtpConfig> = store.data
         .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
-        .map(::readFtp)
+        .map { p -> storedFtp(p).let { it.copy(password = cipher.decrypt(it.password).orEmpty()) } }
+        .flowOn(Dispatchers.IO)
 
     override suspend fun save(server: NetworkServer) {
         store.edit { p ->
-            val current = readServers(p)
+            val sealed = server.copy(password = seal(server.password), passwordUnreadable = false)
+            val current = storedServers(p)
             val idx = current.indexOfFirst { it.id == server.id }
             val next = if (idx >= 0) {
-                current.toMutableList().apply { this[idx] = server }
+                current.toMutableList().apply { this[idx] = sealed }
             } else {
-                current + server
+                current + sealed
             }
             p[serversKey] = json.encodeToString(serverList, next)
         }
@@ -385,7 +448,7 @@ class DataStoreNetworkServerStore(context: Context) : NetworkServerStore {
 
     override suspend fun updateSpace(id: String, usedBytes: Long, freeBytes: Long, totalBytes: Long) {
         store.edit { p ->
-            val updated = readServers(p).map {
+            val updated = storedServers(p).map {
                 if (it.id == id) it.copy(usedBytes = usedBytes, freeBytes = freeBytes, totalBytes = totalBytes) else it
             }
             p[serversKey] = json.encodeToString(serverList, updated)
@@ -394,13 +457,26 @@ class DataStoreNetworkServerStore(context: Context) : NetworkServerStore {
 
     override suspend fun remove(id: String) {
         store.edit { p ->
-            p[serversKey] = json.encodeToString(serverList, readServers(p).filterNot { it.id == id })
+            p[serversKey] = json.encodeToString(serverList, storedServers(p).filterNot { it.id == id })
         }
     }
 
     override suspend fun saveLocalFtpConfig(config: LocalFtpConfig) {
         store.edit { p ->
-            p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), config)
+            p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), config.copy(password = seal(config.password)))
+        }
+    }
+
+    private suspend fun encryptPlainPasswords() {
+        store.edit { p ->
+            val servers = storedServers(p)
+            if (servers.any { it.password.isNotEmpty() && !AesGcmSecretCipher.isEncrypted(it.password) }) {
+                p[serversKey] = json.encodeToString(serverList, servers.map { it.copy(password = seal(it.password)) })
+            }
+            val ftp = storedFtp(p)
+            if (ftp.password.isNotEmpty() && !AesGcmSecretCipher.isEncrypted(ftp.password)) {
+                p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), ftp.copy(password = seal(ftp.password)))
+            }
         }
     }
 }
