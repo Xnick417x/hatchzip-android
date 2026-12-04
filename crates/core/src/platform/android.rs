@@ -23,9 +23,9 @@ use std::path::Path;
 
 pub use super::linux::{
     MAX_PATH_LEN, NORMALIZES_NAMES, allocated_bytes, apply_mode, case_sensitive,
-    create_new_no_follow, link_count, local_time, name_problem, open_existing_no_follow,
-    open_folder_no_follow, path_len, punch_hole, punch_margin, punch_overlap, same_filesystem,
-    set_len_now, sync_dir, unlock_folder,
+    create_new_no_follow, ignores_case, link_count, local_time, name_problem,
+    open_existing_no_follow, open_folder_no_follow, path_len, punch_hole, punch_margin,
+    punch_overlap, same_filesystem, set_len_now, sync_dir, unlock_folder,
 };
 
 /// Opens the archive for writing and makes sure no other HatchZip run has it,
