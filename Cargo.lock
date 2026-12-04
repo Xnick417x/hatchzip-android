@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "hatchzip-android"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "anyhow",
  "bzip2",
@@ -2053,7 +2053,7 @@ dependencies = [
 
 [[package]]
 name = "hatchzip-driver"
-version = "0.1.12"
+version = "0.1.13"
 dependencies = [
  "anyhow",
  "hatchzip-core",
