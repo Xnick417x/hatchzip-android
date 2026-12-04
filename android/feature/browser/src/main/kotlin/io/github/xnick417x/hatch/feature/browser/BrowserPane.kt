@@ -56,8 +56,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.HatchSnackbarHost
+import io.github.xnick417x.hatch.ui.components.LargeTextViewer
 import io.github.xnick417x.hatch.ui.components.SnackbarChoice
 import io.github.xnick417x.hatch.ui.components.StorageDestination
+import io.github.xnick417x.hatch.ui.components.isLargeTextFile
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.showTwoActionSnackbar
 import kotlinx.coroutines.delay
@@ -285,6 +287,14 @@ internal fun BrowserPane(
     }
 
     editorTarget.value?.let { (editorPath, htmlMode) ->
+        // Too big to edit: a read-only viewer that only reads the lines on screen.
+        if (!htmlMode && remember(editorPath) { isLargeTextFile(editorPath) }) {
+            LargeTextViewer(editorPath) {
+                editorTarget.value = null
+                BookmarkReturn.fileClosed()
+            }
+            return@let
+        }
         FileEditorDialog(
             path = editorPath,
             initialHtmlPreview = htmlMode,

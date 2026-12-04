@@ -149,6 +149,7 @@ class SettingsActions(
     val setCreateSeparateArchives: (Boolean) -> Unit = {},
     val setShowHidden: (Boolean) -> Unit,
     val setShowThumbnails: (Boolean) -> Unit,
+    val setRemoteThumbnails: (Boolean) -> Unit,
     val setFoldersFirst: (Boolean) -> Unit,
     val setDualPane: (DualPane) -> Unit,
     val setDualPaneMode: (Boolean) -> Unit = {},
@@ -240,6 +241,7 @@ fun SettingsScreen(
             setCreateSeparateArchives = viewModel::setCreateSeparateArchives,
             setShowHidden = viewModel::setShowHidden,
             setShowThumbnails = viewModel::setShowThumbnails,
+            setRemoteThumbnails = viewModel::setRemoteThumbnails,
             setFoldersFirst = viewModel::setFoldersFirst,
             setDualPane = viewModel::setDualPane,
             setDualPaneMode = viewModel::setDualPaneMode,
@@ -649,6 +651,14 @@ private fun FilesSection(state: SettingsUiState, actions: SettingsActions) {
             checked = s.showThumbnails,
             onCheckedChange = actions.setShowThumbnails,
             icon = Icons.Outlined.Image,
+        )
+        SwitchRow(
+            title = stringResource(R.string.settings_remote_thumbnails),
+            summary = stringResource(R.string.settings_remote_thumbnails_summary),
+            checked = s.remoteThumbnails,
+            onCheckedChange = actions.setRemoteThumbnails,
+            icon = Icons.Outlined.Dns,
+            enabled = s.showThumbnails,
         )
         SwitchRow(
             title = stringResource(R.string.settings_folders_first),

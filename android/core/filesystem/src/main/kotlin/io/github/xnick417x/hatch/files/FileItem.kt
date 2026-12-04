@@ -156,23 +156,76 @@ data class FileItem(
     }
 }
 
-enum class SortField { NAME, SIZE, DATE, TYPE }
+// SIZE is the real size on storage, folders included once measured; ITEMS is a folder's number of entries.
+enum class SortField { NAME, SIZE, DATE, TYPE, ITEMS }
 
+// [field] and [descending] sort files, and folders too unless they have their own [folderField]; that only applies with [foldersFirst].
 data class SortOrder(
     val field: SortField = SortField.NAME,
     val descending: Boolean = false,
     val foldersFirst: Boolean = true,
+    val folderField: SortField? = null,
+    val folderDescending: Boolean = false,
 ) {
-    fun comparator(): Comparator<FileItem> {
-        val byName = Comparator<FileItem> { a, b -> NaturalOrder.compare(a.name, b.name) }
-        val primary: Comparator<FileItem> = when (field) {
-            SortField.NAME -> byName
-            SortField.SIZE -> compareBy<FileItem> { if (it.isDirectory) (it.childCount ?: 0).toLong() else it.size }.then(byName)
-            SortField.DATE -> compareBy<FileItem> { it.lastModified }.then(byName)
-            SortField.TYPE -> compareBy<FileItem> { it.extension }.then(byName)
+    // Whether folders are ordered by their measured size, so the list must be sorted again as sizes come in.
+    fun usesFolderSizes(): Boolean = (if (foldersFirst) folderField ?: field else field) == SortField.SIZE
+
+    // [folderSizes] holds the folders measured so far; the rest go last until they are.
+    fun comparator(folderSizes: Map<String, Long> = emptyMap()): Comparator<FileItem> = comparatorOf(
+        isDirectory = { it.isDirectory },
+        name = { it.name },
+        size = { if (it.isDirectory) folderSizes[it.path] else it.size },
+        date = { it.lastModified },
+        extension = { it.extension },
+        itemCount = { it.childCount?.toLong() },
+    )
+
+    // The same order for any kind of listed item, phone, App Storage or server alike. A null size or count isn't known yet and sorts last either way.
+    fun <T> comparatorOf(
+        isDirectory: (T) -> Boolean,
+        name: (T) -> String,
+        size: (T) -> Long?,
+        date: (T) -> Long,
+        extension: (T) -> String = { item -> name(item).substringAfterLast('.', "").lowercase() },
+        itemCount: (T) -> Long? = { null },
+    ): Comparator<T> {
+        val byName = Comparator<T> { a, b -> NaturalOrder.compare(name(a), name(b)) }
+        fun known(value: (T) -> Long?, down: Boolean): Comparator<T> {
+            val names = if (down) byName.reversed() else byName
+            return Comparator { a, b ->
+                val va = value(a)
+                val vb = value(b)
+                when {
+                    va == null && vb == null -> names.compare(a, b)
+                    va == null -> 1
+                    vb == null -> -1
+                    va != vb -> if (down) vb.compareTo(va) else va.compareTo(vb)
+                    else -> names.compare(a, b)
+                }
+            }
         }
-        val directed = if (descending) primary.reversed() else primary
-        return if (foldersFirst) compareBy<FileItem> { !it.isDirectory }.then(directed) else directed
+        fun order(by: SortField, down: Boolean): Comparator<T> {
+            return when (by) {
+                SortField.SIZE -> known(size, down)
+                SortField.ITEMS -> known({ if (isDirectory(it)) itemCount(it) else null }, down)
+                SortField.NAME -> if (down) byName.reversed() else byName
+                SortField.DATE -> compareBy<T> { date(it) }.then(byName).let { if (down) it.reversed() else it }
+                SortField.TYPE -> compareBy<T> { extension(it) }.then(byName).let { if (down) it.reversed() else it }
+            }
+        }
+        val files = order(field, descending)
+        if (!foldersFirst) return files
+        val folders = folderField?.let { order(it, folderDescending) } ?: files
+        return Comparator { a, b ->
+            val da = isDirectory(a)
+            val db = isDirectory(b)
+            when {
+                da && !db -> -1
+                !da && db -> 1
+                da -> folders.compare(a, b)
+                else -> files.compare(a, b)
+            }
+        }
     }
 }
 

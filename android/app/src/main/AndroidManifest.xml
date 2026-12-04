@@ -111,6 +111,27 @@
         android:theme="@style/Theme.HatchZip"
         tools:targetApi="36">
 
+        <!-- Offered to Android as a PDF viewer, so it appears in the system's choice of apps for PDFs. -->
+        <activity
+            android:name="io.github.xnick417x.hatch.app.PdfViewerActivity"
+            android:exported="true"
+            android:label="@string/pdf_viewer_label"
+            android:theme="@style/Theme.HatchZip"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name="io.github.xnick417x.hatch.app.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"

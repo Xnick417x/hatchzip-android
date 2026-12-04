@@ -105,6 +105,8 @@ data class NetworkServer(
     val totalBytes: Long = -1L,
     // SFTP host key the user trusted, as "SHA256:<base64>"; empty until the first confirmed connection.
     val hostKey: String = "",
+    // Optional second address, such as the server's LAN address at home; used whenever it answers.
+    val homeHost: String = "",
     // Set when the saved password could not be decrypted and has to be entered again; never saved.
     @Transient val passwordUnreadable: Boolean = false,
 ) {
@@ -194,6 +196,54 @@ object RemotePaths {
             segment to "/" + parts.take(idx + 1).joinToString("/")
         }
     }
+}
+
+// Chooses between a server's home address and its normal one. A choice holds for the network it was made on, for ten minutes at most.
+internal object ServerAddresses {
+    private data class Choice(val home: Boolean, val network: String, val atMs: Long)
+
+    private val choices = ConcurrentHashMap<String, Choice>()
+    private const val PROBE_MS = 800
+    private const val KEEP_MS = 10 * 60_000L
+
+    fun hostFor(server: NetworkServer): String {
+        val main = server.host.trim()
+        val home = server.homeHost.trim()
+        if (home.isEmpty() || home.equals(main, ignoreCase = true)) return main
+        val network = networkKey()
+        val now = System.currentTimeMillis()
+        val known = choices[server.id]?.takeIf { it.network == network && now - it.atMs < KEEP_MS }
+        val useHome = known?.home ?: answers(home, server).also { choices[server.id] = Choice(it, network, now) }
+        return if (useHome) home else main
+    }
+
+    // The home address failed to connect after all; use the normal one until something changes.
+    fun homeFailed(server: NetworkServer) {
+        choices[server.id] = Choice(false, networkKey(), System.currentTimeMillis())
+    }
+
+    // A quick look for the server at [host]: it must accept the connection and greet the way its protocol does.
+    private fun answers(host: String, server: NetworkServer): Boolean = runCatching {
+        java.net.Socket().use { socket ->
+            socket.connect(java.net.InetSocketAddress(host, server.effectivePort), PROBE_MS)
+            if (server.protocol == NetworkProtocol.FTPS && server.implicitTls) return@runCatching true
+            socket.soTimeout = PROBE_MS
+            val greeting = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1).readLine().orEmpty()
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> greeting.startsWith("SSH-")
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> greeting.startsWith("220")
+            }
+        }
+    }.getOrDefault(false)
+
+    // Changes whenever the phone joins another network, since its own addresses change with it.
+    private fun networkKey(): String = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { ni -> ni.inetAddresses.toList().mapNotNull { it.hostAddress } }
+            .sorted()
+            .joinToString(",")
+    }.getOrDefault("")
 }
 
 // Client repository executing FTP, FTPS, and SFTP operations off the main thread.
@@ -576,6 +626,28 @@ class NetworkRepository {
             }
         }
 
+    // The first [maxBytes] of a remote file, for a quick look such as the preview stored in a photo's EXIF.
+    internal fun readHead(server: NetworkServer, path: String, maxBytes: Int): ByteArray = when (server.protocol) {
+        NetworkProtocol.SFTP -> withSftp(server) { sftp -> sftp.get(path).use { it.readNBytesCompat(maxBytes) } }
+        NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+            // Closing the stream early ends the transfer; the session is dropped right after, so the server's late reply doesn't matter.
+            val input = ftp.retrieveFileStream(path) ?: throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
+            input.use { it.readNBytesCompat(maxBytes) }
+        }
+    }
+
+    // Downloads a whole remote file to [out].
+    internal fun downloadTo(server: NetworkServer, path: String, out: File) {
+        BufferedOutputStream(FileOutputStream(out)).use { output ->
+            when (server.protocol) {
+                NetworkProtocol.SFTP -> withSftp(server) { sftp -> sftp.get(path, output) }
+                NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+                    if (!ftp.retrieveFile(path, output)) throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
+                }
+            }
+        }
+    }
+
     suspend fun uploadLocalFileOverwrite(server: NetworkServer, remotePath: String, localFile: File): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -690,8 +762,9 @@ class NetworkRepository {
     }
 
     private fun <T> withFtp(server: NetworkServer, block: (FTPClient) -> T): T {
-        val host = server.host.trim()
-        require(host.isNotEmpty()) { "Host is required." }
+        val mainHost = server.host.trim()
+        require(mainHost.isNotEmpty()) { "Host is required." }
+        val host = ServerAddresses.hostFor(server)
         val client: FTPClient = if (server.protocol == NetworkProtocol.FTPS) {
             FTPSClient(server.implicitTls).apply {
                 trustManager = TrustManagerUtils.getAcceptAllTrustManager()
@@ -705,7 +778,13 @@ class NetworkRepository {
         client.bufferSize = 64 * 1024
         client.isRemoteVerificationEnabled = false
         try {
-            client.connect(host, server.effectivePort)
+            try {
+                client.connect(host, server.effectivePort)
+            } catch (e: java.io.IOException) {
+                if (host == mainHost) throw e
+                ServerAddresses.homeFailed(server)
+                client.connect(mainHost, server.effectivePort)
+            }
             if (!FTPReply.isPositiveCompletion(client.replyCode)) {
                 throw java.io.IOException("Server refused connection (${client.replyCode}).")
             }
@@ -730,8 +809,9 @@ class NetworkRepository {
     }
 
     private fun <T> withSftp(server: NetworkServer, block: (ChannelSftp) -> T): T {
-        val host = server.host.trim()
-        require(host.isNotEmpty()) { "Host is required." }
+        val mainHost = server.host.trim()
+        require(mainHost.isNotEmpty()) { "Host is required." }
+        val host = ServerAddresses.hostFor(server)
         val jsch = JSch()
         val keyPath = server.privateKeyPath.trim()
         if (keyPath.isNotEmpty()) {
@@ -746,23 +826,30 @@ class NetworkRepository {
         val user = server.username.trim().ifEmpty { "root" }
         val hostKeys = TrustedHostKeyRepository(server.hostKey)
         jsch.hostKeyRepository = hostKeys
-        val session = jsch.getSession(user, host, server.effectivePort)
-        if (keyPath.isEmpty() && server.password.isNotEmpty()) {
-            session.setPassword(server.password)
-            session.userInfo = PasswordUserInfo(server.password)
+        fun newSession(at: String): com.jcraft.jsch.Session = jsch.getSession(user, at, server.effectivePort).apply {
+            if (keyPath.isEmpty() && server.password.isNotEmpty()) {
+                setPassword(server.password)
+                userInfo = PasswordUserInfo(server.password)
+            }
+            // The key is checked before any login is sent, so an unknown or changed server never sees the password.
+            setConfig("StrictHostKeyChecking", "yes")
+            setConfig("PreferredAuthentications", if (keyPath.isNotEmpty()) "publickey" else "password,keyboard-interactive")
+            timeout = IO_TIMEOUT_MS
+            runCatching { serverAliveInterval = 30_000 }
         }
-        // The key is checked before any login is sent, so an unknown or changed server never sees the password.
-        session.setConfig("StrictHostKeyChecking", "yes")
-        session.setConfig(
-            "PreferredAuthentications",
-            if (keyPath.isNotEmpty()) "publickey" else "password,keyboard-interactive",
-        )
-        session.timeout = IO_TIMEOUT_MS
-        runCatching { session.serverAliveInterval = 30_000 }
+        var session = newSession(host)
         var channel: ChannelSftp? = null
         try {
             try {
-                session.connect(CONNECT_TIMEOUT_MS)
+                try {
+                    session.connect(CONNECT_TIMEOUT_MS)
+                } catch (e: JSchException) {
+                    // The home address stopped answering before any key was exchanged: try the normal address once.
+                    if (host == mainHost || hostKeys.offeredFingerprint != null) throw e
+                    ServerAddresses.homeFailed(server)
+                    session = newSession(mainHost)
+                    session.connect(CONNECT_TIMEOUT_MS)
+                }
             } catch (e: JSchException) {
                 val offered = hostKeys.offeredFingerprint
                 if (offered != null && offered != server.hostKey) {
@@ -1024,4 +1111,15 @@ class NetworkRepository {
         const val MAX_REMOTE_ROW_DIR_NS = 1_500_000_000L
         const val MAX_REMOTE_SESSION_NS = 12_000_000_000L
     }
+}
+
+private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream(minOf(max, 64 * 1024))
+    val buf = ByteArray(16 * 1024)
+    while (out.size() < max) {
+        val n = read(buf, 0, minOf(buf.size, max - out.size()))
+        if (n <= 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }

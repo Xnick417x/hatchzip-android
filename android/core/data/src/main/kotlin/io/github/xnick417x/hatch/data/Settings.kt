@@ -55,6 +55,8 @@ data class Settings(
     val trashDays: Int = 30,
     val confirmDelete: Boolean = true,
     val showThumbnails: Boolean = true,
+    // Photo previews in FTP and SFTP folders; each one downloads a little from the server.
+    val remoteThumbnails: Boolean = true,
     // Thumbnail and icon size in the grid, from 0 (extra small) to 3 (large).
     val gridSize: Int = 2,
     // Row density and thumbnail size in list view, from 0 (compact) to 3 (extra large).
@@ -103,6 +105,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         val sortField = stringPreferencesKey("sort_field")
         val sortDesc = booleanPreferencesKey("sort_descending")
         val foldersFirst = booleanPreferencesKey("folders_first")
+        val folderSortField = stringPreferencesKey("folder_sort_field")
+        val folderSortDesc = booleanPreferencesKey("folder_sort_descending")
         val hidden = booleanPreferencesKey("show_hidden")
         val dual = stringPreferencesKey("dual_pane")
         val dualPaneMode = booleanPreferencesKey("dual_pane_mode")
@@ -110,6 +114,7 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         val trashDays = intPreferencesKey("trash_days")
         val confirm = booleanPreferencesKey("confirm_delete")
         val thumbs = booleanPreferencesKey("thumbnails")
+        val remoteThumbs = booleanPreferencesKey("remote_thumbnails")
         val grid = intPreferencesKey("grid_size")
         val listSize = intPreferencesKey("list_size")
         val onboarding = booleanPreferencesKey("onboarding_done")
@@ -142,6 +147,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
                 field = enumOf(p[K.sortField], SortField.NAME),
                 descending = p[K.sortDesc] ?: false,
                 foldersFirst = p[K.foldersFirst] ?: true,
+                folderField = p[K.folderSortField]?.let { v -> SortField.entries.firstOrNull { it.name == v } },
+                folderDescending = p[K.folderSortDesc] ?: false,
             ),
             showHidden = p[K.hidden] ?: d.showHidden,
             dualPane = enumOf(p[K.dual], d.dualPane),
@@ -150,6 +157,7 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             trashDays = p[K.trashDays] ?: d.trashDays,
             confirmDelete = p[K.confirm] ?: d.confirmDelete,
             showThumbnails = p[K.thumbs] ?: d.showThumbnails,
+            remoteThumbnails = p[K.remoteThumbs] ?: d.remoteThumbnails,
             gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 3),
             listSize = (p[K.listSize] ?: d.listSize).coerceIn(0, 3),
             onboardingDone = p[K.onboarding] ?: d.onboardingDone,
@@ -184,6 +192,9 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             p[K.sortField] = n.sort.field.name
             p[K.sortDesc] = n.sort.descending
             p[K.foldersFirst] = n.sort.foldersFirst
+            val folderField = n.sort.folderField
+            if (folderField != null) p[K.folderSortField] = folderField.name else p.remove(K.folderSortField)
+            p[K.folderSortDesc] = n.sort.folderDescending
             p[K.hidden] = n.showHidden
             p[K.dual] = n.dualPane.name
             p[K.dualPaneMode] = n.dualPaneMode
@@ -191,6 +202,7 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             p[K.trashDays] = n.trashDays.coerceIn(1, 365)
             p[K.confirm] = n.confirmDelete
             p[K.thumbs] = n.showThumbnails
+            p[K.remoteThumbs] = n.remoteThumbnails
             p[K.grid] = n.gridSize.coerceIn(0, 3)
             p[K.listSize] = n.listSize.coerceIn(0, 3)
             p[K.onboarding] = n.onboardingDone

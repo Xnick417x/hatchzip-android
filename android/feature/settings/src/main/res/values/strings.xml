@@ -164,4 +164,6 @@
     <string name="settings_spdx_zlib" translatable="false">Zlib</string>
     <string name="settings_spdx_bsd3" translatable="false">BSD-3-Clause</string>
     <string name="settings_spdx_unrar">UnRAR license</string>
+    <string name="settings_remote_thumbnails">Thumbnails in network folders</string>
+    <string name="settings_remote_thumbnails_summary">Show photo previews on FTP and SFTP servers. Each preview downloads a little from the server, two at a time, and is kept on this phone.</string>
 </resources>

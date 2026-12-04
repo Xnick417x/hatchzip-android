@@ -60,7 +60,10 @@ import androidx.compose.material.icons.outlined.RepeatOne
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.RotateLeft
 import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -263,6 +266,26 @@ internal fun MediaViewerDialog(
     var menuOpen by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
     var details by remember(current.path) { mutableStateOf<MediaDetails?>(null) }
+    var slideshow by remember { mutableStateOf(false) }
+    var savedRotationTick by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val canSaveRotation = canDelete && current.kind == FileKind.IMAGE && isJpeg(current.name) &&
+        (imageRotation.roundToInt() % 360) != 0
+
+    // Every few seconds the next photo; videos and audio are skipped, and the show stops at the last photo.
+    LaunchedEffect(slideshow) {
+        if (!slideshow) return@LaunchedEffect
+        chromeVisible = false
+        while (slideshow) {
+            delay(SLIDESHOW_MS)
+            val next = (pagerState.currentPage + 1 until items.size).firstOrNull { items[it].kind == FileKind.IMAGE }
+            if (next == null) {
+                slideshow = false
+            } else {
+                pagerState.animateScrollToPage(next)
+            }
+        }
+    }
 
     LaunchedEffect(current.path) {
         imageZoomed = false
@@ -298,8 +321,11 @@ internal fun MediaViewerDialog(
                         fillScreen = if (activePage) fillScreen else false,
                         resetSignal = if (activePage) resetSignal else 0,
                         onZoomChanged = { zoomed -> if (activePage) imageZoomed = zoomed },
-                        onToggleChrome = { chromeVisible = !chromeVisible },
+                        onToggleChrome = {
+                            if (slideshow) slideshow = false else chromeVisible = !chromeVisible
+                        },
                         onOpenWith = { onOpenWith(entry.path) },
+                        reloadKey = savedRotationTick,
                     )
                     FileKind.VIDEO -> VideoPlayerPage(
                         entry = entry,
@@ -351,6 +377,16 @@ internal fun MediaViewerDialog(
                         onDismiss()
                         onDelete(current.path)
                     },
+                    onSlideshow = if (current.kind == FileKind.IMAGE && items.count { it.kind == FileKind.IMAGE } > 1) {
+                        { slideshow = true }
+                    } else {
+                        null
+                    },
+                    onSetAs = if (current.kind == FileKind.IMAGE) {
+                        { setImageAs(context, current) }
+                    } else {
+                        null
+                    },
                 )
             }
 
@@ -367,6 +403,16 @@ internal fun MediaViewerDialog(
                         canDelete = canDelete,
                         onRotateLeft = { imageRotation -= 90f },
                         onRotateRight = { imageRotation += 90f },
+                        onSaveRotation = if (canSaveRotation) {
+                            {
+                                if (saveJpegRotation(current.path, imageRotation.roundToInt())) {
+                                    imageRotation = 0f
+                                    savedRotationTick++
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onToggleFill = { fillScreen = !fillScreen },
                         onReset = {
                             imageRotation = 0f
@@ -423,6 +469,8 @@ private fun MediaTopBar(
     onToggleFill: () -> Unit,
     onResetView: () -> Unit,
     onDelete: () -> Unit,
+    onSlideshow: (() -> Unit)? = null,
+    onSetAs: (() -> Unit)? = null,
 ) {
     val subtitleParts = buildList {
         if (total > 1) add("$position / $total")
@@ -515,6 +563,26 @@ private fun MediaTopBar(
                         },
                     )
                 }
+                if (onSlideshow != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_media_slideshow)) },
+                        leadingIcon = { Icon(Icons.Outlined.Slideshow, contentDescription = null) },
+                        onClick = {
+                            onToggleMenu(false)
+                            onSlideshow()
+                        },
+                    )
+                }
+                if (onSetAs != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.browser_media_set_as)) },
+                        leadingIcon = { Icon(Icons.Outlined.Wallpaper, contentDescription = null) },
+                        onClick = {
+                            onToggleMenu(false)
+                            onSetAs()
+                        },
+                    )
+                }
                 if (isRotatedOrZoomed) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.browser_media_reset)) },
@@ -549,6 +617,7 @@ private fun ImageBottomBar(
     onRotateRight: () -> Unit,
     onToggleFill: () -> Unit,
     onReset: () -> Unit,
+    onSaveRotation: (() -> Unit)? = null,
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -566,6 +635,11 @@ private fun ImageBottomBar(
         }
         IconButton(onClick = onRotateRight) {
             Icon(Icons.Outlined.RotateRight, contentDescription = stringResource(R.string.browser_media_rotate_right), tint = Color.White)
+        }
+        if (onSaveRotation != null) {
+            IconButton(onClick = onSaveRotation) {
+                Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.browser_media_save_rotation), tint = MaterialTheme.colorScheme.primary)
+            }
         }
         IconButton(onClick = onToggleFill) {
             Icon(
@@ -599,6 +673,7 @@ private fun ZoomableImagePage(
     onZoomChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
     onOpenWith: () -> Unit,
+    reloadKey: Int = 0,
 ) {
     val context = LocalContext.current
     var scale by remember(entry.path, resetSignal) { mutableFloatStateOf(1f) }
@@ -674,6 +749,8 @@ private fun ZoomableImagePage(
         SubcomposeAsyncImage(
             model = ImageRequest.Builder(context)
                 .data(File(entry.path))
+                // A saved rotation changes the file; a new key makes the image load again with it.
+                .memoryCacheKey("${entry.path}#$reloadKey")
                 .size(Size(4096, 4096))
                 .crossfade(true)
                 .build(),
@@ -1441,3 +1518,44 @@ private fun DetailLine(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+private const val SLIDESHOW_MS = 3_000L
+
+private fun isJpeg(name: String): Boolean = name.lowercase(java.util.Locale.ROOT).let { it.endsWith(".jpg") || it.endsWith(".jpeg") }
+
+// Turns a JPEG by rewriting its EXIF orientation tag; the picture data is untouched, so nothing is lost. [degrees] is clockwise.
+internal fun saveJpegRotation(path: String, degrees: Int): Boolean = runCatching {
+    val turns = ((degrees / 90) % 4 + 4) % 4
+    if (turns == 0) return@runCatching true
+    val exif = android.media.ExifInterface(path)
+    val current = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+    exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, rotatedOrientation(current, turns).toString())
+    exif.saveAttributes()
+    true
+}.getOrDefault(false)
+
+// EXIF orientation after [turns] quarter turns clockwise; mirrored values stay mirrored.
+internal fun rotatedOrientation(orientation: Int, turns: Int): Int {
+    val plain = listOf(1, 6, 3, 8)
+    val mirrored = listOf(2, 7, 4, 5)
+    val list = if (orientation in mirrored) mirrored else plain
+    val start = list.indexOf(orientation).coerceAtLeast(0)
+    return list[(start + turns) % 4]
+}
+
+// Android's "Use as" screen: wallpaper, contact photo and whatever else the phone offers.
+private fun setImageAs(context: android.content.Context, entry: MediaEntry) {
+    val uri = runCatching { io.github.xnick417x.hatch.files.FilesGraph.get(context).opener.uriFor(entry.path) }.getOrNull() ?: return
+    val mime = io.github.xnick417x.hatch.files.mimeTypeOf(entry.name)
+    val intent = android.content.Intent(android.content.Intent.ACTION_ATTACH_DATA)
+        .setDataAndType(uri, mime)
+        .putExtra("mimeType", mime)
+        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching {
+        context.startActivity(
+            android.content.Intent.createChooser(intent, null)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+        )
+    }
+}
+

@@ -541,6 +541,7 @@ private fun ServerEditorDialog(
     var passiveMode by remember(initial) { mutableStateOf(initial.passiveMode) }
     var implicitTls by remember(initial) { mutableStateOf(initial.implicitTls) }
     var hostKey by remember(initial) { mutableStateOf(initial.hostKey) }
+    var homeHost by remember(initial) { mutableStateOf(initial.homeHost) }
     var keyToConfirm by remember { mutableStateOf<UntrustedHostKeyException?>(null) }
 
     var testing by remember { mutableStateOf(false) }
@@ -559,6 +560,7 @@ private fun ServerEditorDialog(
         passiveMode = passiveMode,
         implicitTls = protocol == NetworkProtocol.FTPS && implicitTls,
         hostKey = if (protocol == NetworkProtocol.SFTP) hostKey else "",
+        homeHost = homeHost.trim(),
     )
 
     val canSubmit = host.trim().isNotEmpty() && !testing
@@ -655,6 +657,15 @@ private fun ServerEditorDialog(
                         modifier = Modifier.weight(0.45f),
                     )
                 }
+                OutlinedTextField(
+                    value = homeHost,
+                    onValueChange = { homeHost = it },
+                    label = { Text(stringResource(R.string.browser_network_field_home_host)) },
+                    supportingText = { Text(stringResource(R.string.browser_network_field_home_host_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (protocol != NetworkProtocol.SFTP) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

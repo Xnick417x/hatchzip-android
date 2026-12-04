@@ -87,6 +87,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -103,12 +104,15 @@ import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
+import io.github.xnick417x.hatch.files.FileKind
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.FolderStats
 import io.github.xnick417x.hatch.files.NetworkServer
 import io.github.xnick417x.hatch.files.RemoteFileItem
 import io.github.xnick417x.hatch.files.RemoteFolderSummary
 import io.github.xnick417x.hatch.files.RemotePaths
+import io.github.xnick417x.hatch.files.RemoteThumbnails
+import io.github.xnick417x.hatch.files.SortField
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.files.UntrustedHostKeyException
 import io.github.xnick417x.hatch.files.mimeTypeOf
@@ -174,6 +178,7 @@ internal fun RemoteBrowserPane(
     val data = remember(context) { DataGraph.get(context) }
     val files = remember(context) { FilesGraph.get(context) }
     val appSettings by data.settings.settings.collectAsState(initial = Settings())
+    val remoteThumbs = appSettings.showThumbnails && appSettings.remoteThumbnails
     val effectiveView = viewConfig?.withoutDualList()
     val effectiveViewMode = when {
         effectiveView != null -> effectiveView.viewMode
@@ -198,6 +203,17 @@ internal fun RemoteBrowserPane(
     LaunchedEffect(serverId, currentPath) { currentPath?.let { BrowseMemory.remotePaths[serverId] = it } }
     var items by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
     var folderSummaries by remember { mutableStateOf<Map<String, RemoteFolderSummary>>(emptyMap()) }
+    // The shared sort order. Folder sizes and counts come in as they are measured; while sorting by them, the list is sorted again as they do, and unmeasured folders go last.
+    val sortComparator = remember(appSettings.sort, if (appSettings.sort.usesFolderSizes() || appSettings.sort.folderField == SortField.ITEMS) folderSummaries else Unit) {
+        appSettings.sort.comparatorOf<RemoteFileItem>(
+            isDirectory = { it.isDirectory },
+            name = { it.name },
+            size = { if (it.isDirectory) folderSummaries[it.path]?.bytes else it.size },
+            date = { it.lastModified },
+            itemCount = { folderSummaries[it.path]?.childCount?.toLong() },
+        )
+    }
+    LaunchedEffect(sortComparator) { items = items.sortedWith(sortComparator) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -361,7 +377,7 @@ internal fun RemoteBrowserPane(
         }
         files.network.list(srv, targetPath, showHidden).fold(
             onSuccess = { listed ->
-                items = listed
+                items = listed.sortedWith(sortComparator)
                 listedPath = targetPath
                 val cached = HashMap<String, RemoteFolderSummary>()
                 for (entry in listed) {
@@ -383,11 +399,23 @@ internal fun RemoteBrowserPane(
         )
     }
 
+    // Keyed on which folders are listed, not the list itself, so re-sorting doesn't start measuring over.
+    val folderKey = remember(items) { items.filter { it.isDirectory && !it.isSymlink }.map { it.path }.toSet() }
+    // Photo previews wait for folder sizes and counts, which share the server's few connections, or 5 seconds at most.
+    var previewsAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(server?.id, folderKey) {
+        previewsAllowed = false
+        delay(5_000)
+        previewsAllowed = true
+    }
     // Lazily populates remote folder item counts and sizes with batched UI updates.
-    LaunchedEffect(server?.id, items, showHidden) {
+    LaunchedEffect(server?.id, folderKey, showHidden) {
         val srv = server ?: return@LaunchedEffect
         val dirs = items.filter { it.isDirectory && !it.isSymlink }
-        if (dirs.isEmpty()) return@LaunchedEffect
+        if (dirs.isEmpty()) {
+            previewsAllowed = true
+            return@LaunchedEffect
+        }
         val live = HashMap<String, RemoteFolderSummary>(folderSummaries)
         delay(100)
         var lastPublish = System.nanoTime()
@@ -405,6 +433,7 @@ internal fun RemoteBrowserPane(
         if (dirty) {
             folderSummaries = live.toMap()
         }
+        previewsAllowed = true
     }
 
     val canGoUp = RemotePaths.parent(activePath) != null
@@ -476,6 +505,7 @@ internal fun RemoteBrowserPane(
                                 compact = true,
                                 allowDualList = !embeddedDualPane,
                             )
+                            SortOrderButton(appSettings.sort, onChange = { order -> scope.launch { data.settings.update { it.copy(sort = order) } } }, compact = true)
                             var topMenu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { topMenu = true }, modifier = Modifier.size(36.dp)) {
@@ -633,6 +663,7 @@ internal fun RemoteBrowserPane(
                                     },
                                     allowDualList = !embeddedDualPane,
                                 )
+                                SortOrderButton(appSettings.sort, onChange = { order -> scope.launch { data.settings.update { it.copy(sort = order) } } })
                                 var topMenu by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { topMenu = true }) {
@@ -931,7 +962,7 @@ internal fun RemoteBrowserPane(
                                                     compact = compact,
                                                     onClick = { openRemoteItem(item) },
                                                     onLongClick = { menu = true },
-                                                    thumbnail = { FileIcon(item.kind, size = cell * 0.58f) },
+                                                    thumbnail = { RemoteThumb(server, item, cell * 0.58f, remoteThumbs, previewsAllowed) },
                                                 )
                                                 RemoteItemDropdown(
                                                     expanded = menu,
@@ -1001,7 +1032,7 @@ internal fun RemoteBrowserPane(
                                                 titleStyle = MaterialTheme.typography.bodyMedium,
                                                 onClick = { openRemoteItem(item) },
                                                 onLongClick = { menu = true },
-                                                leading = { FileIcon(item.kind, size = dualIconSize) },
+                                                leading = { RemoteThumb(server, item, dualIconSize, remoteThumbs, previewsAllowed) },
                                                 trailing = {
                                                     Box {
                                                         IconButton(onClick = { menu = true }) {
@@ -1073,7 +1104,7 @@ internal fun RemoteBrowserPane(
                                                 titleStyle = titleStyle,
                                                 onClick = { openRemoteItem(item) },
                                                 onLongClick = { menu = true },
-                                                leading = { FileIcon(item.kind, size = rowIconSize) },
+                                                leading = { RemoteThumb(server, item, rowIconSize, remoteThumbs, previewsAllowed) },
                                                 trailing = {
                                                     Box {
                                                         IconButton(onClick = { menu = true }) {
@@ -1567,3 +1598,29 @@ private data class RemoteFolderView(
     val error: String?,
     val summaries: Map<String, RemoteFolderSummary>,
 )
+
+// A server photo's preview once fetched, the type icon until then or when previews are off.
+@Composable
+private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: androidx.compose.ui.unit.Dp, enabled: Boolean, fetch: Boolean) {
+    if (!enabled || server == null || item.isDirectory || item.kind != FileKind.IMAGE) {
+        FileIcon(item.kind, size = size)
+        return
+    }
+    val context = LocalContext.current
+    val files = remember(context) { FilesGraph.get(context) }
+    // A preview already cached shows at once; a new one is only fetched once [fetch] allows it.
+    val thumb by androidx.compose.runtime.produceState(RemoteThumbnails.cached(server, item, context.cacheDir), server.id, item.path, item.size, item.lastModified, fetch) {
+        if (value == null && fetch) value = RemoteThumbnails.thumbnailFor(files.network, server, item, context.cacheDir)
+    }
+    val file = thumb
+    if (file == null) {
+        FileIcon(item.kind, size = size)
+    } else {
+        coil3.compose.AsyncImage(
+            model = file,
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
+        )
+    }
+}

@@ -95,6 +95,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -104,6 +105,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.data.SafCrumb
@@ -112,10 +114,12 @@ import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
+import io.github.xnick417x.hatch.files.FileKind
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.FolderStats
 import io.github.xnick417x.hatch.files.SafItem
 import io.github.xnick417x.hatch.files.SafRealPath
+import io.github.xnick417x.hatch.files.SortField
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
@@ -132,6 +136,7 @@ import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
 import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
 import io.github.xnick417x.hatch.ui.components.NameDialog
 import io.github.xnick417x.hatch.ui.components.StorageDestination
+import io.github.xnick417x.hatch.ui.components.apkIconViaCopy
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.Dispatchers
@@ -243,6 +248,17 @@ internal fun AppStoragePane(
     var editorTarget by remember { mutableStateOf<Pair<SafItem, Boolean>?>(null) }
     var folderCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var folderSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    // The shared sort order. Folder sizes and counts come in as they are measured; while sorting by them, the list is sorted again as they do, and unmeasured folders go last.
+    val sortComparator = remember(appSettings.sort, if (appSettings.sort.usesFolderSizes() || appSettings.sort.folderField == SortField.ITEMS) Pair(folderSizes, folderCounts) else Unit) {
+        appSettings.sort.comparatorOf<SafItem>(
+            isDirectory = { it.isDirectory },
+            name = { it.name },
+            size = { if (it.isDirectory) folderSizes[it.documentId] else it.size },
+            date = { it.lastModified },
+            itemCount = { folderCounts[it.documentId]?.toLong() },
+        )
+    }
+    LaunchedEffect(sortComparator) { items = items.sortedWith(sortComparator) }
 
     val current = stack.lastOrNull()
     // [trail] runs from the App Storage root to the folder being bookmarked.
@@ -379,7 +395,7 @@ internal fun AppStoragePane(
         error = null
         repo.list(treeUri, docId, showHidden).fold(
             onSuccess = { listed ->
-                items = listed
+                items = listed.sortedWith(sortComparator)
                 listedFor = docId
                 folderCounts = emptyMap()
                 val cached = HashMap<String, Long>()
@@ -537,6 +553,7 @@ internal fun AppStoragePane(
                                     compact = true,
                                     allowDualList = !embeddedDualPane,
                                 )
+                                SortOrderButton(appSettings.sort, onChange = { order -> scope.launch { dataGraph.settings.update { it.copy(sort = order) } } }, compact = true)
                                 var topMenu by remember { mutableStateOf(false) }
                                 Box {
                                     IconButton(onClick = { topMenu = true }, modifier = Modifier.size(36.dp)) {
@@ -739,6 +756,7 @@ internal fun AppStoragePane(
                                         onSetGridSize = setGridSize,
                                         allowDualList = !embeddedDualPane,
                                     )
+                                    SortOrderButton(appSettings.sort, onChange = { order -> scope.launch { dataGraph.settings.update { it.copy(sort = order) } } })
                                     var topMenu by remember { mutableStateOf(false) }
                                     Box {
                                         IconButton(onClick = { topMenu = true }) {
@@ -1132,7 +1150,7 @@ internal fun AppStoragePane(
                                             compact = compact,
                                             onClick = { openItem(item) },
                                             onLongClick = { toggleSelect(item.documentId) },
-                                            thumbnail = { FileIcon(item.kind, size = cell * 0.58f, selected = isSelected) },
+                                            thumbnail = { SafThumb(item, cell * 0.58f, isSelected, appSettings.showThumbnails) },
                                         )
                                     }
                                 }
@@ -1177,7 +1195,7 @@ internal fun AppStoragePane(
                                             titleStyle = MaterialTheme.typography.bodyMedium,
                                             onClick = { openItem(item) },
                                             onLongClick = { toggleSelect(item.documentId) },
-                                            leading = { FileIcon(item.kind, size = dualIconSize, selected = isSelected) },
+                                            leading = { SafThumb(item, dualIconSize, isSelected, appSettings.showThumbnails) },
                                             trailing = if (selecting) null else ({
                                                 SafRowMenu(
                                                     item = item,
@@ -1239,7 +1257,7 @@ internal fun AppStoragePane(
                                             titleStyle = titleStyle,
                                             onClick = { openItem(item) },
                                             onLongClick = { toggleSelect(item.documentId) },
-                                            leading = { FileIcon(item.kind, size = rowIconSize, selected = isSelected) },
+                                            leading = { SafThumb(item, rowIconSize, isSelected, appSettings.showThumbnails) },
                                             trailing = if (selecting) null else ({
                                                 SafRowMenu(
                                                     item = item,
@@ -1852,3 +1870,42 @@ private data class SafFolderView(
     val counts: Map<String, Int>,
     val sizes: Map<String, Long>,
 )
+
+// A photo or video frame read through the sharing app and shrunk on the way, the type icon otherwise.
+@Composable
+private fun SafThumb(item: SafItem, size: androidx.compose.ui.unit.Dp, selected: Boolean, enabled: Boolean) {
+    if (!selected && item.kind == FileKind.APK && item.size in 1..MAX_SAF_APK_ICON_BYTES) {
+        val context = LocalContext.current
+        // Like phone folders, app icons show even with thumbnails off; the package is copied once to read its icon.
+        val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, item.uri, item.size, item.lastModified) {
+            value = apkIconViaCopy(context, item.name, "saf|${item.uri}|${item.size}|${item.lastModified}") { out ->
+                context.contentResolver.openInputStream(item.uri.toUri())?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            }
+        }
+        val loaded = icon
+        if (loaded != null) {
+            androidx.compose.foundation.Image(loaded, contentDescription = null, modifier = Modifier.size(size * 0.8f))
+            return
+        }
+        FileIcon(item.kind, size = size)
+        return
+    }
+    if (selected || !enabled || item.isDirectory || (item.kind != FileKind.IMAGE && item.kind != FileKind.VIDEO)) {
+        FileIcon(item.kind, size = size, selected = selected)
+        return
+    }
+    val context = LocalContext.current
+    coil3.compose.SubcomposeAsyncImage(
+        model = coil3.request.ImageRequest.Builder(context)
+            .data(item.uri.toUri())
+            .size(256)
+            .build(),
+        contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
+        loading = { FileIcon(item.kind, size = size) },
+        error = { FileIcon(item.kind, size = size) },
+    )
+}
+
+private const val MAX_SAF_APK_ICON_BYTES = 300L * 1024 * 1024

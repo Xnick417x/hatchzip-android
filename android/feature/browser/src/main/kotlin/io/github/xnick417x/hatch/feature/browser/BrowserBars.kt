@@ -77,6 +77,7 @@ import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.FileOperationService
 import io.github.xnick417x.hatch.files.OperationState
 import io.github.xnick417x.hatch.files.SortField
+import io.github.xnick417x.hatch.files.SortOrder
 import io.github.xnick417x.hatch.ui.components.Breadcrumbs
 import io.github.xnick417x.hatch.ui.components.crumbs
 
@@ -111,7 +112,6 @@ internal fun PaneTopBar(
         if (state.selecting) {
             CompactSelectionTopBar(state, highlighted, barInsets, onEvent)
         } else {
-            var sortMenuOpen by remember { mutableStateOf(false) }
             CompactPaneHeader(
                 title = folderTitle(state),
                 subtitle = null,
@@ -129,11 +129,10 @@ internal fun PaneTopBar(
                         compact = true,
                         allowDualList = !dualPane,
                     )
+                    SortOrderButton(state.settings.sort, onChange = { onEvent(PaneEvent.SetSort(it)) }, compact = true)
                     CompactFolderOverflow(
                         state = state,
                         onSwitchLocation = onSwitchLocation,
-                        sortMenuOpen = sortMenuOpen,
-                        onSortMenuOpenChange = { sortMenuOpen = it },
                         onEvent = onEvent,
                     )
                 },
@@ -240,8 +239,6 @@ private fun CompactSelectionTopBar(
 private fun CompactFolderOverflow(
     state: BrowserUiState,
     onSwitchLocation: () -> Unit,
-    sortMenuOpen: Boolean,
-    onSortMenuOpenChange: (Boolean) -> Unit,
     onEvent: (PaneEvent) -> Unit,
 ) {
     var more by remember { mutableStateOf(false) }
@@ -266,14 +263,6 @@ private fun CompactFolderOverflow(
                 text = { Text(stringResource(R.string.browser_search)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 onClick = { pick(PaneEvent.Search) },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.browser_sort)) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null) },
-                onClick = {
-                    more = false
-                    onSortMenuOpenChange(true)
-                },
             )
             HorizontalDivider()
             CheckboxItem(
@@ -316,12 +305,6 @@ private fun CompactFolderOverflow(
                 onClick = { pick(PaneEvent.Settings) },
             )
         }
-        SortDropdown(
-            expanded = sortMenuOpen,
-            state = state,
-            onDismiss = { onSortMenuOpenChange(false) },
-            onEvent = onEvent,
-        )
     }
 }
 
@@ -350,7 +333,7 @@ private fun FolderActions(
         onSetGridSize = { onEvent(PaneEvent.SetGridSize(it)) },
         allowDualList = !dualPane,
     )
-    SortMenu(state, onEvent)
+    SortOrderButton(state.settings.sort, onChange = { onEvent(PaneEvent.SetSort(it)) })
     var more by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { more = true }) {
@@ -480,21 +463,22 @@ internal fun ViewModeMenu(
     }
 }
 
+// The sort button for every browser: phone, App Storage and servers share one sort order.
 @Composable
-private fun SortMenu(state: BrowserUiState, onEvent: (PaneEvent) -> Unit) {
+internal fun SortOrderButton(sort: SortOrder, onChange: (SortOrder) -> Unit, compact: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(onClick = { open = true }, modifier = if (compact) Modifier.size(36.dp) else Modifier) {
             Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.browser_sort))
         }
-        SortDropdown(expanded = open, state = state, onDismiss = { open = false }, onEvent = onEvent)
+        SortOrderDropdown(expanded = open, sort = sort, onDismiss = { open = false }, onChange = onChange)
     }
 }
 
 @Composable
-private fun SortDropdown(expanded: Boolean, state: BrowserUiState, onDismiss: () -> Unit, onEvent: (PaneEvent) -> Unit) {
-    val sort = state.settings.sort
+internal fun SortOrderDropdown(expanded: Boolean, sort: SortOrder, onDismiss: () -> Unit, onChange: (SortOrder) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        MenuLabel(stringResource(R.string.browser_sort_files_by))
         val fields = listOf(
             SortField.NAME to R.string.browser_sort_name,
             SortField.SIZE to R.string.browser_sort_size,
@@ -502,18 +486,45 @@ private fun SortDropdown(expanded: Boolean, state: BrowserUiState, onDismiss: ()
             SortField.TYPE to R.string.browser_sort_type,
         )
         fields.forEach { (field, label) ->
-            CheckedItem(stringResource(label), sort.field == field) { onEvent(PaneEvent.SetSort(sort.copy(field = field))) }
+            CheckedItem(stringResource(label), sort.field == field) { onChange(sort.copy(field = field)) }
         }
-        HorizontalDivider()
-        CheckedItem(stringResource(R.string.browser_sort_ascending), !sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = false))) }
-        CheckedItem(stringResource(R.string.browser_sort_descending), sort.descending) { onEvent(PaneEvent.SetSort(sort.copy(descending = true))) }
+        CheckedItem(stringResource(R.string.browser_sort_ascending), !sort.descending) { onChange(sort.copy(descending = false)) }
+        CheckedItem(stringResource(R.string.browser_sort_descending), sort.descending) { onChange(sort.copy(descending = true)) }
         HorizontalDivider()
         CheckboxItem(
             text = stringResource(R.string.browser_sort_folders_first),
             checked = sort.foldersFirst,
-            onClick = { onEvent(PaneEvent.SetSort(sort.copy(foldersFirst = !sort.foldersFirst))) },
+            onClick = { onChange(sort.copy(foldersFirst = !sort.foldersFirst)) },
         )
+        // Folders get their own order only when they are listed apart from files.
+        if (sort.foldersFirst) {
+            HorizontalDivider()
+            MenuLabel(stringResource(R.string.browser_sort_folders_by))
+            CheckedItem(stringResource(R.string.browser_sort_same_as_files), sort.folderField == null) { onChange(sort.copy(folderField = null)) }
+            listOf(
+                SortField.NAME to R.string.browser_sort_name,
+                SortField.DATE to R.string.browser_sort_date,
+                SortField.SIZE to R.string.browser_sort_size,
+                SortField.ITEMS to R.string.browser_sort_item_count,
+            ).forEach { (field, label) ->
+                CheckedItem(stringResource(label), sort.folderField == field) { onChange(sort.copy(folderField = field)) }
+            }
+            if (sort.folderField != null) {
+                CheckedItem(stringResource(R.string.browser_sort_ascending), !sort.folderDescending) { onChange(sort.copy(folderDescending = false)) }
+                CheckedItem(stringResource(R.string.browser_sort_descending), sort.folderDescending) { onChange(sort.copy(folderDescending = true)) }
+            }
+        }
     }
+}
+
+@Composable
+private fun MenuLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+    )
 }
 
 // One option of a group where exactly one is on; TalkBack reads it as a radio button, selected or not.

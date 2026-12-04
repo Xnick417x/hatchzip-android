@@ -15,4 +15,22 @@
     <string name="app_default_hint_body">Next time Android asks which app to open an archive or a folder with, choose Hatch and tap Always.\n\nIf another app opens them without asking, open that app\'s info in Settings, go to Open by default, and clear its defaults.</string>
     <string name="app_default_hint_ok">Got it</string>
     <string name="app_engine_missing">The extraction engine could not be loaded: %1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF Viewer</string>
+    <string name="pdf_page_of">Page %1$d of %2$d</string>
+    <string name="pdf_go_to_page">Go to page</string>
+    <string name="pdf_page_range">Page (1 to %1$d)</string>
+    <string name="pdf_go">Go</string>
+    <string name="pdf_cancel">Cancel</string>
+    <string name="pdf_night">Night mode</string>
+    <string name="pdf_day">Day mode</string>
+    <string name="pdf_share">Share</string>
+    <string name="pdf_close">Close</string>
+    <string name="pdf_cannot_open">This PDF can\'t be opened.</string>
+    <string name="pdf_protected">This PDF is password-protected. Open it in another PDF app.</string>
+    <string name="pdf_damaged">This PDF looks damaged and can\'t be shown.</string>
+    <string name="pdf_print">Print</string>
+    <string name="pdf_password_needed">This PDF is locked with a password.</string>
+    <string name="pdf_password">Password</string>
+    <string name="pdf_password_wrong">That password didn\'t open it.</string>
+    <string name="pdf_open">Open</string>
 </resources>

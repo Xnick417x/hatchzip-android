@@ -1,0 +1,391 @@
+package io.github.xnick417x.hatch.ui.components
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.util.LruCache
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.xnick417x.hatch.ui.R
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.charset.Charset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Where lines start in a big text file, kept for every [STEP]th line so even a multi-GB log costs little memory to index.
+class TextLineIndex private constructor(
+    private val file: File,
+    val charset: Charset,
+    private val starts: LongArray,
+    val lineCount: Int,
+) {
+    // Reads lines [from, from + count); a very long line is cut so one line can't fill the memory.
+    fun read(from: Int, count: Int): List<String> {
+        if (from >= lineCount) return emptyList()
+        val out = ArrayList<String>(count)
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(starts[from / STEP])
+            val reader = LineReader(raf)
+            repeat(from % STEP) { reader.skipLine() }
+            repeat(count.coerceAtMost(lineCount - from)) {
+                out += reader.readLine(charset) ?: return out
+            }
+        }
+        return out
+    }
+
+    // The first line at or after [from], going round to the top, that contains [query]; null when none does.
+    fun find(query: String, from: Int): Int? {
+        if (query.isEmpty() || lineCount == 0) return null
+        val start = from.coerceIn(0, lineCount - 1)
+        fun scan(first: Int, last: Int): Int? {
+            var line = first
+            while (line <= last) {
+                val chunk = read(line, SCAN_CHUNK.coerceAtMost(last - line + 1))
+                chunk.forEachIndexed { i, text -> if (text.contains(query, ignoreCase = true)) return line + i }
+                line += chunk.size.coerceAtLeast(1)
+            }
+            return null
+        }
+        return scan(start, lineCount - 1) ?: if (start > 0) scan(0, start - 1) else null
+    }
+
+    private class LineReader(private val raf: RandomAccessFile) {
+        private val buf = ByteArray(64 * 1024)
+        private var len = 0
+        private var pos = 0
+
+        private fun fill(): Boolean {
+            len = raf.read(buf)
+            pos = 0
+            return len > 0
+        }
+
+        fun skipLine() {
+            while (true) {
+                if (pos >= len && !fill()) return
+                val b = buf[pos++]
+                if (b == '\n'.code.toByte()) return
+            }
+        }
+
+        fun readLine(charset: Charset): String? {
+            val bytes = java.io.ByteArrayOutputStream()
+            var any = false
+            while (true) {
+                if (pos >= len && !fill()) break
+                any = true
+                val b = buf[pos++]
+                if (b == '\n'.code.toByte()) break
+                if (bytes.size() < MAX_LINE_BYTES) bytes.write(b.toInt())
+            }
+            if (!any) return null
+            val text = String(bytes.toByteArray(), charset).trimEnd('\r')
+            return if (bytes.size() >= MAX_LINE_BYTES) "$text…" else text
+        }
+    }
+
+    companion object {
+        const val STEP = 64
+        private const val SCAN_CHUNK = 2048
+        private const val MAX_LINE_BYTES = 16 * 1024
+
+        // Null for text this can't index by bytes: UTF-16, which the regular editor handles instead.
+        fun build(file: File, onProgress: (Float) -> Unit = {}): TextLineIndex? {
+            val total = file.length().coerceAtLeast(1)
+            val head = ByteArray(minOf(total, 64 * 1024L).toInt())
+            file.inputStream().use { it.read(head) }
+            if (head.size >= 2 && ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) || (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))) return null
+            val charset = if (isUtf8(head)) Charsets.UTF_8 else Charsets.ISO_8859_1
+            val starts = LongArrayBuilder()
+            starts.add(0L)
+            var lines = 0
+            var offset = 0L
+            var lastByte: Byte = '\n'.code.toByte()
+            val buf = ByteArray(1024 * 1024)
+            file.inputStream().buffered(1024 * 1024).use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    for (i in 0 until n) {
+                        if (buf[i] == '\n'.code.toByte()) {
+                            lines++
+                            if (lines % STEP == 0) starts.add(offset + i + 1)
+                        }
+                    }
+                    lastByte = buf[n - 1]
+                    offset += n
+                    onProgress(offset.toFloat() / total)
+                }
+            }
+            // A last line without a newline still counts.
+            if (offset > 0 && lastByte != '\n'.code.toByte()) lines++
+            return TextLineIndex(file, charset, starts.toArray(), lines)
+        }
+
+        // Strict UTF-8 check on the start of the file; a cut-off character at the very end is allowed.
+        private fun isUtf8(bytes: ByteArray): Boolean {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            val safe = bytes.size.let { n -> if (n > 4) n - 4 else n }
+            return runCatching { decoder.decode(java.nio.ByteBuffer.wrap(bytes, 0, safe)) }.isSuccess
+        }
+    }
+
+    private class LongArrayBuilder {
+        private var data = LongArray(1024)
+        private var size = 0
+        fun add(v: Long) {
+            if (size == data.size) data = data.copyOf(size * 2)
+            data[size++] = v
+        }
+        fun toArray(): LongArray = data.copyOf(size)
+    }
+}
+
+private const val PAGE = 200
+
+// A read-only viewer for text files too big to edit: line numbers, go to line, search and wrap, reading only the lines on screen.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val file = remember(path) { File(path) }
+    var progress by remember(path) { mutableStateOf(0f) }
+    var index by remember(path) { mutableStateOf<TextLineIndex?>(null) }
+    var failed by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(path) {
+        val built = withContext(Dispatchers.IO) { runCatching { TextLineIndex.build(file) { progress = it } }.getOrNull() }
+        if (built == null) failed = true else index = built
+    }
+    val pages = remember(path) { LruCache<Int, List<String>>(40) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var wrap by remember { mutableStateOf(true) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var searchNote by remember { mutableStateOf<String?>(null) }
+    var askLine by remember { mutableStateOf(false) }
+    val noMatch = stringResource(R.string.ui_large_text_no_match)
+
+    fun findNext() {
+        val idx = index ?: return
+        val from = listState.firstVisibleItemIndex + if (searchNote == null) 0 else 1
+        scope.launch {
+            val hit = withContext(Dispatchers.IO) { idx.find(query, from) }
+            if (hit == null) {
+                searchNote = noMatch
+            } else {
+                searchNote = ""
+                listState.scrollToItem(hit)
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        BackHandler { onDismiss() }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.ui_large_text_close))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(file.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val idx = index
+                        val line by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
+                        Text(
+                            if (idx != null) {
+                                stringResource(R.string.ui_large_text_lines, line, idx.lineCount, idx.charset.displayName())
+                            } else {
+                                stringResource(R.string.ui_large_text_read_only)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { searching = !searching }, enabled = index != null) {
+                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.ui_large_text_search))
+                    }
+                    IconButton(onClick = { askLine = true }, enabled = index != null) {
+                        Icon(Icons.Outlined.Tag, contentDescription = stringResource(R.string.ui_large_text_go_to_line))
+                    }
+                    IconButton(onClick = { wrap = !wrap }) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.WrapText,
+                            contentDescription = stringResource(R.string.ui_large_text_wrap),
+                            tint = if (wrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (searching) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = {
+                                query = it
+                                searchNote = null
+                            },
+                            label = { Text(stringResource(R.string.ui_large_text_search)) },
+                            supportingText = searchNote?.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { findNext() }),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { findNext() }, enabled = query.isNotEmpty()) {
+                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.ui_large_text_next))
+                        }
+                    }
+                }
+                val idx = index
+                when {
+                    idx != null -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                        items(idx.lineCount) { line ->
+                            val page = line / PAGE
+                            val text by produceState(pages.get(page)?.getOrNull(line % PAGE), page) {
+                                if (value == null) {
+                                    val loaded = withContext(Dispatchers.IO) { idx.read(page * PAGE, PAGE) }
+                                    pages.put(page, loaded)
+                                    value = loaded.getOrNull(line % PAGE)
+                                }
+                            }
+                            val hit = query.isNotEmpty() && text?.contains(query, ignoreCase = true) == true
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(if (hit) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = {
+                                            val cm = context.getSystemService(ClipboardManager::class.java)
+                                            cm?.setPrimaryClip(ClipData.newPlainText(file.name, text.orEmpty()))
+                                        },
+                                    )
+                                    .padding(start = 2.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    (line + 1).toString(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.width(56.dp),
+                                )
+                                Text(
+                                    text ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    softWrap = wrap,
+                                    maxLines = if (wrap) Int.MAX_VALUE else 1,
+                                    overflow = if (wrap) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    failed -> Text(
+                        stringResource(R.string.ui_large_text_failed),
+                        modifier = Modifier.padding(24.dp),
+                    )
+                    else -> Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CircularProgressIndicator()
+                        Text(stringResource(R.string.ui_large_text_indexing), modifier = Modifier.padding(top = 16.dp))
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    val idx = index
+    if (askLine && idx != null) {
+        var text by remember { mutableStateOf("") }
+        val target = text.toIntOrNull()?.takeIf { it in 1..idx.lineCount }
+        AlertDialog(
+            onDismissRequest = { askLine = false },
+            title = { Text(stringResource(R.string.ui_large_text_go_to_line)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { v -> text = v.filter { it.isDigit() }.take(10) },
+                    label = { Text(stringResource(R.string.ui_large_text_line_range, idx.lineCount)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = target != null, onClick = {
+                    askLine = false
+                    target?.let { scope.launch { listState.scrollToItem(it - 1) } }
+                }) { Text(stringResource(R.string.ui_large_text_go)) }
+            },
+            dismissButton = { TextButton(onClick = { askLine = false }) { Text(stringResource(R.string.ui_large_text_cancel)) } },
+        )
+    }
+}
+
+// Too big for the editor: these open in [LargeTextViewer] instead.
+fun isLargeTextFile(path: String): Boolean = File(path).length() > MAX_EDITOR_BYTES

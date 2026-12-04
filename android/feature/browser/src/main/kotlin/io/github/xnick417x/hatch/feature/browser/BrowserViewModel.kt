@@ -214,14 +214,14 @@ internal class BrowserViewModel(
             result.fold(
                 onSuccess = { list ->
                     val sort = _state.value.settings.sort
-                    val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator()) }
-                    val busy = withContext(deps.compute) { busyOf(sorted) }
                     val cachedSizes = HashMap<String, Long>()
-                    for (item in sorted) {
+                    for (item in list) {
                         if (item.isDirectory) {
                             files.cachedFolderSize(item.path)?.let { cachedSizes[item.path] = it }
                         }
                     }
+                    val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator(cachedSizes)) }
+                    val busy = withContext(deps.compute) { busyOf(sorted) }
                     raw = list
                     rawPath = p
                     folderCanWrite = folder?.canWrite == true
@@ -286,6 +286,7 @@ internal class BrowserViewModel(
                 if (now - lastPublish >= 350_000_000L) {
                     val snapshot = sizes.toMap()
                     _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
+                    resortForSizes()
                     lastPublish = now
                     dirty = false
                 }
@@ -293,6 +294,7 @@ internal class BrowserViewModel(
             if (dirty && _state.value.path == folderPath) {
                 val snapshot = sizes.toMap()
                 _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
+                resortForSizes()
             }
         }
     }
@@ -317,12 +319,18 @@ internal class BrowserViewModel(
         }
     }
 
+    // Sorting folders by size: each batch of measured sizes reorders the list.
+    private fun resortForSizes() {
+        if (_state.value.settings.sort.usesFolderSizes()) viewModelScope.launch { resort() }
+    }
+
     private fun resort() {
         val p = rawPath ?: return
         val list = raw
         val sort = _state.value.settings.sort
+        val sizes = _state.value.folderSizes
         viewModelScope.launch {
-            val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator()) }
+            val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator(sizes)) }
             // A listing that finished meanwhile is newer than this one and already sorted.
             if (raw !== list) return@launch
             _state.update { if (it.path == p && it.content == FolderContent.Ready) it.copy(items = sorted) else it }
@@ -367,7 +375,6 @@ internal class BrowserViewModel(
         handle[KEY_PATH] = to
     }
 
-    // A folder chosen outside the pane, such as from the home screen or a bookmark. Only a new one moves the pane, so rotation or the app echoing back the current folder doesn't undo where the person went. Opens a folder picked elsewhere. [request] numbers the app's requests: a new number opens [to] even if it was opened before, and one already handled is not replayed after rotation or process death. Without numbers, only a different folder moves the pane.
     // A bookmarked file opened from Home: once its folder is listed here, open it as a tap would.
     private fun openPendingFile(p: String, items: List<FileItem>) {
         val want = BrowseMemory.localFileToOpen?.takeIf { parentOf(it) == p } ?: return
@@ -377,6 +384,7 @@ internal class BrowserViewModel(
         if (item != null) open(item) else BookmarkReturn.disarm()
     }
 
+    // A folder chosen outside the pane, such as from the home screen or a bookmark. Only a new one moves the pane, so rotation or the app echoing back the current folder doesn't undo where the person went. Opens a folder picked elsewhere. [request] numbers the app's requests: a new number opens [to] even if it was opened before, and one already handled is not replayed after rotation or process death. Without numbers, only a different folder moves the pane.
     fun openFromOutside(to: String, request: Long = 0L) {
         if (request > 0L) {
             if (handle.get<Long>(KEY_REQUEST) == request) return

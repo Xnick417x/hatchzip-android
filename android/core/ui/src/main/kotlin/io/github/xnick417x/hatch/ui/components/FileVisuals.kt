@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -204,6 +205,28 @@ private object ApkIconCache {
     }
     fun put(path: String, modified: Long, bmp: ImageBitmap) = synchronized(cache) { cache.put(path, modified to bmp) }
 }
+
+// Icon of an app package that isn't a plain file here (App Storage, a server): [copy] fills a temp file, the icon is read and kept on disk; [cacheKey] changes with the package.
+suspend fun apkIconViaCopy(context: Context, name: String, cacheKey: String, copy: suspend (File) -> Unit): ImageBitmap? =
+    withContext(Dispatchers.IO) {
+        val hash = java.security.MessageDigest.getInstance("SHA-1").digest(cacheKey.toByteArray()).joinToString("") { "%02x".format(it) }
+        val saved = File(File(context.cacheDir, "apk_icons").apply { mkdirs() }, "$hash.png")
+        if (saved.isFile) {
+            android.graphics.BitmapFactory.decodeFile(saved.path)?.let { return@withContext it.asImageBitmap() }
+        }
+        val ext = name.substringAfterLast('.', "apk").lowercase(Locale.ROOT)
+        val temp = File(File(context.cacheDir, "apk_icon_copies").apply { mkdirs() }, "$hash.$ext")
+        try {
+            copy(temp)
+            val icon = loadApkIcon(context, temp.path) ?: return@withContext null
+            runCatching { saved.outputStream().use { icon.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            icon
+        } catch (_: Exception) {
+            null
+        } finally {
+            temp.delete()
+        }
+    }
 
 private fun loadApkIcon(context: Context, path: String): ImageBitmap? {
     val modified = File(path).lastModified()

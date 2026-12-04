@@ -125,6 +125,7 @@ class SettingsViewModel(
 
     fun setShowHidden(on: Boolean) = write { it.copy(showHidden = on) }
     fun setShowThumbnails(on: Boolean) = write { it.copy(showThumbnails = on) }
+    fun setRemoteThumbnails(on: Boolean) = write { it.copy(remoteThumbnails = on) }
     fun setFoldersFirst(on: Boolean) = write { it.copy(sort = it.sort.copy(foldersFirst = on)) }
     fun setDualPane(mode: DualPane) = write { it.copy(dualPane = mode) }
     fun setDualPaneMode(on: Boolean) = write { it.copy(dualPaneMode = on) }

@@ -364,6 +364,8 @@
     <string name="browser_network_title">Network</string>
     <string name="browser_network_add">Add server</string>
     <string name="browser_network_edit">Edit server</string>
+    <string name="browser_network_field_home_host">Home address (optional)</string>
+    <string name="browser_network_field_home_host_hint">Used instead whenever it answers, such as the server\'s address on your home Wi-Fi</string>
     <string name="browser_props_real_location">Real location</string>
     <string name="browser_props_copy_real_path">Copy real location</string>
     <string name="browser_network_hostkey_new_title">Trust this server?</string>
@@ -478,4 +480,11 @@
     <string name="browser_pack_xapk_summary">Includes %1$d APK(s) and %2$d OBB file(s).</string>
     <string name="browser_pack_xapk_packing">Packing %1$d/%2$d: %3$s</string>
     <string name="browser_pack_xapk_created">Created %1$s</string>
+    <string name="browser_media_slideshow">Slideshow</string>
+    <string name="browser_media_set_as">Set as</string>
+    <string name="browser_media_save_rotation">Save rotation</string>
+    <string name="browser_sort_files_by">Sort files by</string>
+    <string name="browser_sort_folders_by">Sort folders by</string>
+    <string name="browser_sort_same_as_files">Same as files</string>
+    <string name="browser_sort_item_count">Item count</string>
 </resources>
