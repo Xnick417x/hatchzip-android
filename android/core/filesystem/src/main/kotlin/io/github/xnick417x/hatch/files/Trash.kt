@@ -91,8 +91,11 @@ class TrashRepository(private val volumes: VolumeRepository) {
             .filter { it.kind != VolumeKind.SYSTEM }
             .flatMap { v ->
                 val info = File(v.path, "$TRASH_DIR/info")
+                val trashFiles = runCatching { File(v.path, "$TRASH_DIR/files").canonicalFile }.getOrNull()
                 info.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
                     runCatching { json.decodeFromString(TrashItem.serializer(), f.readText()) }.getOrNull()
+                        // The record is a file anyone with storage access can edit; emptying the trash deletes only what really sits in its files folder.
+                        ?.takeIf { item -> runCatching { File(item.storedPath).parentFile?.canonicalFile }.getOrNull() == trashFiles }
                         ?.takeIf { File(it.storedPath).exists() }
                 }
             }

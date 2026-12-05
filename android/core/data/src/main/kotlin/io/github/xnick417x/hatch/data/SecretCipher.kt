@@ -21,7 +21,8 @@ interface SecretCipher {
 // AES-256-GCM with a random IV per value, stored as "enc1:" + Base64(IV + ciphertext + tag).
 class AesGcmSecretCipher(private val key: () -> SecretKey) : SecretCipher {
     override fun encrypt(plain: String): String {
-        if (plain.isEmpty() || isEncrypted(plain)) return plain
+        // Always sealed, even text that looks sealed already: a password may really start with the prefix.
+        if (plain.isEmpty()) return plain
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val sealed = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))

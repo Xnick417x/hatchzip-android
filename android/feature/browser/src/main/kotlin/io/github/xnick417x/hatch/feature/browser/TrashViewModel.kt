@@ -54,6 +54,8 @@ internal class TrashViewModel(
     private val _effects = Channel<BrowserMessage>(Channel.BUFFERED)
     val messages: Flow<BrowserMessage> = _effects.receiveAsFlow()
     private val mine = HashSet<Long>()
+    // Only the newest refresh reports; an older one finishing late can't show a stale error.
+    private var refreshJob: kotlinx.coroutines.Job? = null
 
     init {
         viewModelScope.launch {
@@ -74,7 +76,8 @@ internal class TrashViewModel(
 
     // Reads every volume's trash again; the screen calls it whenever it comes back.
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _state.update { it.copy(error = null, loading = it.items.isEmpty()) }
             try {
                 trash.refresh()
@@ -147,7 +150,8 @@ internal class TrashViewModel(
 
     private fun onFinished(op: OperationState) {
         if (!mine.remove(op.id)) return
-        _state.update { it.copy(working = false) }
+        // Still busy while another trash job of this screen runs.
+        _state.update { it.copy(working = operations.operations.value.any { o -> o.isActive && o.id in mine }) }
         val kind = op.operation.kind
         val message = when (op.status) {
             OperationStatus.DONE -> BrowserMessage.Done(kind, op.operation.itemCount)

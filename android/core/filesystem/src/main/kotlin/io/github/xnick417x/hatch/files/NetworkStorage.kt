@@ -29,7 +29,6 @@ import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
-import org.apache.commons.net.util.TrustManagerUtils
 
 // Supported remote file transfer protocols.
 @Serializable
@@ -83,6 +82,23 @@ internal class TrustedHostKeyRepository(private val trusted: String) : HostKeyRe
             return "SHA256:" + java.util.Base64.getEncoder().withoutPadding().encodeToString(digest)
         }
     }
+}
+
+// FTPS: accepts only the certificate trusted for the server (by its SHA-256), like SFTP's key check, and records what the server offered so the user can be asked.
+internal class PinnedCertificateTrustManager(private val trusted: String) : javax.net.ssl.X509TrustManager {
+    @Volatile var offeredFingerprint: String? = null
+
+    override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
+        val leaf = chain?.firstOrNull() ?: throw java.security.cert.CertificateException("The server sent no certificate.")
+        val fingerprint = TrustedHostKeyRepository.sshFingerprint(leaf.encoded)
+        offeredFingerprint = fingerprint
+        if (trusted.isEmpty() || trusted != fingerprint) throw java.security.cert.CertificateException("Untrusted server certificate.")
+    }
+
+    override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) =
+        throw java.security.cert.CertificateException("Not used for servers.")
+
+    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
 }
 
 // Saved FTP, FTPS, or SFTP server connection profile.
@@ -543,7 +559,7 @@ class NetworkRepository {
             when (server.protocol) {
                 NetworkProtocol.SFTP -> withSftp(server) { sftp ->
                     for (item in items) {
-                        val rawOut = File(destRoot, item.name)
+                        val rawOut = File(destRoot, safeRemoteName(item.name))
                         val outFile = if (rawOut.exists()) LocalOperationsRepository.uniqueName(rawOut) else rawOut
                         downloadSftpItem(sftp, item.path, item.isDirectory && !item.isSymlink, outFile)
                         if (move) deleteSftpRecursive(sftp, item.path, item.isDirectory && !item.isSymlink)
@@ -552,7 +568,7 @@ class NetworkRepository {
                 }
                 NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
                     for (item in items) {
-                        val rawOut = File(destRoot, item.name)
+                        val rawOut = File(destRoot, safeRemoteName(item.name))
                         val outFile = if (rawOut.exists()) LocalOperationsRepository.uniqueName(rawOut) else rawOut
                         downloadFtpItem(ftp, item.path, item.isDirectory && !item.isSymlink, outFile)
                         if (move) deleteFtpRecursive(ftp, item.path, item.isDirectory && !item.isSymlink)
@@ -611,7 +627,7 @@ class NetworkRepository {
                     .digest("${server.id}|${item.path}|${item.size}|${item.lastModified}".toByteArray())
                     .joinToString("") { "%02x".format(it) }
                 val dir = File(root, key).apply { mkdirs() }
-                val out = File(dir, item.name)
+                val out = File(dir, safeRemoteName(item.name))
                 if (out.isFile && (item.size < 0 || out.length() == item.size)) {
                     out.setLastModified(System.currentTimeMillis())
                     return@runCatching out
@@ -789,10 +805,9 @@ class NetworkRepository {
         val mainHost = server.host.trim()
         require(mainHost.isNotEmpty()) { "Host is required." }
         val host = ServerAddresses.hostFor(server)
-        val client: FTPClient = if (server.protocol == NetworkProtocol.FTPS) {
-            FTPSClient(server.implicitTls).apply {
-                trustManager = TrustManagerUtils.getAcceptAllTrustManager()
-            }
+        val pinned = if (server.protocol == NetworkProtocol.FTPS) PinnedCertificateTrustManager(server.hostKey) else null
+        val client: FTPClient = if (pinned != null) {
+            FTPSClient(server.implicitTls).apply { trustManager = pinned }
         } else {
             FTPClient()
         }
@@ -803,11 +818,20 @@ class NetworkRepository {
         client.isRemoteVerificationEnabled = false
         try {
             try {
-                client.connect(host, server.effectivePort)
+                try {
+                    client.connect(host, server.effectivePort)
+                } catch (e: java.io.IOException) {
+                    if (host == mainHost || pinned?.offeredFingerprint != null) throw e
+                    ServerAddresses.homeFailed(server)
+                    client.connect(mainHost, server.effectivePort)
+                }
             } catch (e: java.io.IOException) {
-                if (host == mainHost) throw e
-                ServerAddresses.homeFailed(server)
-                client.connect(mainHost, server.effectivePort)
+                // A certificate nobody trusted yet, or one that changed: ask before sending the login.
+                val offered = pinned?.offeredFingerprint
+                if (offered != null && offered != server.hostKey) {
+                    throw UntrustedHostKeyException(offered, "TLS certificate", changed = server.hostKey.isNotEmpty())
+                }
+                throw e
             }
             if (!FTPReply.isPositiveCompletion(client.replyCode)) {
                 throw java.io.IOException("Server refused connection (${client.replyCode}).")
@@ -1056,7 +1080,7 @@ class NetworkRepository {
         }
         outFile.mkdirs()
         for (child in listSftp(sftp, remotePath, showHidden = true)) {
-            downloadSftpItem(sftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, child.name))
+            downloadSftpItem(sftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, safeRemoteName(child.name)))
         }
     }
 
@@ -1072,7 +1096,7 @@ class NetworkRepository {
         }
         outFile.mkdirs()
         for (child in listFtp(ftp, remotePath, showHidden = true)) {
-            downloadFtpItem(ftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, child.name))
+            downloadFtpItem(ftp, child.path, child.isDirectory && !child.isSymlink, File(outFile, safeRemoteName(child.name)))
         }
     }
 
@@ -1147,4 +1171,12 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
         out.write(buf, 0, n)
     }
     return out.toByteArray()
+}
+
+// A name a server listed, used as a file name on the phone: a name with a slash or "..", which a hostile server could send, would land outside the chosen folder.
+internal fun safeRemoteName(name: String): String {
+    if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
+        throw java.io.IOException("The server sent an unsafe file name: $name")
+    }
+    return name
 }

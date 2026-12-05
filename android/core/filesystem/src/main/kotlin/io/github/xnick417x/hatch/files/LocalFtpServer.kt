@@ -29,10 +29,14 @@ import kotlinx.serialization.Serializable
 data class LocalFtpConfig(
     val port: Int = 2121,
     val anonymous: Boolean = true,
-    val username: String = "hatchzip",
+    val username: String = "Hatch",
     val password: String = "",
     val rootPath: String = "",
     val readOnly: Boolean = false,
+    // The saved password could not be decrypted; the server won't start until a new one is set.
+    val passwordUnreadable: Boolean = false,
+    // The address to serve on when the phone is on two Wi-Fi networks at once; empty picks one itself.
+    val preferredAddress: String = "",
 )
 
 // Live status emitted by the local Wi-Fi FTP server.
@@ -43,7 +47,7 @@ data class LocalFtpStatus(
     val clients: Int = 0,
     val readOnly: Boolean = false,
     val anonymous: Boolean = true,
-    val username: String = "hatchzip",
+    val username: String = "Hatch",
     val error: String? = null,
     // Running but Wi-Fi and hotspot are both gone; nothing is listening until one comes back.
     val waitingForNetwork: Boolean = false,
@@ -60,15 +64,23 @@ class LocalFtpServer(
         config.rootPath.takeIf { it.isNotBlank() && File(it).isDirectory } ?: StorageAccess.internalRoot,
     ).canonicalFile
     private val activeClients = AtomicInteger(0)
+    // Open control connections, closed all at once by stop.
+    private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
+    // Wrong passwords per device across all its connections, and until when a device is locked out.
+    private val failuresByDevice = java.util.concurrent.ConcurrentHashMap<InetAddress, Int>()
+    private val lockedUntil = java.util.concurrent.ConcurrentHashMap<InetAddress, Long>()
     @Volatile private var idleSince = System.currentTimeMillis()
     private val executor = Executors.newCachedThreadPool()
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     @Volatile private var boundIp: String? = null
+    // Stop and a rebind after a Wi-Fi change take turns, so a rebind can't open a socket after Stop closed the last one.
+    private val socketLock = Any()
     @Volatile private var boundPort: Int = config.port.coerceIn(1024, 65535)
 
     fun start(): Result<LocalFtpStatus> = runCatching {
-        val ip = lanAddresses().firstOrNull() ?: error(NO_NETWORK_MESSAGE)
+        if (!config.anonymous && (config.password.isEmpty() || config.passwordUnreadable)) error(NO_PASSWORD_MESSAGE)
+        val ip = orderedAddresses().firstOrNull() ?: error(NO_NETWORK_MESSAGE)
         bindTo(ip)
         running = true
         val status = currentStatus()
@@ -90,9 +102,13 @@ class LocalFtpServer(
 
     // reason is shown on the server card, e.g. when the server stops itself after going unused.
     fun stop(reason: String? = null) {
-        running = false
-        runCatching { serverSocket?.close() }
-        serverSocket = null
+        synchronized(socketLock) {
+            running = false
+            runCatching { serverSocket?.close() }
+            serverSocket = null
+        }
+        clients.forEach { runCatching { it.close() } }
+        clients.clear()
         executor.shutdownNow()
         onStatus(
             LocalFtpStatus(
@@ -117,7 +133,13 @@ class LocalFtpServer(
         serverSocket = socket
         boundPort = socket.localPort
         boundIp = ip
-        executor.execute { acceptLoop(socket) }
+        try {
+            executor.execute { acceptLoop(socket) }
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            serverSocket = null
+            throw e
+        }
     }
 
     // The bound address dies with its network, so follow Wi-Fi as it drops and comes back.
@@ -135,18 +157,26 @@ class LocalFtpServer(
                 return
             }
             val current = boundIp
-            val available = lanAddresses()
+            val available = orderedAddresses()
             if (current != null && current in available) continue
             val next = available.firstOrNull()
             if (next == current) continue
-            runCatching { serverSocket?.close() }
-            serverSocket = null
-            boundIp = null
-            if (next != null && running) {
-                runCatching { bindTo(next) }
+            synchronized(socketLock) {
+                if (!running) return
+                runCatching { serverSocket?.close() }
+                serverSocket = null
+                boundIp = null
+                if (next != null) runCatching { bindTo(next) }
             }
             if (running) onStatus(currentStatus())
         }
+    }
+
+    // The chosen address first, when the phone has it.
+    private fun orderedAddresses(): List<String> {
+        val all = lanAddresses()
+        val chosen = config.preferredAddress
+        return if (chosen.isNotEmpty() && chosen in all) listOf(chosen) + (all - chosen) else all
     }
 
     private fun currentStatus(): LocalFtpStatus = LocalFtpStatus(
@@ -163,7 +193,36 @@ class LocalFtpServer(
     private fun acceptLoop(socket: ServerSocket) {
         while (running && !socket.isClosed) {
             val client = runCatching { socket.accept() }.getOrNull() ?: break
-            executor.execute { handleClient(client) }
+            val locked = (lockedUntil[client.inetAddress] ?: 0L) > System.currentTimeMillis()
+            if (locked || clients.size >= MAX_CLIENTS) {
+                refuse(client, if (locked) "421 Too many failed logins, try again later" else "421 Too many connections")
+                continue
+            }
+            clients.add(client)
+            val accepted = runCatching { executor.execute { handleClient(client) } }
+            if (accepted.isFailure) {
+                clients.remove(client)
+                runCatching { client.close() }
+            }
+        }
+    }
+
+    private fun refuse(client: Socket, reply: String) {
+        runCatching {
+            client.getOutputStream().write("$reply\r\n".toByteArray(Charsets.UTF_8))
+            client.close()
+        }
+    }
+
+    // Reads one command line, refusing lines longer than any real FTP command so a client can't fill memory.
+    private fun readCommand(reader: BufferedReader): String? {
+        val line = StringBuilder()
+        while (true) {
+            val c = reader.read()
+            if (c < 0) return if (line.isEmpty()) null else line.toString()
+            if (c == '\n'.code) return line.toString()
+            if (line.length >= MAX_COMMAND_CHARS) throw java.io.IOException("Command too long")
+            line.append(c.toChar())
         }
     }
 
@@ -215,7 +274,9 @@ class LocalFtpServer(
 
             send("220 HatchZip FTP server ready")
             while (running && !socket.isClosed) {
-                val rawLine = reader.readLine() ?: break
+                val rawLine = readCommand(reader) ?: break
+                // Stop may have come while this client was waiting for its next command.
+                if (!running) break
                 val line = rawLine.trimEnd('\r', '\n')
                 if (line.isEmpty()) continue
                 val space = line.indexOf(' ')
@@ -236,12 +297,21 @@ class LocalFtpServer(
                         if (config.anonymous) {
                             authed = true
                             send("230 Login successful")
-                        } else if (user == config.username && arg == config.password) {
+                        } else if (config.password.isNotEmpty() && user == config.username && arg == config.password) {
                             authed = true
+                            failuresByDevice.remove(clientAddress)
                             send("230 Login successful")
                         } else {
                             authed = false
                             failedLogins++
+                            // Counted per device too, so opening many connections doesn't give more guesses.
+                            val total = failuresByDevice.merge(clientAddress, 1) { a, b -> a + b } ?: 1
+                            if (total >= MAX_FAILED_LOGINS_PER_DEVICE) {
+                                lockedUntil[clientAddress] = System.currentTimeMillis() + LOCKOUT_MS
+                                failuresByDevice.remove(clientAddress)
+                                send("421 Too many failed logins, try again later")
+                                break
+                            }
                             // Slows password guessing; a client that keeps failing is dropped.
                             Thread.sleep(FAILED_LOGIN_DELAY_MS)
                             if (failedLogins >= MAX_FAILED_LOGINS) {
@@ -467,7 +537,8 @@ class LocalFtpServer(
                                     send("550 Server is read only")
                                 } else {
                                     val target = resolveJailedFile(rootDir, resolveVirtualPath(cwd, arg))
-                                    if (target != null && target != rootDir && target.isDirectory && target.deleteRecursively()) {
+                                    // FTP removes empty folders only; computer apps delete the contents first.
+                                    if (target != null && target != rootDir && target.isDirectory && target.list()?.isEmpty() == true && target.delete()) {
                                         send("250 Directory removed")
                                     } else {
                                         send("550 Could not remove directory")
@@ -520,6 +591,7 @@ class LocalFtpServer(
         } finally {
             runCatching { pasvServer?.close() }
             runCatching { socket.close() }
+            clients.remove(socket)
             activeClients.decrementAndGet()
             idleSince = System.currentTimeMillis()
             if (running) onStatus(currentStatus())
@@ -582,12 +654,17 @@ class LocalFtpServer(
         }
 
         const val NO_NETWORK_MESSAGE = "Connect to Wi-Fi or turn on the hotspot to share files."
+        const val NO_PASSWORD_MESSAGE = "Set a password for the Wi-Fi server, or turn on anonymous access, then start it again."
         const val IDLE_MESSAGE = "Wi-Fi server stopped after 2 minutes of inactivity."
         private const val IDLE_TIMEOUT_MS = 2 * 60_000L
         private const val NETWORK_CHECK_MS = 3_000L
         private const val PASSIVE_ACCEPT_TRIES = 3
         private const val FAILED_LOGIN_DELAY_MS = 1_500L
         private const val MAX_FAILED_LOGINS = 5
+        private const val MAX_FAILED_LOGINS_PER_DEVICE = 10
+        private const val LOCKOUT_MS = 5 * 60_000L
+        private const val MAX_CLIENTS = 8
+        private const val MAX_COMMAND_CHARS = 4096
 
         // Wi-Fi, hotspot, Ethernet and USB tethering; mobile data (rmnet, ccmni, clat) and VPN (tun) interfaces are never served.
         private val WIFI_PREFIXES = listOf("wlan", "swlan", "ap", "softap")

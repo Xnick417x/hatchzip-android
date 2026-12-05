@@ -327,8 +327,9 @@ internal fun XapkInspectorDialog(
                             val srcFile = File(bundle.filePath)
                             val outDir = uniqueDir(srcFile.parentFile ?: File("/"), srcFile.nameWithoutExtension)
                             val entriesToExtract = selectedApks + selectedObbs
+                            // Marked busy before the tap returns, so a double tap can't start a second extraction into the same folder.
+                            extracting = Triple(0, entriesToExtract.size, "")
                             scope.launch {
-                                extracting = Triple(0, entriesToExtract.size, "")
                                 val res = withContext(Dispatchers.IO) {
                                     XapkCodec.extract(srcFile, outDir, entriesToExtract) { done, total, name ->
                                         extracting = Triple(done, total, name)
@@ -587,8 +588,13 @@ internal fun PackXapkDialog(
         confirmButton = {
             Button(
                 enabled = !busy && fileName.isNotBlank() && packageName.isNotBlank(),
-                onClick = {
+                onClick = click@{
                     val trimmed = fileName.trim().let { if (it.endsWith(".xapk", ignoreCase = true)) it else "$it.xapk" }
+                    // A name with folders in it would put the file somewhere else.
+                    if ('/' in trimmed || '\\' in trimmed || trimmed.startsWith(".")) {
+                        error = context.getString(R.string.browser_pack_xapk_bad_name)
+                        return@click
+                    }
                     val outFile = File(destinationDir, trimmed)
                     val meta = XapkPackMetadata(
                         appName = appName.trim().ifEmpty { trimmed.removeSuffix(".xapk") },

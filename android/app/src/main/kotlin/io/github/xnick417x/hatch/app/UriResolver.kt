@@ -22,12 +22,36 @@ object UriResolver {
     }
 
     suspend fun resolve(context: Context, uri: Uri, copyIfNeeded: Boolean = true): Resolved = withContext(Dispatchers.IO) {
-        pathOf(context, uri)?.let { p ->
+        // A file link into private app folders (Hatch's own included) is neither opened nor copied out.
+        if (uri.scheme == ContentResolver.SCHEME_FILE && !isSharedPath(uri.path)) return@withContext Resolved.Failed("private")
+        pathOf(context, uri)?.takeIf { isSharedPath(it) }?.let { p ->
             val f = File(p)
             if (f.isFile && f.canRead()) return@withContext Resolved.Path(f.path)
         }
         if (!copyIfNeeded) return@withContext Resolved.Failed("no path")
         copyToDownloads(context, uri)
+    }
+
+    // For extracting in place from another app's request: the real file only when one of Android's own storage providers hands it over and the sender really granted it; anything else is copied first, so the original is never consumed.
+    suspend fun resolveForExtract(context: Context, uri: Uri): Resolved = withContext(Dispatchers.IO) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return@withContext Resolved.Failed("not a link")
+        val system = uri.authority == EXTERNAL_STORAGE || uri.authority == DOWNLOADS
+        val granted = system && runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+        if (granted) {
+            pathOf(context, uri)?.takeIf { isSharedPath(it) }?.let { p ->
+                val f = File(p)
+                if (f.isFile && f.canRead()) return@withContext Resolved.Path(f.path)
+            }
+        }
+        // A private copy in the cache, extracted into Download and removed afterwards, so only the extracted folder shows.
+        copyTo(context, uri, File(context.cacheDir, "$QUICK_EXTRACT_DIR/${java.util.UUID.randomUUID()}"))
+    }
+
+    // Shared storage, never a private app folder under /data.
+    fun isSharedPath(path: String?): Boolean {
+        if (path.isNullOrEmpty()) return false
+        val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        return real != "/data" && !real.startsWith("/data/")
     }
 
     // The path behind [uri] when one can be found without copying.
@@ -153,20 +177,29 @@ object UriResolver {
         }
     }.getOrNull()
 
-    private fun copyToDownloads(context: Context, uri: Uri): Resolved {
+    private fun copyToDownloads(context: Context, uri: Uri): Resolved =
+        copyTo(context, uri, File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Hatch"))
+
+    private val copyLock = Any()
+
+    private fun copyTo(context: Context, uri: Uri, dir: File): Resolved {
         val name = nameAndSize(context, uri)?.first?.let(::safeName) ?: "archive"
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "HatchZip")
-        if (!dir.isDirectory && !dir.mkdirs()) return Resolved.Failed("Downloads/HatchZip could not be created")
-        val target = LocalOperationsRepository.uniqueName(File(dir, name)).let { if (File(dir, name).exists()) it else File(dir, name) }
-        val tmp = File(dir, ".${target.name}.hatch-copy")
+        if (!dir.isDirectory && !dir.mkdirs()) return Resolved.Failed("${dir.name} could not be created")
+        // Its own temp file, and the name is picked and taken in one step: two files with the same name arriving at once can't mix.
+        val tmp = File(dir, ".${name}.${java.util.UUID.randomUUID()}.hatch-copy")
         return try {
             val input = context.contentResolver.openInputStream(uri) ?: return Resolved.Failed("the sending app gave nothing to read")
             input.use { inp -> tmp.outputStream().use { out -> inp.copyTo(out, 1 shl 20) } }
-            if (!tmp.renameTo(target)) return Resolved.Failed("the copy could not be named ${target.name}")
+            val target = synchronized(copyLock) {
+                val wanted = File(dir, name)
+                val free = if (wanted.exists()) LocalOperationsRepository.uniqueName(wanted) else wanted
+                if (tmp.renameTo(free)) free else null
+            } ?: return Resolved.Failed("the copy could not be named $name")
             Resolved.Copied(target.path)
         } catch (e: Exception) {
-            tmp.delete()
             Resolved.Failed(e.message ?: e.toString())
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 
@@ -182,6 +215,8 @@ object UriResolver {
         return if (i >= 0 && !isNull(i)) getString(i) else null
     }
 
+    // Under the cache: archives copied for a one-tap extract, removed once extracted.
+    const val QUICK_EXTRACT_DIR = "quick_extract"
     private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
     private const val DOWNLOADS = "com.android.providers.downloads.documents"
     private const val MEDIA_DOCUMENTS = "com.android.providers.media.documents"

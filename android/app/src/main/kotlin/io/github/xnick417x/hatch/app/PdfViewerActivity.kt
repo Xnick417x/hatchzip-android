@@ -87,6 +87,7 @@ import io.github.xnick417x.hatch.ui.theme.HatchZipTheme
 import io.github.xnick417x.hatch.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -171,9 +172,15 @@ class PdfViewerActivity : ComponentActivity() {
     }
 
     private fun share(uri: Uri) {
+        // A file:// link can't be handed to another app; Hatch's own file link stands in for it.
+        val shared = if (uri.scheme == "file") {
+            runCatching { androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", java.io.File(uri.path!!)) }.getOrNull() ?: return
+        } else {
+            uri
+        }
         val send = Intent(Intent.ACTION_SEND)
             .setType("application/pdf")
-            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_STREAM, shared)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { startActivity(Intent.createChooser(send, null)) }
     }
@@ -188,6 +195,7 @@ private class PdfDocument(private val fd: ParcelFileDescriptor, password: String
         PdfRenderer(fd)
     }
     private val lock = Mutex()
+    @Volatile private var closed = false
     val pageCount: Int = renderer.pageCount
 
     // Width over height of every page, read once so the list can lay out pages before they are drawn.
@@ -197,6 +205,7 @@ private class PdfDocument(private val fd: ParcelFileDescriptor, password: String
 
     suspend fun render(index: Int, widthPx: Int): Bitmap = lock.withLock {
         withContext(Dispatchers.IO) {
+            if (closed) throw kotlinx.coroutines.CancellationException("closed")
             renderer.openPage(index).use { page ->
                 // Large zooms are capped so one page never needs more than about 64 MB.
                 val maxPixels = 16_000_000f
@@ -215,9 +224,19 @@ private class PdfDocument(private val fd: ParcelFileDescriptor, password: String
         }
     }
 
+    // Waits for a page still being drawn, so the renderer is never closed under it.
     fun close() {
-        runCatching { renderer.close() }
-        runCatching { fd.close() }
+        closed = true
+        closeScope.launch {
+            lock.withLock {
+                runCatching { renderer.close() }
+                runCatching { fd.close() }
+            }
+        }
+    }
+
+    private companion object {
+        val closeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     }
 }
 
@@ -236,10 +255,13 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
     val context = androidx.compose.ui.platform.LocalContext.current
     var load by remember { mutableStateOf<PdfLoad>(PdfLoad.Loading) }
     var password by remember { mutableStateOf<String?>(null) }
-    val title = remember(uri) { uri?.let(nameOf) ?: "PDF" }
+    val title by androidx.compose.runtime.produceState(uri?.lastPathSegment?.substringAfterLast('/') ?: "PDF", uri) {
+        value = withContext(Dispatchers.IO) { uri?.let(nameOf) ?: "PDF" }
+    }
     LaunchedEffect(uri, password) {
         load = PdfLoad.Loading
-        load = withContext(Dispatchers.IO) {
+        // Not cancelled midway: a PDF that finishes opening after the screen left is closed below instead of leaking.
+        val opened = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             if (uri == null) return@withContext PdfLoad.Failed(R.string.pdf_cannot_open)
             var fd: ParcelFileDescriptor? = null
             try {
@@ -254,6 +276,11 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
                 PdfLoad.Failed(R.string.pdf_damaged)
             }
         }
+        if (!isActive) {
+            (opened as? PdfLoad.Ready)?.doc?.close()
+            return@LaunchedEffect
+        }
+        load = opened
     }
     DisposableEffect(load) {
         val current = load

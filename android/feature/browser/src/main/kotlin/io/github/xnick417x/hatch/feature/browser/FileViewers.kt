@@ -69,12 +69,13 @@ object FileViewers {
 
 // "Extract to ./<Archive name>/" from another app: extracts into a folder named after the archive, beside it, in the background; null if the engine can't run.
 object QuickExtract {
-    suspend fun start(context: Context, archivePath: String): String? {
+    // [outputParent] is where the named folder goes; null puts it beside the archive.
+    suspend fun start(context: Context, archivePath: String, outputParent: File? = null): String? {
         val engine = io.github.xnick417x.hatch.engine.EngineGraph.get(context)
         if (engine.loadError != null) return null
         val settings = io.github.xnick417x.hatch.data.DataGraph.get(context).settings.settings.first()
         val archive = File(archivePath)
-        val target = File(archive.parentFile, archiveFolderName(archive.name)).path
+        val target = File(outputParent ?: archive.parentFile, archiveFolderName(archive.name)).path
         if (io.github.xnick417x.hatch.engine.Archives.isExtraArchive(archive.name)) {
             FilesGraph.get(context).operations.enqueue(io.github.xnick417x.hatch.files.FileOperation.ExtractExtra(archivePath, target))
         } else {
@@ -93,4 +94,17 @@ object QuickExtract {
         }
         return target
     }
+}
+
+// A file:// path another app handed over: only shared storage, never Hatch's own (or any app's) private folders under /data.
+internal fun isSharedStoragePath(path: String?): Boolean {
+    if (path.isNullOrEmpty()) return false
+    val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+    return !real.startsWith("/data/") && real != "/data"
+}
+
+// A name another app gave its file, made safe to use as one file name in Hatch's folders.
+internal fun safeFileName(name: String?, fallback: String): String {
+    val base = name?.substringAfterLast('/')?.substringAfterLast('\\')?.replace("\u0000", "")?.trim().orEmpty()
+    return if (base.isEmpty() || base == "." || base == "..") fallback else base
 }

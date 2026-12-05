@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,8 @@ fun HomeScreen(
     LaunchedEffect(hasAccess) { viewModel.onAccessChanged(hasAccess) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
-    var pendingAppLabel by remember { mutableStateOf<String?>(null) }
+    // Kept across recreation, since Android may rebuild Home while its folder picker is open.
+    var pendingAppLabel by rememberSaveable { mutableStateOf<String?>(null) }
     val grantTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val uri = if (res.resultCode == Activity.RESULT_OK) res.data?.data else null
         if (uri != null) viewModel.onAppStorageGranted(uri, pendingAppLabel)
@@ -128,6 +130,8 @@ fun HomeScreen(
                         is HomeMessage.RestoreStarted -> resources.getString(R.string.home_restore_started, message.name)
                         HomeMessage.RestoreNotStarted -> resources.getString(R.string.home_restore_not_started)
                         is HomeMessage.NotFound -> resources.getString(R.string.home_path_missing, message.name)
+                        HomeMessage.SaveFailed -> resources.getString(R.string.home_save_failed)
+                        HomeMessage.AccessNotKept -> resources.getString(R.string.home_access_not_kept)
                     }
                     val action = if (message is HomeMessage.RestoreStarted) resources.getString(R.string.home_view_tasks) else null
                     val result = snackbar.showFastSnackbar(text, actionLabel = action)

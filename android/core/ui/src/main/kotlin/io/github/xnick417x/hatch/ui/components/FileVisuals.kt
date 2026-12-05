@@ -238,7 +238,7 @@ private fun cachedVideoFrame(context: Context, model: Any): File? = runCatching 
         }
         val frame = retriever.getScaledFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 192)
             ?: return@runCatching null
-        out.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        writeCacheFile(out) { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
         out
     } finally {
         runCatching { retriever.release() }
@@ -278,11 +278,11 @@ suspend fun apkIconViaCopy(context: Context, name: String, cacheKey: String, cop
             android.graphics.BitmapFactory.decodeFile(saved.path)?.let { return@withContext it.asImageBitmap() }
         }
         val ext = name.substringAfterLast('.', "apk").lowercase(Locale.ROOT)
-        val temp = File(File(context.cacheDir, "apk_icon_copies").apply { mkdirs() }, "$hash.$ext")
+        val temp = File(File(context.cacheDir, "apk_icon_copies").apply { mkdirs() }, "$hash.${java.util.UUID.randomUUID()}.$ext")
         try {
             copy(temp)
             val icon = loadApkIcon(context, temp.path) ?: return@withContext null
-            runCatching { saved.outputStream().use { icon.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            runCatching { writeCacheFile(saved) { icon.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
             icon
         } catch (_: Exception) {
             null
@@ -395,5 +395,16 @@ fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MaterialTh
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
         )
+    }
+}
+
+// Written to a private temp file, then moved into place, so two thumbnails made at once can't leave a broken one behind.
+private fun writeCacheFile(target: File, write: (java.io.OutputStream) -> Unit) {
+    val temp = File(target.parentFile, ".${target.name}.${java.util.UUID.randomUUID()}.tmp")
+    try {
+        temp.outputStream().use(write)
+        if (!temp.renameTo(target)) error("rename")
+    } finally {
+        if (temp.exists()) temp.delete()
     }
 }

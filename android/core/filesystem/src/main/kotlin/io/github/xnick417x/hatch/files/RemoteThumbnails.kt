@@ -51,7 +51,10 @@ object RemoteThumbnails {
         if (item.size > MAX_FULL_BYTES) return null
         val temp = File(dir, "download-" + out.name)
         try {
-            network.downloadTo(server, item.path, temp)
+            // Capped while reading, since a server can list a file smaller than it is.
+            val bytes = network.readHead(server, item.path, (MAX_FULL_BYTES + 1).toInt())
+            if (bytes.size > MAX_FULL_BYTES) return null
+            temp.writeBytes(bytes)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(temp.path, bounds)
             var sample = 1

@@ -53,12 +53,19 @@ object MediaViewerLauncher {
 
     internal fun take(token: String?): Request? = token?.let { pending.remove(it) }
 
+    // Kept again for a screen Android recreates (font size, language), which reads it back with the returned token.
+    internal fun keep(request: Request): String = UUID.randomUUID().toString().also { pending[it] = request }
+
     internal const val EXTRA_TOKEN = "io.github.xnick417x.hatch.media.TOKEN"
+
+    // Set by the app: the real path behind another app's link, when Android's gallery or Files app can tell it.
+    @Volatile var realPathOf: ((Context, android.net.Uri) -> String?)? = null
 }
 
 // Hatch Photo & Video Viewer: the browser's viewer as its own screen, offered to other apps too; it handles turning itself, so it keeps its place.
 class MediaViewerActivity : ComponentActivity() {
     private var request: MediaViewerLauncher.Request? = null
+    private var savedToken: String? = null
 
     // Android's own "allow Hatch to delete this?" for a photo or video from the media library; the screen closes once answered.
     private var systemDeletePending by mutableStateOf(false)
@@ -68,7 +75,9 @@ class MediaViewerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        request = MediaViewerLauncher.take(intent?.getStringExtra(MediaViewerLauncher.EXTRA_TOKEN)) ?: fromOtherApp(intent)
+        request = MediaViewerLauncher.take(savedInstanceState?.getString(STATE_TOKEN))
+            ?: MediaViewerLauncher.take(intent?.getStringExtra(MediaViewerLauncher.EXTRA_TOKEN))
+            ?: fromOtherApp(intent)
         val req = request
         if (req == null) {
             finish()
@@ -151,6 +160,18 @@ class MediaViewerActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Each save replaces the last, so going to the background again and again keeps only one.
+        MediaViewerLauncher.take(savedToken)
+        savedToken = request?.let { MediaViewerLauncher.keep(it) }
+        savedToken?.let { outState.putString(STATE_TOKEN, it) }
+    }
+
+    private companion object {
+        const val STATE_TOKEN = "media_viewer_token"
+    }
+
     // A file another app handed over: just that one, read through its link, never deleted or edited here.
     private fun fromOtherApp(intent: Intent?): MediaViewerLauncher.Request? {
         val uri = intent?.data ?: return null
@@ -161,7 +182,7 @@ class MediaViewerActivity : ComponentActivity() {
             type.startsWith("audio/") -> FileKind.AUDIO
             else -> return null
         }
-        val path = if (uri.scheme == "file") uri.path ?: return null else uri.toString()
+        val path = if (uri.scheme == "file") uri.path?.takeIf(::isSharedStoragePath) ?: return null else uri.toString()
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size = -1L
         if (uri.scheme == "content") {
@@ -176,7 +197,8 @@ class MediaViewerActivity : ComponentActivity() {
         }
         // Photos and videos from the media library (galleries) can be deleted with Android's own confirmation; other apps' links can't.
         val deletable = uri.authority == android.provider.MediaStore.AUTHORITY
-        return MediaViewerLauncher.Request(listOf(MediaEntry(path, name, kind, size, 0L)), 0, canDelete = deletable)
+        val shown = if (uri.scheme == "content") runCatching { MediaViewerLauncher.realPathOf?.invoke(this, uri) }.getOrNull() else null
+        return MediaViewerLauncher.Request(listOf(MediaEntry(path, name, kind, size, 0L, shownPath = shown)), 0, canDelete = deletable)
     }
 
     private fun askSystemToDelete(uri: Uri) {

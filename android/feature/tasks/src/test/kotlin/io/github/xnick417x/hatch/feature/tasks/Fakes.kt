@@ -114,5 +114,5 @@ class FakeFileRepository(var existing: Set<String> = emptySet()) : FileRepositor
     override suspend fun rename(path: String, newName: String): Result<FileItem> = error("unused")
     override suspend fun sha256(path: String, onProgress: (Long, Long) -> Unit): Result<String> = error("unused")
     override fun space(path: String): Space? = null
-    override fun nameProblem(parent: String, name: String): NameProblem? = null
+    override fun nameProblem(parent: String, name: String, taken: Set<String>?): NameProblem? = null
 }

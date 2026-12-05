@@ -131,6 +131,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val MediaCanvas = Color(0xFF0E0E12)
@@ -145,6 +146,8 @@ internal data class MediaEntry(
     val kind: FileKind,
     val size: Long,
     val lastModified: Long,
+    // Where a file another app handed over really is, shown in its details; it is still read through its link.
+    val shownPath: String? = null,
 )
 
 internal fun isViewableMedia(item: FileItem): Boolean =
@@ -264,6 +267,8 @@ internal fun MediaViewer(
     var chromeVisible by remember { mutableStateOf(true) }
     var imageZoomed by remember { mutableStateOf(false) }
     var imageRotation by remember(pagerState.currentPage) { mutableFloatStateOf(0f) }
+    val rotationScope = androidx.compose.runtime.rememberCoroutineScope()
+    var savingRotation by remember { mutableStateOf(false) }
     var fillScreen by remember(pagerState.currentPage) { mutableStateOf(false) }
     var resetSignal by remember(pagerState.currentPage) { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -401,9 +406,19 @@ internal fun MediaViewer(
                         onRotateRight = { imageRotation += 90f },
                         onSaveRotation = if (canSaveRotation) {
                             {
-                                if (saveJpegRotation(current.path, imageRotation.roundToInt())) {
-                                    imageRotation = 0f
-                                    savedRotationTick++
+                                // Written in the background, so the screen doesn't stall on a large photo.
+                                if (!savingRotation) {
+                                    savingRotation = true
+                                    val path = current.path
+                                    val degrees = imageRotation.roundToInt()
+                                    rotationScope.launch {
+                                        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { saveJpegRotation(path, degrees) }
+                                        savingRotation = false
+                                        if (saved) {
+                                            imageRotation = 0f
+                                            savedRotationTick++
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -790,6 +805,16 @@ private fun VideoPlayerPage(
 ) {
     // Quarter turns applied to the picture, for videos recorded sideways.
     var videoRotation by remember(entry.path) { mutableIntStateOf(0) }
+    // The turn already written into the file; Save shows while the picture differs from it.
+    var savedVideoRotation by remember(entry.path) { mutableIntStateOf(0) }
+    var savingVideoRotation by remember(entry.path) { mutableStateOf(false) }
+    val videoSaveScope = androidx.compose.runtime.rememberCoroutineScope()
+    val videoContext = LocalContext.current
+    // Something that finishes loading after the person switched apps waits instead of playing in the background.
+    val videoLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val canSaveVideoRotation = remember(entry.path) {
+        !isContentSource(entry.path) && isRotatableVideo(entry.name) && runCatching { File(entry.path).canWrite() }.getOrDefault(false)
+    }
     var lastScrubSeek by remember { mutableLongStateOf(0L) }
     var player by remember(entry.path, active) { mutableStateOf<MediaPlayer?>(null) }
     var surfaceRef by remember(entry.path, active) { mutableStateOf<Surface?>(null) }
@@ -965,8 +990,10 @@ private fun VideoPlayerPage(
                                         val vol = if (muted) 0f else 1f
                                         ready.setVolume(vol, vol)
                                         ready.isLooping = looping
-                                        ready.start()
-                                        playing = true
+                                        if (videoLifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                                            ready.start()
+                                            playing = true
+                                        }
                                     }
                                     setOnCompletionListener {
                                         if (!looping) {
@@ -1102,10 +1129,35 @@ private fun VideoPlayerPage(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = {
+                                videoRotation = (videoRotation + 270) % 360
+                                touchTick++
+                            }) {
+                                Icon(Icons.Outlined.RotateLeft, contentDescription = stringResource(R.string.browser_media_rotate_left), tint = Color.White)
+                            }
+                            IconButton(onClick = {
                                 videoRotation = (videoRotation + 90) % 360
                                 touchTick++
                             }) {
                                 Icon(Icons.Outlined.RotateRight, contentDescription = stringResource(R.string.browser_media_rotate_right), tint = Color.White)
+                            }
+                            if (canSaveVideoRotation && videoRotation != savedVideoRotation) {
+                                IconButton(enabled = !savingVideoRotation, onClick = {
+                                    touchTick++
+                                    savingVideoRotation = true
+                                    val turn = videoRotation
+                                    val delta = (turn - savedVideoRotation + 360) % 360
+                                    videoSaveScope.launch {
+                                        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { saveVideoRotation(entry.path, delta) }
+                                        savingVideoRotation = false
+                                        if (saved) {
+                                            savedVideoRotation = turn
+                                        } else {
+                                            android.widget.Toast.makeText(videoContext, R.string.browser_media_save_rotation_failed, android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }) {
+                                    Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.browser_media_save_rotation), tint = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             IconButton(onClick = {
                                 onToggleFill()
@@ -1162,6 +1214,7 @@ private fun AudioPlayerPage(
     onOpenWith: () -> Unit,
 ) {
     val appContext = LocalContext.current
+    val audioLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var player by remember(entry.path, active) { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(entry.path, active) { mutableStateOf(false) }
     var playing by remember(entry.path, active) { mutableStateOf(false) }
@@ -1202,8 +1255,10 @@ private fun AudioPlayerPage(
                         prepared = true
                         durationMs = ready.duration.toLong().coerceAtLeast(0L)
                         ready.isLooping = looping
-                        ready.start()
-                        playing = true
+                        if (audioLifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                            ready.start()
+                            playing = true
+                        }
                     }
                     setOnCompletionListener {
                         if (!looping) {
@@ -1487,7 +1542,10 @@ private fun MediaDetailsSheet(
         Text(stringResource(R.string.browser_media_info), style = MaterialTheme.typography.titleLarge)
         HorizontalDivider()
         DetailLine(stringResource(R.string.browser_props_name), entry.name)
-        if (isContentSource(entry.path)) {
+        val realPath = entry.shownPath
+        if (realPath != null) {
+            DetailLine(stringResource(R.string.browser_props_location), parentOf(realPath) ?: "/")
+        } else if (isContentSource(entry.path)) {
             DetailLine(stringResource(R.string.browser_props_location), entry.path)
         } else {
             val detailsContext = LocalContext.current
@@ -1557,11 +1615,21 @@ private fun isJpeg(name: String): Boolean = name.lowercase(java.util.Locale.ROOT
 internal fun saveJpegRotation(path: String, degrees: Int): Boolean = runCatching {
     val turns = ((degrees / 90) % 4 + 4) % 4
     if (turns == 0) return@runCatching true
-    val exif = android.media.ExifInterface(path)
-    val current = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
-    exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, rotatedOrientation(current, turns).toString())
-    exif.saveAttributes()
-    true
+    // Changed on a copy, then swapped in: if Hatch is stopped midway, the original photo is still whole.
+    val original = java.io.File(path)
+    val copy = java.io.File(original.parentFile, ".${original.name}.hatch-rotate")
+    try {
+        original.copyTo(copy, overwrite = true)
+        val exif = android.media.ExifInterface(copy.path)
+        val current = exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+        exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION, rotatedOrientation(current, turns).toString())
+        exif.saveAttributes()
+        java.io.FileOutputStream(copy, true).use { it.fd.sync() }
+        copy.setLastModified(System.currentTimeMillis())
+        copy.renameTo(original)
+    } finally {
+        if (copy.exists()) copy.delete()
+    }
 }.getOrDefault(false)
 
 // EXIF orientation after [turns] quarter turns clockwise; mirrored values stay mirrored.
@@ -1622,3 +1690,65 @@ private fun copyLocation(context: android.content.Context, entry: MediaEntry) {
     android.widget.Toast.makeText(context, context.getString(R.string.browser_location_copied), android.widget.Toast.LENGTH_SHORT).show()
 }
 
+private fun isRotatableVideo(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp4", "m4v", "mov", "3gp")
+
+// Turns a video by rewriting its rotation tag: the streams are copied as they are into a new file, which then replaces the original. [degrees] is clockwise.
+internal fun saveVideoRotation(path: String, degrees: Int): Boolean = runCatching {
+    val turn = ((degrees % 360) + 360) % 360
+    if (turn == 0) return@runCatching true
+    val original = File(path)
+    val copy = File(original.parentFile, ".${original.name}.hatch-rotate")
+    val retriever = android.media.MediaMetadataRetriever()
+    val existing = try {
+        retriever.setDataSource(path)
+        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+    } finally {
+        runCatching { retriever.release() }
+    }
+    val extractor = android.media.MediaExtractor()
+    var muxer: android.media.MediaMuxer? = null
+    try {
+        extractor.setDataSource(path)
+        val mux = android.media.MediaMuxer(copy.path, android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        muxer = mux
+        mux.setOrientationHint((existing + turn) % 360)
+        val tracks = IntArray(extractor.trackCount) { -1 }
+        var bufferSize = 1 shl 20
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+            if (!mime.startsWith("video/") && !mime.startsWith("audio/")) continue
+            tracks[i] = mux.addTrack(format)
+            extractor.selectTrack(i)
+            if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                bufferSize = maxOf(bufferSize, format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))
+            }
+        }
+        if (tracks.none { it >= 0 }) error("no tracks")
+        mux.start()
+        val buffer = java.nio.ByteBuffer.allocate(maxOf(bufferSize, 4 shl 20))
+        val info = android.media.MediaCodec.BufferInfo()
+        while (true) {
+            val size = extractor.readSampleData(buffer, 0)
+            if (size < 0) break
+            val track = tracks[extractor.sampleTrackIndex]
+            if (track >= 0) {
+                val key = extractor.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                info.set(0, size, extractor.sampleTime, if (key) android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                mux.writeSampleData(track, buffer, info)
+            }
+            extractor.advance()
+        }
+        mux.stop()
+        mux.release()
+        muxer = null
+        java.io.FileOutputStream(copy, true).use { it.fd.sync() }
+        copy.setLastModified(original.lastModified())
+        copy.renameTo(original)
+    } finally {
+        runCatching { muxer?.release() }
+        extractor.release()
+        if (copy.exists()) copy.delete()
+    }
+}.getOrDefault(false)

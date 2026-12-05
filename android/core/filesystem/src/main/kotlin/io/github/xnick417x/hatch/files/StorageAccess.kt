@@ -32,7 +32,8 @@ class FileOpener(private val context: Context) {
 
     // Opens with the default app; routes APK installs through Android's unknown-sources gate when needed.
     fun open(path: String, mimeType: String = mimeTypeOf(File(path).name)): Boolean {
-        val uri = uriFor(path)
+        // A path Hatch can't hand out (outside storage and cache) gets "no app" instead of a crash.
+        val uri = runCatching { uriFor(path) }.getOrElse { return false }
         if (mimeType.equals(APK_MIME, ignoreCase = true)) return installApk(uri)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType)
@@ -42,7 +43,8 @@ class FileOpener(private val context: Context) {
 
     // Always asks which app, as "Open with" does; falls back to */* if no app handles the exact MIME type.
     fun openWith(path: String, mimeType: String = mimeTypeOf(File(path).name), title: CharSequence? = null): Boolean {
-        val uri = uriFor(path)
+        // A path Hatch can't hand out (outside storage and cache) gets "no app" instead of a crash.
+        val uri = runCatching { uriFor(path) }.getOrElse { return false }
         if (mimeType.equals(APK_MIME, ignoreCase = true) && !context.packageManager.canRequestPackageInstalls()) {
             return openUnknownSourcesSettings()
         }
@@ -77,7 +79,7 @@ class FileOpener(private val context: Context) {
     fun share(paths: List<String>, title: CharSequence? = null): Boolean {
         val files = paths.map(::File).filter { it.isFile }
         if (files.isEmpty()) return false
-        val uris = files.map { uriFor(it.path) }
+        val uris = runCatching { files.map { uriFor(it.path) } }.getOrElse { return false }
         val types = files.map { mimeTypeOf(it.name) }.distinct()
         val type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
         val intent = if (uris.size == 1) {

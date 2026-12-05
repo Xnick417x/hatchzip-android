@@ -75,6 +75,7 @@ import io.github.xnick417x.hatch.files.extensionOf
 import io.github.xnick417x.hatch.ui.R
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,6 +127,8 @@ data class EditorLoaded(
     val truncated: Boolean,
     val writable: Boolean,
     val error: String? = null,
+    // Not UTF-8 (Windows-1252, UTF-16…): shown read-only, since saving would replace its special characters.
+    val notUtf8: Boolean = false,
 )
 
 sealed interface EditorSource {
@@ -173,16 +176,25 @@ private fun loadLocalEditorFile(path: String, forceReadOnly: Boolean, maxBytes: 
             }
         }
         val text = String(bytes, 0, offset, Charsets.UTF_8)
+        val notUtf8 = !truncated && !isStrictUtf8(bytes, offset)
         EditorLoaded(
             content = text,
             totalBytes = total,
             truncated = truncated,
-            writable = !forceReadOnly && file.canWrite() && !truncated,
+            writable = !forceReadOnly && file.canWrite() && !truncated && !notUtf8,
+            notUtf8 = notUtf8,
         )
     }.getOrElse { e ->
         EditorLoaded("", 0, false, false, e.message ?: "Could not read file.")
     }
 }
+
+private fun isStrictUtf8(bytes: ByteArray, length: Int): Boolean = runCatching {
+    Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        .decode(java.nio.ByteBuffer.wrap(bytes, 0, length))
+}.isSuccess
 
 private fun saveLocalEditorFile(path: String, content: String): Result<Unit> = runCatching {
     val target = File(path)
@@ -191,10 +203,15 @@ private fun saveLocalEditorFile(path: String, content: String): Result<Unit> = r
     val tmp = if (parent != null) File(parent, ".${target.name}.hatch-edit") else null
     if (tmp != null) {
         try {
-            tmp.writeBytes(bytes)
+            // On disk before it replaces the file, so a power cut can't leave an empty file in its place.
+            FileOutputStream(tmp).use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
             if (tmp.renameTo(target)) return@runCatching
         } catch (_: Exception) {
-            runCatching { tmp.delete() }
+        } finally {
+            if (tmp.exists()) runCatching { tmp.delete() }
         }
     }
     target.writeBytes(bytes)
@@ -417,6 +434,7 @@ fun FileEditorDialog(
                             Text(
                                 text = when {
                                     info.truncated -> stringResource(R.string.ui_editor_truncated_badge)
+                                    info.notUtf8 -> stringResource(R.string.ui_editor_read_only)
                                     dirty -> stringResource(R.string.ui_editor_modified)
                                     !info.writable -> stringResource(R.string.ui_editor_read_only)
                                     else -> "UTF-8"
@@ -442,6 +460,19 @@ fun FileEditorDialog(
                         Text(info.error, color = MaterialTheme.colorScheme.error)
                     }
                     return@Column
+                }
+                if (info.notUtf8) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ui_editor_not_utf8_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                 }
                 if (info.truncated) {
                     Surface(
@@ -583,6 +614,8 @@ private fun HtmlViewerPane(
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = false
+                // Offline for real: a page from an archive can't fetch images or anything else from the internet.
+                settings.blockNetworkLoads = true
                 settings.allowFileAccess = true
                 settings.allowContentAccess = false
                 @Suppress("DEPRECATION")

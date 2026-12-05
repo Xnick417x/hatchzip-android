@@ -146,4 +146,6 @@
         <item quantity="one">Show %d more</item>
         <item quantity="other">Show %d more</item>
     </plurals>
+    <string name="home_save_failed">Couldn\'t save that change. Your phone\'s storage may be full.</string>
+    <string name="home_access_not_kept">Android didn\'t keep access to that folder. Try adding it again.</string>
 </resources>

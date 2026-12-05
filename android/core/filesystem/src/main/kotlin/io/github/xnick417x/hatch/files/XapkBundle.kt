@@ -394,6 +394,15 @@ object XapkCodec {
         iconPngBytes: ByteArray? = null,
         onProgress: (done: Int, total: Int, name: String) -> Unit = { _, _, _ -> },
     ): Result<File> = runCatching {
+        val name = outputFile.name
+        if (name.isBlank() || name == "." || name == ".." || '/' in name || '\\' in name || '\u0000' in name) {
+            throw IllegalArgumentException("The file name can't contain / or \\.")
+        }
+        if (!Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+").matches(metadata.packageName)) {
+            throw IllegalArgumentException("The package name should look like com.example.app.")
+        }
+        // A name already taken gets "(2)" instead of replacing that file.
+        val outputFile = if (outputFile.exists()) LocalOperationsRepository.uniqueName(outputFile) else outputFile
         val validApks = apkFiles.filter { it.isFile }
         val validObbs = obbFiles.filter { it.isFile }
         if (validApks.isEmpty()) throw IllegalArgumentException("Select at least one APK file.")
@@ -447,7 +456,7 @@ object XapkCodec {
             }
         }
 
-        val tmp = File(outputFile.parentFile, "${outputFile.name}.tmp")
+        val tmp = File(outputFile.parentFile, ".${outputFile.name}.${java.util.UUID.randomUUID()}.tmp")
         var step = 0
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { zos ->

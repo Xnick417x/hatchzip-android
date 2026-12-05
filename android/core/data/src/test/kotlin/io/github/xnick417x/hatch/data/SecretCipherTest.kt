@@ -23,12 +23,12 @@ class SecretCipherTest {
     }
 
     @Test
-    fun leavesEmptyAndAlreadyEncryptedValuesAlone() {
+    fun leavesEmptyAloneAndSealsTextThatLooksSealed() {
         val key = newKey()
         val cipher = AesGcmSecretCipher { key }
         assertEquals("", cipher.encrypt(""))
-        val sealed = cipher.encrypt("pw")
-        assertEquals(sealed, cipher.encrypt(sealed))
+        val tricky = "enc1:not-really-sealed"
+        assertEquals(tricky, cipher.decrypt(cipher.encrypt(tricky)))
     }
 
     @Test

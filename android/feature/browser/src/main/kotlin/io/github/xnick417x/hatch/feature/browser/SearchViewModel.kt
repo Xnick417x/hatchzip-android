@@ -73,9 +73,15 @@ internal class SearchViewModel(
         delay(DEBOUNCE_MS)
         _state.update { it.copy(results = emptyList()) }
         val found = ArrayList<FileItem>()
+        // Shown in batches, at most about every 150 ms, so a broad search doesn't rebuild the list for every hit.
+        var lastShown = 0L
         files.search(root, q, showHidden, LIMIT).collect { item ->
             found += item
-            _state.update { it.copy(results = found.toList()) }
+            val now = System.nanoTime()
+            if (found.size <= 20 || now - lastShown >= 150_000_000L) {
+                lastShown = now
+                _state.update { it.copy(results = found.toList()) }
+            }
         }
         _state.update { it.copy(results = found.toList(), searching = false, done = true) }
     }

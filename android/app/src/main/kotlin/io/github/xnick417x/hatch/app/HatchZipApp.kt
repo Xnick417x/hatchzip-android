@@ -18,6 +18,7 @@ import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.files.FileOperation
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.StorageAccess
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HatchZipApp : Application(), SingletonImageLoader.Factory {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -38,6 +40,10 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // Debug builds keep the report of a freeze or crash from the last run in Download/Hatch-debug-logs.
         Thread { DebugExitLog.saveNewReports(this) }.start()
+        // Photos and videos from other apps show where they really are in their details, when it can be told and is on shared storage.
+        io.github.xnick417x.hatch.feature.browser.MediaViewerLauncher.realPathOf = { ctx, uri ->
+            UriResolver.pathOf(ctx, uri)?.takeIf { UriResolver.isSharedPath(it) }
+        }
         val engine = EngineGraph.get(this)
         val files = FilesGraph.get(this)
         val data = DataGraph.get(this)
@@ -60,10 +66,22 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
         scope.launch {
             engine.tasks.finished.collect { event ->
                 val t = event.task
+                // A private copy made for a one-tap extract goes once it is extracted or given up; a paused one stays so it can continue.
+                val quick = File(cacheDir, UriResolver.QUICK_EXTRACT_DIR)
+                val copy = File(t.request.archive)
+                if (copy.parentFile?.parentFile == quick && t.phase in setOf(TaskPhase.EXTRACTED, TaskPhase.CANCELLED, TaskPhase.FAILED)) {
+                    withContext(Dispatchers.IO) { copy.parentFile?.deleteRecursively() }
+                }
                 if (t.phase == TaskPhase.EXTRACTED && t.output != null && io.github.xnick417x.hatch.engine.OpenWhenDone.take(t.request.archive, data.settings.settings.first().openWhenDone)) {
                     _requests.emit(AppRequest.OpenFolder(t.output!!))
                 }
             }
+        }
+
+        // One-tap extract copies left behind (an extraction never finished) are cleared after two days.
+        scope.launch(Dispatchers.IO) {
+            val cutoff = System.currentTimeMillis() - 2 * 24L * 60 * 60 * 1000
+            File(cacheDir, UriResolver.QUICK_EXTRACT_DIR).listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
         }
 
         // The trash keeps things for the chosen number of days, then lets them go.

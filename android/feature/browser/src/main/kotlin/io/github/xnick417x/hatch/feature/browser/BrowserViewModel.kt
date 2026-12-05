@@ -340,6 +340,7 @@ internal class BrowserViewModel(
     // Reads the folder again. While a read is still going, another is queued rather than started over, so a folder that changes faster than it lists still gets listed.
     fun refresh(silent: Boolean = false) {
         val s = _state.value
+        nameCache = null
         files.invalidateFolderSizes(s.path)
         if (loadJob?.isActive == true && requested == (s.path to s.settings.showHidden)) {
             refreshAgain = true
@@ -381,7 +382,13 @@ internal class BrowserViewModel(
         BrowseMemory.localFileToOpen = null
         val item = items.firstOrNull { it.path == want }
         BookmarkReturn.arm()
-        if (item != null) open(item) else BookmarkReturn.disarm()
+        // A bookmark opens the file even when its folder was left in selection mode.
+        if (item != null) {
+            clearSelection()
+            open(item)
+        } else {
+            BookmarkReturn.disarm()
+        }
     }
 
     // A folder chosen outside the pane, such as from the home screen or a bookmark. Only a new one moves the pane, so rotation or the app echoing back the current folder doesn't undo where the person went. Opens a folder picked elsewhere. [request] numbers the app's requests: a new number opens [to] even if it was opened before, and one already handled is not replayed after rotation or process death. Without numbers, only a different folder moves the pane.
@@ -545,7 +552,7 @@ internal class BrowserViewModel(
 
     private fun anyBusy(paths: Collection<String>): Boolean {
         val check = operations.busy
-        return paths.any { it in _state.value.busy || check(it) }
+        return paths.any { it in _state.value.busy || check(it) || LocalTransfers.touches(it) }
     }
 
     // Clipboard.
@@ -580,7 +587,7 @@ internal class BrowserViewModel(
         when (val source = clip.source) {
             is ClipSource.AppStorage -> {
                 val repo = deps.appStorage ?: return
-                viewModelScope.launch {
+                LocalTransfers.run(listOf(s.path)) {
                     val kind = if (move) OperationKind.MOVE else OperationKind.COPY
                     repo.exportItemsToLocal(source.treeUri, source.items, s.path, move).fold(
                         onSuccess = { count ->
@@ -598,7 +605,7 @@ internal class BrowserViewModel(
                     show(BrowserMessage.Failed(if (move) OperationKind.MOVE else OperationKind.COPY, "Server not found."))
                     return
                 }
-                viewModelScope.launch {
+                LocalTransfers.run(listOf(s.path)) {
                     val kind = if (move) OperationKind.MOVE else OperationKind.COPY
                     net.downloadToLocal(server, source.items, s.path, move).fold(
                         onSuccess = { count ->
@@ -611,6 +618,12 @@ internal class BrowserViewModel(
                 }
             }
             is ClipSource.Local -> {
+                // Cut and pasted back into its own folder: a copy named "(2)" is made, as a copy and paste would.
+                if (move && clip.paths.isNotEmpty() && clip.paths.all { parentOf(it) == s.path }) {
+                    enqueue(FileOperation.Copy(clip.paths, s.path))
+                    clipboard.pasted()
+                    return
+                }
                 pasteProblem(clip, s.path)?.let {
                     show(BrowserMessage.CantPaste(it))
                     return
@@ -636,7 +649,7 @@ internal class BrowserViewModel(
         val repo = deps.appStorage ?: return
         val kind = if (move) OperationKind.MOVE else OperationKind.COPY
         clearSelection()
-        viewModelScope.launch {
+        LocalTransfers.run(paths) {
             repo.importLocalPaths(treeUri, documentId, paths, move).fold(
                 onSuccess = { count ->
                     if (move) refresh(silent = true)
@@ -663,7 +676,7 @@ internal class BrowserViewModel(
         }
         val kind = if (move) OperationKind.MOVE else OperationKind.COPY
         clearSelection()
-        viewModelScope.launch {
+        LocalTransfers.run(paths) {
             net.uploadLocalPaths(server, destPath, paths, move).fold(
                 onSuccess = { count ->
                     if (move) refresh(silent = true)
@@ -795,7 +808,18 @@ internal class BrowserViewModel(
         _state.update { it.copy(dialog = BrowserDialog.NewItem(folder, uniqueName(defaultName, existing, isDirectory = folder))) }
     }
 
-    fun newNameProblem(name: String): NameProblem? = files.nameProblem(_state.value.path, name)
+    fun newNameProblem(name: String): NameProblem? = files.nameProblem(_state.value.path, name, namesIn(_state.value.path))
+
+    // Every name in a folder, hidden ones too, read once per folder and kept until it changes, for the name checks as you type.
+    private var nameCache: Pair<String, Set<String>>? = null
+
+    private fun namesIn(folder: String?): Set<String>? {
+        folder ?: return null
+        nameCache?.let { (p, names) -> if (p == folder) return names }
+        val names = java.io.File(folder).list()?.mapTo(HashSet()) { it.lowercase() } ?: return null
+        nameCache = folder to names
+        return names
+    }
 
     fun create(name: String, folder: Boolean) {
         val p = _state.value.path
@@ -825,7 +849,8 @@ internal class BrowserViewModel(
         val trimmed = name.trim()
         // Keeping the name, or changing only its case, is always allowed; the repository knows how to do the latter on storage that ignores case.
         if (trimmed.isNotEmpty() && trimmed.equals(item.name, ignoreCase = true)) return null
-        return files.nameProblem(parentOf(item.path) ?: return null, trimmed)
+        val parent = parentOf(item.path) ?: return null
+        return files.nameProblem(parent, trimmed, namesIn(parent))
     }
 
     fun rename(item: FileItem, name: String) {
@@ -918,7 +943,7 @@ internal class BrowserViewModel(
         if (name.isBlank()) return NameProblem.EMPTY
         val s = _state.value
         val candidate = withArchiveExtension(name, format)
-        val problem = files.nameProblem(s.path, candidate)
+        val problem = files.nameProblem(s.path, candidate, namesIn(s.path))
         if (problem == NameProblem.EXISTS) {
             val isDir = s.items.any { it.isDirectory && it.name.equals(candidate, ignoreCase = true) }
             return if (isDir) NameProblem.EXISTS else null
@@ -944,6 +969,8 @@ internal class BrowserViewModel(
         val singleSourceName = selected.singleOrNull()?.takeIf { !it.isDirectory }?.name
         val existingFiles = s.items.filter { !it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         val takenAll = s.items.mapTo(HashSet()) { it.name }
+        // Overwrite only ever replaces an archive file; a folder with that name gets a new archive name instead.
+        val folderNames = s.items.filter { it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         if (separateArchives && sources.size > 1) {
             val byPath = s.items.associateBy { it.path }
             val planned = sources.map { src ->
@@ -980,7 +1007,7 @@ internal class BrowserViewModel(
             val shouldOverwrite = overwrite == true
             val claimed = HashSet<String>()
             for ((src, candidate) in planned) {
-                val finalName = if (shouldOverwrite && candidate.lowercase(Locale.ROOT) !in claimed) {
+                val finalName = if (shouldOverwrite && candidate.lowercase(Locale.ROOT) !in claimed && candidate.lowercase(Locale.ROOT) !in folderNames) {
                     candidate
                 } else {
                     uniqueName(candidate, takenAll)
@@ -1028,7 +1055,7 @@ internal class BrowserViewModel(
             dismissDialog()
             viewModelScope.launch { deps.settings.update { it.copy(lastArchiveFormat = format.id) } }
             val shouldOverwrite = overwrite == true && collides
-            val finalName = if (collides && !shouldOverwrite) uniqueName(candidate, takenAll) else candidate
+            val finalName = if ((collides && !shouldOverwrite) || candidate.lowercase(Locale.ROOT) in folderNames) uniqueName(candidate, takenAll) else candidate
             val archive = childOf(s.path, finalName)
             enqueue(
                 FileOperation.Compress(

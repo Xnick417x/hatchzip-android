@@ -298,7 +298,7 @@ class ArchiveViewModel(
         viewModelScope.launch {
             _state.update { it.copy(extractingEntry = entry.name) }
             val dir = File(cacheDir, "archive_preview").apply { mkdirs() }
-            val dest = File(dir, entry.name)
+            val dest = File(dir, safeEntryName(entry.name))
             val result = s.extractEntry(entry.path, dest.path)
             _state.update { it.copy(extractingEntry = null) }
             result.fold(
@@ -321,7 +321,7 @@ class ArchiveViewModel(
         if (_state.value.extractingEntry != null) return
         viewModelScope.launch {
             _state.update { it.copy(extractingEntry = entry.name) }
-            val rawTarget = File(destDir, entry.name)
+            val rawTarget = File(destDir, safeEntryName(entry.name))
             val target = if (rawTarget.exists()) LocalOperationsRepository.uniqueName(rawTarget) else rawTarget
             val result = if (entry.dir) {
                 s.extractFolder(entry.path, target.path).map { target.path }
@@ -350,7 +350,7 @@ class ArchiveViewModel(
         viewModelScope.launch {
             _state.update { it.copy(extractingEntry = entry.name) }
             val dir = File(cacheDir, "archive_export").apply { mkdirs() }
-            val tmp = File(dir, entry.name)
+            val tmp = File(dir, safeEntryName(entry.name))
             if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             val extracted = if (entry.dir) {
                 s.extractFolder(entry.path, tmp.path).map { tmp.path }
@@ -388,7 +388,7 @@ class ArchiveViewModel(
         viewModelScope.launch {
             _state.update { it.copy(extractingEntry = entry.name) }
             val dir = File(cacheDir, "archive_net_export").apply { mkdirs() }
-            val tmp = File(dir, entry.name)
+            val tmp = File(dir, safeEntryName(entry.name))
             if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             val extracted = if (entry.dir) {
                 s.extractFolder(entry.path, tmp.path).map { tmp.path }
@@ -624,6 +624,9 @@ class ArchiveViewModel(
         viewModelScope.launch {
             if (recordRecent) runCatching { places.recordRecent(path, true) }
             val id = tasks.submit(request, name)
+            // Followed from the start: a task that ends before the list shows it running still reports its result and frees the buttons.
+            watchedTask = id
+            onTasks(tasks.tasks.value)
             // An extraction goes back to the archive's folder, its progress in the notification; a test or restore shows the task list.
             when {
                 landing != null -> _effects.send(ArchiveEffect.OpenFolder(landing))
@@ -660,8 +663,11 @@ class ArchiveViewModel(
             return
         }
         val watched = watchedTask ?: return
-        watchedTask = null
         val ended = list.firstOrNull { it.id == watched }
+        // Queued but not yet in the list this update came from: keep waiting for it.
+        if (ended == null || ended.phase.isActive) return
+        watchedTask = null
+        _state.update { it.copy(starting = false) }
         if (ended != null && ended.request is TaskRequest.Test) {
             when (ended.phase) {
                 TaskPhase.TESTED -> _state.update { it.copy(testResult = TestResult.Passed) }
@@ -731,4 +737,10 @@ class ArchiveViewModel(
 
         fun joinPath(folder: String, name: String): String = folder.trimEnd('/') + "/" + name
     }
+}
+
+// An entry's name as one plain file name, so a name with "/" or ".." in it can't put a temp file or extracted entry anywhere else.
+private fun safeEntryName(name: String): String {
+    val leaf = name.replace('\\', '/').trimEnd('/').substringAfterLast('/').replace("\u0000", "")
+    return if (leaf.isBlank() || leaf == "." || leaf == "..") "entry" else leaf
 }

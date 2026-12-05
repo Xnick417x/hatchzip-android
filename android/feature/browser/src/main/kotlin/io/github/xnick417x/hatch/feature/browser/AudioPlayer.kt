@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -98,12 +99,19 @@ class HatchAudioService : MediaSessionService() {
     private val idle = android.os.Handler(android.os.Looper.getMainLooper())
 
     // Paused for a long time: stop, so the player leaves the notification shade and quick settings by itself.
-    private val stopIdle = Runnable {
+    private val stopIdle: Runnable = Runnable {
+        // Not while the player screen is open: its controls would go dead under the person's finger; checked again later.
+        if (AudioPlayerActivity.shown > 0) {
+            idle.postDelayed(stopIdleAgain, IDLE_STOP_MS)
+            return@Runnable
+        }
         session?.player?.takeIf { !it.isPlaying }?.run {
             stop()
             clearMediaItems()
         }
     }
+
+    private val stopIdleAgain: Runnable = Runnable { stopIdle.run() }
 
     private val shutDown = Runnable {
         val player = session?.player ?: return@Runnable
@@ -134,6 +142,7 @@ class HatchAudioService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 idle.removeCallbacks(stopIdle)
+                idle.removeCallbacks(stopIdleAgain)
                 if (!isPlaying) idle.postDelayed(stopIdle, IDLE_STOP_MS)
             }
 
@@ -152,7 +161,7 @@ class HatchAudioService : MediaSessionService() {
             Intent(this, AudioPlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, AlwaysNextPlayer(player)).setSessionActivity(open).build()
         NowPlaying.player = player
         setMediaNotificationProvider(DismissStopsPlayback(this, androidx.media3.session.DefaultMediaNotificationProvider(this)))
     }
@@ -180,6 +189,7 @@ class HatchAudioService : MediaSessionService() {
     override fun onDestroy() {
         NowPlaying.clear()
         idle.removeCallbacks(stopIdle)
+        idle.removeCallbacks(stopIdleAgain)
         session?.run {
             player.release()
             release()
@@ -220,10 +230,12 @@ class AudioPlayerActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     private var pending: List<MediaItem>? = null
     private var pendingIndex = 0
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        takeRequest(intent)
+        // Recreated (rotation, font size): the song is already playing, so it isn't started again from 0:00.
+        if (savedInstanceState == null) takeRequest(intent)
         val settings = DataGraph.get(this).settings.settings
         setContent {
             val s by settings.collectAsState(initial = null)
@@ -273,8 +285,11 @@ class AudioPlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val token = SessionToken(this, ComponentName(this, HatchAudioService::class.java))
+        shown++
         val future = MediaController.Builder(this, token).buildAsync()
+        controllerFuture = future
         future.addListener({
+            if (controllerFuture !== future) return@addListener
             val c = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = c
             startPending(c)
@@ -289,9 +304,17 @@ class AudioPlayerActivity : ComponentActivity() {
                 clearMediaItems()
             }
         }
-        controller?.release()
+        // Releasing the future also lets go of a connection still being made when the screen is left at once.
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         controller = null
+        shown--
         super.onStop()
+    }
+
+    companion object {
+        // How many player screens are on screen; the service doesn't idle-stop under one.
+        @Volatile var shown = 0
     }
 
     private fun startPending(c: MediaController) {
@@ -312,14 +335,35 @@ class AudioPlayerActivity : ComponentActivity() {
         }
         val uri = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW) return
+        if (uri.scheme == "file" && !isSharedStoragePath(uri.path)) return
+        if (uri.scheme != "file" && uri.scheme != "content") return
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Audio"
         runCatching {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0)?.let { name = it }
             }
         }
-        pending = listOf(itemFor(uri, name, uri.toString()))
-        pendingIndex = 0
+        if (uri.scheme == "file") {
+            pending = listOf(itemFor(uri, name, uri.toString()))
+            pendingIndex = 0
+            return
+        }
+        // Android's right to read the link ends with this screen; a copy in the cache keeps playing, seeking and repeating after it closes.
+        val app = applicationContext
+        lifecycleScope.launch {
+            val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = File(app.cacheDir, "shared_audio")
+                    dir.listFiles()?.forEach { it.deleteRecursively() }
+                    val out = File(File(dir, java.util.UUID.randomUUID().toString()).apply { mkdirs() }, safeFileName(name, "audio"))
+                    app.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: error("unreadable")
+                    out
+                }.getOrNull()
+            }
+            pending = listOf(itemFor(copy?.let(Uri::fromFile) ?: uri, name, uri.toString()))
+            pendingIndex = 0
+            controller?.let(::startPending)
+        }
     }
 
     private fun mediaItemOf(entry: MediaEntry): MediaItem {
@@ -640,3 +684,23 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
     }
 }
 
+// Next is always offered in the notification and lock screen: past the last song it goes back to the first, as the person expects a Next button to be there.
+private class AlwaysNextPlayer(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
+    private val extra = intArrayOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+
+    override fun getAvailableCommands(): Player.Commands {
+        val base = super.getAvailableCommands()
+        return if (mediaItemCount > 0) base.buildUpon().addAll(*extra).build() else base
+    }
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        super.isCommandAvailable(command) || (mediaItemCount > 0 && command in extra)
+
+    override fun seekToNext() {
+        if (wrappedPlayer.hasNextMediaItem()) super.seekToNext() else if (mediaItemCount > 0) seekTo(0, 0L)
+    }
+
+    override fun seekToNextMediaItem() {
+        if (wrappedPlayer.hasNextMediaItem()) super.seekToNextMediaItem() else if (mediaItemCount > 0) seekTo(0, 0L)
+    }
+}

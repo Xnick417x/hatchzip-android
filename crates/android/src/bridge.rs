@@ -542,20 +542,32 @@ pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listene
     // this thread, so a RefCell shares it.
     let listener = std::cell::RefCell::new(listener);
     let fallback_failed: std::cell::RefCell<Option<Update>> = std::cell::RefCell::new(None);
-    let started_working = std::cell::Cell::new(false);
+    // The fallback is only for archives the engine can't open; once it opens, asks or checks one, a cancel or failed check stands.
+    let got_past_open = std::cell::Cell::new(false);
     let can_fallback = matches!(request, Request::Extract { archive, .. } if crate::compress::is_compressed_tar(archive));
     let send = |u: Update| {
-        if matches!(&u, Update::Working { .. }) {
-            started_working.set(true);
+        if matches!(
+            &u,
+            Update::Unlocked(_)
+                | Update::Planned(_)
+                | Update::NoSpace(_)
+                | Update::Verifying
+                | Update::Working { .. }
+        ) {
+            got_past_open.set(true);
         }
-        if can_fallback && !started_working.get() && matches!(&u, Update::Failed(f) if !f.resumable) {
+        if can_fallback && !got_past_open.get() && matches!(&u, Update::Failed(f) if !f.resumable) {
             *fallback_failed.borrow_mut() = Some(u);
             return;
         }
         listener.borrow_mut().update(&update_json(&u).to_string());
     };
-    let mut ask = |wrong: bool| listener.borrow_mut().ask_password(wrong);
+    let mut ask = |wrong: bool| {
+        got_past_open.set(true);
+        listener.borrow_mut().ask_password(wrong)
+    };
     let mut confirm = |found: &[PathBuf], out: &Path, removes: bool| {
+        got_past_open.set(true);
         let q = replace_question(found, out, removes);
         listener
             .borrow_mut()

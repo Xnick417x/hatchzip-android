@@ -173,7 +173,7 @@ class TextLineIndex private constructor(
             }
             if (!any) return null
             val text = String(bytes.toByteArray(), charset).trimEnd('\r')
-            return if (bytes.size() >= MAX_LINE_BYTES) "$text…" else text
+            return if (bytes.size() >= MAX_LINE_BYTES) text + CLIPPED else text
         }
     }
 
@@ -181,6 +181,14 @@ class TextLineIndex private constructor(
         const val STEP = 64
         private const val SCAN_CHUNK = 2048
         private const val MAX_LINE_BYTES = 16 * 1024
+        // Ends a line shown shortened; the zero-width space keeps it apart from a real "…" at a line's end.
+        const val CLIPPED = "…\u200B"
+
+        fun isUtf16(file: File): Boolean {
+            val head = ByteArray(2)
+            val n = file.inputStream().use { it.read(head) }
+            return n == 2 && ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) || (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))
+        }
 
         // Null for text this can't index by bytes: UTF-16, which the regular editor handles instead.
         fun build(file: File, onProgress: (Float) -> Unit = {}): TextLineIndex? {
@@ -188,7 +196,13 @@ class TextLineIndex private constructor(
             val head = ByteArray(minOf(total, 64 * 1024L).toInt())
             file.inputStream().use { it.read(head) }
             if (head.size >= 2 && ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) || (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))) return null
-            val charset = if (isUtf8(head)) Charsets.UTF_8 else Charsets.ISO_8859_1
+            // Not UTF-8 is most often Windows text, which shows € and curly quotes; bytes Windows leaves undefined fall back to Latin-1, which keeps every byte.
+            val windowsHoles = setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)
+            val charset = when {
+                isUtf8(head) -> Charsets.UTF_8
+                head.none { (it.toInt() and 0xFF) in windowsHoles } -> Charset.forName("windows-1252")
+                else -> Charsets.ISO_8859_1
+            }
             val starts = LongArrayBuilder()
             starts.add(0L)
             var lines = 0
@@ -247,11 +261,18 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
     var progress by remember(path) { mutableStateOf(0f) }
     var index by remember(path) { mutableStateOf<TextLineIndex?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
+    // UTF-16 text this large can't be read line by line here; it says so instead of a general error.
+    var utf16 by remember(path) { mutableStateOf(false) }
     // Bumped after saving, so the file is indexed and read again.
     var version by remember(path) { mutableStateOf(0) }
     LaunchedEffect(path, version) {
         val built = withContext(Dispatchers.IO) { runCatching { TextLineIndex.build(file) { progress = it } }.getOrNull() }
-        if (built == null) failed = true else index = built
+        if (built == null) {
+            utf16 = withContext(Dispatchers.IO) { runCatching { TextLineIndex.isUtf16(file) }.getOrDefault(false) }
+            failed = true
+        } else {
+            index = built
+        }
     }
     val pages = remember(path, version) { LruCache<Int, List<String>>(40) }
     // Line-by-line editing: only the changed lines are kept, and saving streams the file, so files of any size can be edited.
@@ -271,15 +292,16 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
         saving = true
         saveScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val temp = File(file.parentFile, ".${file.name}.hatch-edit")
-                    idx.writeWithEdits(temp, snapshot)
-                    java.io.FileOutputStream(temp, true).use { it.fd.sync() }
-                    if (!temp.renameTo(file)) {
-                        temp.delete()
-                        error("rename")
-                    }
-                }.isSuccess
+                val temp = File(file.parentFile, ".${file.name}.hatch-edit")
+                try {
+                    runCatching {
+                        idx.writeWithEdits(temp, snapshot)
+                        java.io.FileOutputStream(temp, true).use { it.fd.sync() }
+                        if (!temp.renameTo(file)) error("rename")
+                    }.isSuccess
+                } finally {
+                    if (temp.exists()) temp.delete()
+                }
             }
             saving = false
             if (ok) {
@@ -421,7 +443,17 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                                         },
                                     )
                                     .combinedClickable(
-                                        onClick = { if (editing && text != null) editLine = line },
+                                        onClick = {
+                                            // No edits while saving: the save renumbers the lines, and an edit made meanwhile would be lost.
+                                            if (editing && text != null && !saving) {
+                                                // Saving a shortened line would cut the rest of it off the file.
+                                                if (text.orEmpty().endsWith(TextLineIndex.CLIPPED)) {
+                                                    android.widget.Toast.makeText(context, R.string.ui_large_text_line_too_long, android.widget.Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    editLine = line
+                                                }
+                                            }
+                                        },
                                         onLongClick = {
                                             val cm = context.getSystemService(ClipboardManager::class.java)
                                             cm?.setPrimaryClip(ClipData.newPlainText(file.name, text.orEmpty()))
@@ -451,7 +483,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                         }
                     }
                     failed -> Text(
-                        stringResource(R.string.ui_large_text_failed),
+                        stringResource(if (utf16) R.string.ui_large_text_utf16 else R.string.ui_large_text_failed),
                         modifier = Modifier.padding(24.dp),
                     )
                     else -> Column(
@@ -497,6 +529,8 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
     editLine?.let { line ->
         val original = remember(line) { pages.get(line / PAGE)?.getOrNull(line % PAGE) ?: "" }
         var draft by remember(line) { mutableStateOf(edits[line]?.joinToString("\n") ?: original) }
+        // A Latin or Windows file can't hold emoji or Chinese; such text would be saved as "?".
+        val draftFits = remember(draft, index) { index?.charset?.newEncoder()?.canEncode(draft) ?: true }
         AlertDialog(
             onDismissRequest = { editLine = null },
             title = { Text(stringResource(R.string.ui_large_text_edit_line, line + 1)) },
@@ -506,10 +540,12 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                     onValueChange = { draft = it },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
+                    isError = !draftFits,
+                    supportingText = if (draftFits) null else { { Text(stringResource(R.string.ui_large_text_cant_encode, index?.charset?.displayName().orEmpty())) } },
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = draftFits, onClick = {
                     // A newline in the box adds lines below this one.
                     edits[line] = draft.split("\n")
                     editLine = null

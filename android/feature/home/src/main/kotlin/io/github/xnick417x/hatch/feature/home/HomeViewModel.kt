@@ -195,15 +195,24 @@ class HomeViewModel(
         if (networkServerStore != null && networkRepo != null) {
             viewModelScope.launch {
                 combine(showServersOnHomeFlow, networkServersFlow, ::Pair).collectLatest { (show, list) ->
-                    if (!show) return@collectLatest
-                    for (srv in list) {
-                        if (!srv.hasSpace && probedServers.add(srv.id)) {
-                            launch(io) {
-                                networkRepo.probeSpace(srv).getOrNull()?.let { space ->
-                                    networkServerStore.updateSpace(srv.id, space.usedBytes, space.freeBytes, space.totalBytes)
-                                }
-                            }
-                        }
+                    if (show) probeServerSpace(list)
+                }
+            }
+        }
+    }
+
+    // A server that didn't answer is asked again on the next refresh or return to Home, so one offline at start still gets its space bar.
+    private fun probeServerSpace(list: List<NetworkServer>) {
+        val repo = networkRepo ?: return
+        val store = networkServerStore ?: return
+        for (srv in list) {
+            if (!srv.hasSpace && probedServers.add(srv.id)) {
+                viewModelScope.launch(io) {
+                    val space = repo.probeSpace(srv).getOrNull()
+                    if (space == null) {
+                        probedServers.remove(srv.id)
+                    } else {
+                        runCatching { store.updateSpace(srv.id, space.usedBytes, space.freeBytes, space.totalBytes) }
                     }
                 }
             }
@@ -240,6 +249,7 @@ class HomeViewModel(
                 refreshTrash()
                 refreshAppStorages(forceMeasure = showIndicator)
                 probe(placesFlow.first(), force = true)
+                if (showServersOnHomeFlow.first()) probeServerSpace(networkServersFlow.first())
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -275,7 +285,19 @@ class HomeViewModel(
         val check = if (force) wanted else wanted.filterNot { it in known }
         if (check.isNotEmpty()) {
             val found = withContext(io) { check.associateWith { path -> runCatching { paths.exists(path) }.getOrDefault(true) } }
-            exists.update { current -> (if (force) current.filterKeys { it in wanted } else current) + found }
+            exists.update { current -> (if (force) current.filterKeys { it in wanted || it.startsWith("saf:") } else current) + found }
+        }
+        // App Storage bookmarks: a folder or file deleted there shows as missing, like a local one.
+        val repo = appStorageRepo
+        val safMarks = snapshot.bookmarks.filter { it.treeUri != null && !it.safTrail.isNullOrEmpty() }
+        if (repo != null && safMarks.isNotEmpty()) {
+            val safCheck = if (force) safMarks else safMarks.filterNot { it.path in exists.value }
+            if (safCheck.isNotEmpty()) {
+                val found = withContext(io) {
+                    safCheck.associate { b -> b.path to (repo.documentExists(b.treeUri!!, b.safTrail!!.last().documentId) ?: true) }
+                }
+                exists.update { it + found }
+            }
         }
         if (!engineAvailable) return@withLock
         val present = exists.value
@@ -332,11 +354,11 @@ class HomeViewModel(
         dialog.value = null
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch { places.renameBookmark(d.path, trimmed) }
+        saving { places.renameBookmark(d.path, trimmed) }
     }
 
     fun removeBookmark(path: String) {
-        viewModelScope.launch { places.removeBookmark(path) }
+        saving { places.removeBookmark(path) }
     }
 
     fun moveBookmark(path: String, up: Boolean) {
@@ -346,12 +368,12 @@ class HomeViewModel(
             if (from < 0) return@launch
             val to = if (up) from - 1 else from + 1
             if (to !in list.indices) return@launch
-            places.moveBookmark(from, to)
+            saving { places.moveBookmark(from, to) }
         }
     }
 
     fun removeRecent(path: String) {
-        viewModelScope.launch { places.removeRecent(path) }
+        saving { places.removeRecent(path) }
     }
 
     fun requestClearRecents() {
@@ -361,7 +383,20 @@ class HomeViewModel(
     fun confirmClearRecents() {
         if (dialog.value != HomeDialog.ConfirmClearRecents) return
         dialog.value = null
-        viewModelScope.launch { places.clearRecents() }
+        saving { places.clearRecents() }
+    }
+
+    // A full or broken settings store says so instead of closing the app.
+    private fun saving(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _effects.send(HomeEffect.Message(HomeMessage.SaveFailed))
+            }
+        }
     }
 
     private fun cancelMeasureJobs() {
@@ -393,6 +428,7 @@ class HomeViewModel(
             if (!force && measureJobs[uri]?.isActive == true) continue
             measureJobs[uri]?.cancel()
             measureJobs[uri] = viewModelScope.launch(io) {
+                val job = coroutineContext[Job]
                 val usage = runCatching {
                     repo.measureUsage(uri, target.authority, force = force) { bytesSoFar ->
                         appStorages.update { current ->
@@ -402,6 +438,8 @@ class HomeViewModel(
                         }
                     }
                 }.getOrNull()
+                // Cancelled by a refresh: the new measurement owns this folder now, so this one leaves everything alone.
+                if (job?.isActive != true) return@launch
                 appStorages.update { current ->
                     current.map { item ->
                         if (item.treeUri == uri) {
@@ -419,7 +457,7 @@ class HomeViewModel(
                 if (usage != null && usage.usedBytes >= 0L) {
                     runCatching { store?.updateUsage(uri, usage.usedBytes) }
                 }
-                measureJobs.remove(uri)
+                measureJobs.remove(uri, job)
             }
         }
     }
@@ -430,10 +468,21 @@ class HomeViewModel(
         val store = appStorageStore ?: return
         viewModelScope.launch {
             val (label, authority, pkg) = withContext(io) { repo.persistTree(uri, fallbackLabel) }
+            if (!repo.isPersisted(uri)) {
+                _effects.send(HomeEffect.Message(HomeMessage.AccessNotKept))
+                return@launch
+            }
             val uriStr = uri.toString()
             measureJobs.remove(uriStr)?.cancel()
             repo.invalidateUsage(uriStr)
-            store.save(SavedAppStorage(uriStr, label, authority, pkg, usedBytes = -1L))
+            try {
+                store.save(SavedAppStorage(uriStr, label, authority, pkg, usedBytes = -1L))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _effects.send(HomeEffect.Message(HomeMessage.SaveFailed))
+                return@launch
+            }
             refreshAppStorages(forceMeasure = false)
             _effects.send(HomeEffect.OpenAppStorage(uriStr, label))
         }
@@ -470,7 +519,7 @@ class HomeViewModel(
     fun removeNetworkServer(serverId: String) {
         val store = networkServerStore ?: return
         probedServers.remove(serverId)
-        viewModelScope.launch { store.remove(serverId) }
+        saving { store.remove(serverId) }
     }
 
     fun openBookmark(path: String) {

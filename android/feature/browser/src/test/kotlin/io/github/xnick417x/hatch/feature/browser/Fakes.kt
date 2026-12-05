@@ -141,7 +141,7 @@ class FakeFiles : FileRepository {
 
     override fun space(path: String): Space = Space(free = 100, total = 1000)
 
-    override fun nameProblem(parent: String, name: String): NameProblem? {
+    override fun nameProblem(parent: String, name: String, taken: Set<String>?): NameProblem? {
         val n = name.trim()
         return when {
             n.isEmpty() -> NameProblem.EMPTY

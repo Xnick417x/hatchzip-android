@@ -239,17 +239,21 @@ private fun FastScrollbarOverlay(
                                 dragging = true
                                 visible = true
                                 down.consume()
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.pressed }
-                                    if (change != null) {
-                                        val onTrack = grabTop[0] + change.position.y
-                                        dragFraction = ((onTrack - grip) / usableTrackPx).coerceIn(0f, 1f)
-                                        dragTo(dragFraction)
-                                        change.consume()
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                dragging = false
+                                // Ended even when the list changes mid-drag and this gesture is restarted, so the thumb never stays grabbed.
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.pressed }
+                                        if (change != null) {
+                                            val onTrack = grabTop[0] + change.position.y
+                                            dragFraction = ((onTrack - grip) / usableTrackPx).coerceIn(0f, 1f)
+                                            dragTo(dragFraction)
+                                            change.consume()
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    dragging = false
+                                }
                             }
                         }
                     } else {

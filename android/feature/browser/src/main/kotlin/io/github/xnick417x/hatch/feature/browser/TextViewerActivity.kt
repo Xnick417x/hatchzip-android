@@ -42,15 +42,22 @@ import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEdi
 
 // Opens Hatch's text editor and viewer as its own screen, from anywhere in Hatch.
 object TextViewerLauncher {
+    // Paths from inside Hatch wait here under a token; another app can't name a path, only hand over a link.
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     internal fun open(context: Context, path: String, htmlPreview: Boolean) {
+        val token = java.util.UUID.randomUUID().toString()
+        pending[token] = path
         val intent = Intent(context, TextViewerActivity::class.java)
-            .putExtra(EXTRA_PATH, path)
+            .putExtra(EXTRA_TOKEN, token)
             .putExtra(EXTRA_HTML, htmlPreview)
         if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 
-    internal const val EXTRA_PATH = "io.github.xnick417x.hatch.text.PATH"
+    internal fun take(token: String?): String? = token?.let { pending.remove(it) }
+
+    internal const val EXTRA_TOKEN = "io.github.xnick417x.hatch.text.TOKEN"
     internal const val EXTRA_HTML = "io.github.xnick417x.hatch.text.HTML"
 }
 
@@ -59,11 +66,17 @@ class TextViewerActivity : ComponentActivity() {
     // A big file from another app is copied here, because the large-file viewer reads it in pieces; removed when the screen closes.
     private var tempCopy: File? = null
 
+    // The phone file being shown, if it is one; saved so a recreated screen shows it again.
+    private var shownPath: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val localPath = intent?.getStringExtra(TextViewerLauncher.EXTRA_PATH)
-            ?: intent?.data?.takeIf { it.scheme == "file" }?.path
+        // Kept across a recreation, since the token is used up the first time.
+        val localPath = savedInstanceState?.getString(STATE_PATH)
+            ?: TextViewerLauncher.take(intent?.getStringExtra(TextViewerLauncher.EXTRA_TOKEN))
+            ?: intent?.data?.takeIf { it.scheme == "file" }?.path?.takeIf(::isSharedStoragePath)
         val link = intent?.data?.takeIf { it.scheme == "content" }
+        shownPath = localPath
         if (localPath == null && link == null) {
             finish()
             return
@@ -106,8 +119,13 @@ class TextViewerActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        shownPath?.let { outState.putString(STATE_PATH, it) }
+    }
+
     override fun onDestroy() {
-        tempCopy?.delete()
+        tempCopy?.parentFile?.deleteRecursively()
         super.onDestroy()
     }
 
@@ -153,7 +171,8 @@ class TextViewerActivity : ComponentActivity() {
             LaunchedEffect(uri) {
                 largeCopy = withContext(Dispatchers.IO) {
                     runCatching {
-                        val out = File(File(cacheDir, "text_viewer").apply { mkdirs() }, name)
+                        // Its own folder per copy, and the sender's name made safe, so the copy can't land anywhere else.
+                        val out = File(File(cacheDir, "text_viewer/${java.util.UUID.randomUUID()}").apply { mkdirs() }, safeFileName(name, "text.txt"))
                         contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
                         tempCopy = out
                         out.path
@@ -175,8 +194,31 @@ class TextViewerActivity : ComponentActivity() {
                 load = {
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                            EditorLoaded(String(bytes, Charsets.UTF_8), bytes.size.toLong(), truncated = false, writable = canWrite)
+                            // A file whose size the sender didn't say is read up to the editor's limit only; past it, it opens read-only, cut short.
+                            val buffer = java.io.ByteArrayOutputStream()
+                            val chunk = ByteArray(64 * 1024)
+                            contentResolver.openInputStream(uri)?.use { input ->
+                                while (buffer.size() <= MAX_EDITOR_BYTES) {
+                                    val n = input.read(chunk)
+                                    if (n <= 0) break
+                                    buffer.write(chunk, 0, n)
+                                }
+                            }
+                            val all = buffer.toByteArray()
+                            val truncated = all.size > MAX_EDITOR_BYTES
+                            val bytes = if (truncated) all.copyOf(MAX_EDITOR_BYTES) else all
+                            val utf8 = truncated || runCatching {
+                                Charsets.UTF_8.newDecoder()
+                                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                                    .decode(java.nio.ByteBuffer.wrap(bytes))
+                            }.isSuccess
+                            EditorLoaded(
+                                String(bytes, Charsets.UTF_8),
+                                if (truncated) maxOf(size, all.size.toLong()) else bytes.size.toLong(),
+                                truncated = truncated,
+                                writable = canWrite && !truncated && utf8,
+                                notUtf8 = !utf8,
+                            )
                         }.getOrElse { EditorLoaded("", 0, false, false, it.message ?: "Can't read this file.") }
                     }
                 },
@@ -237,5 +279,9 @@ class TextViewerActivity : ComponentActivity() {
             .apply { clipData = ClipData.newRawUri(null, uri) }
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { startActivity(Intent.createChooser(send, null)) }
+    }
+
+    private companion object {
+        const val STATE_PATH = "text_viewer_path"
     }
 }

@@ -138,26 +138,26 @@ fun FolderPickerDialog(
                         start
                     },
                     onFailure = {
-                        error = it.message
+                        error = it.message ?: "This folder couldn't be read."
                         return@LaunchedEffect
                     },
                 )
             }
             graph.network.list(currentNet, target, showHidden).fold(
                 onSuccess = { list -> netFolders = list.filter { it.isDirectory } },
-                onFailure = { error = it.message },
+                onFailure = { error = it.message ?: "This folder couldn't be read." },
             )
         } else if (currentAppTree != null && currentAppDoc != null) {
             appFolders = null
             graph.appStorage.list(currentAppTree, currentAppDoc.first, showHidden).fold(
                 onSuccess = { list -> appFolders = list.filter { it.isDirectory } },
-                onFailure = { error = it.message },
+                onFailure = { error = it.message ?: "This folder couldn't be read." },
             )
         } else {
             folders = null
             graph.files.list(path, showHidden).fold(
                 onSuccess = { list -> folders = list.filter { it.isDirectory }.sortedWith { a, b -> NaturalOrder.compare(a.name, b.name) } },
-                onFailure = { error = it.message },
+                onFailure = { error = it.message ?: "This folder couldn't be read." },
             )
         }
     }
@@ -497,14 +497,14 @@ fun FolderPickerDialog(
                     scope.launch {
                         graph.network.createFolder(currentNet, activeNetPath, name).fold(
                             onSuccess = { reload++ },
-                            onFailure = { createError = it.message },
+                            onFailure = { createError = it.message ?: "Couldn't create it here." },
                         )
                     }
                 } else if (inAppMode && currentAppTree != null && currentAppDoc != null) {
                     scope.launch {
                         graph.appStorage.createFolder(currentAppTree, currentAppDoc.first, name).fold(
                             onSuccess = { reload++ },
-                            onFailure = { createError = it.message },
+                            onFailure = { createError = it.message ?: "Couldn't create it here." },
                         )
                     }
                 } else {
@@ -513,7 +513,7 @@ fun FolderPickerDialog(
                         graph.files.createFolder(parent, name)
                             .onSuccess { path = it.path }
                             .onFailure {
-                                createError = it.message
+                                createError = it.message ?: "Couldn't create it here."
                                 reload++
                             }
                     }

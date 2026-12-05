@@ -152,6 +152,8 @@ sealed interface HomeMessage {
     data class RestoreStarted(val name: String) : HomeMessage
     data object RestoreNotStarted : HomeMessage
     data class NotFound(val name: String, val isArchive: Boolean) : HomeMessage
+    data object SaveFailed : HomeMessage
+    data object AccessNotKept : HomeMessage
 }
 
 // The sections a column can hold.

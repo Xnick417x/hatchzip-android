@@ -300,10 +300,12 @@ class LocalOperationsRepository(
                 }
             }
             for ((id, op) in toLaunch) {
-                val job = scope.launch {
+                // Atomic: a cancel that lands before the job starts still runs the clean-up below, so the operation can't stay "running" forever.
+                val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
                     try {
                         run(id, op)
                     } finally {
+                        update(id) { if (it.status == OperationStatus.RUNNING) it.copy(status = OperationStatus.CANCELLED, finishedAt = now()) else it }
                         synchronized(schedulerLock) {
                             runningPaths.remove(id)
                             jobs.remove(id)
@@ -521,7 +523,7 @@ class LocalOperationsRepository(
         for (f in files) {
             ctx.checkCancelled()
             val target = File(dest, f.name)
-            if (move && target.absolutePath == f.absolutePath) {
+            if (move && sameFile(target, f)) {
                 // Cut and pasted back where it was.
                 ctx.itemDone(f.name)
                 continue
@@ -534,7 +536,14 @@ class LocalOperationsRepository(
         ctx.checkCancelled()
         var target = wanted
         val exists = target.exists() || isLink(target)
-        if (exists) {
+        // The same file reached by another route (/sdcard vs /storage/emulated/0): replacing it with itself would copy it onto itself and then delete it.
+        if (exists && sameFile(source, target)) {
+            if (!move) target = uniqueName(target) else {
+                ctx.itemDone(source.name)
+                return
+            }
+        }
+        if (exists && target == wanted) {
             val bothFolders = source.isDirectory && !isLink(source) && target.isDirectory && !isLink(target)
             val choice = ctx.ask(
                 Conflict(
@@ -607,6 +616,15 @@ class LocalOperationsRepository(
             if (!source.delete()) ctx.error("${source.name}: copied, but the original could not be removed.")
         }
         ctx.itemDone(source.name)
+    }
+
+    // Links are compared by where they sit, not by what they point to.
+    private fun sameFile(a: File, b: File): Boolean {
+        if (a.absolutePath == b.absolutePath) return true
+        if (isLink(a) || isLink(b)) {
+            return a.name == b.name && runCatching { a.parentFile?.canonicalFile == b.parentFile?.canonicalFile }.getOrDefault(false)
+        }
+        return runCatching { Files.isSameFile(a.toPath(), b.toPath()) }.getOrDefault(false)
     }
 
     private suspend fun mergeInto(ctx: RunContext, source: File, target: File, move: Boolean, renameable: Boolean) {

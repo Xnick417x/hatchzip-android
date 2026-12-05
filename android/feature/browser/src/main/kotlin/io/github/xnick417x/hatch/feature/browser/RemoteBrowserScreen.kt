@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Deselect
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -50,15 +53,18 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,6 +76,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -224,7 +231,15 @@ internal fun RemoteBrowserPane(
     LaunchedEffect(sortComparator) { items = items.sortedWith(sortComparator) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    // Several server jobs can run at once; the screen is busy until the last one ends.
+    var busyJobs by remember { mutableIntStateOf(0) }
+    val busy = busyJobs > 0
+    // Cleared when the screen leaves, so a download that finishes later doesn't pop up an editor or chooser over another screen.
+    val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(Unit) {
+        shown.set(true)
+        onDispose { shown.set(false) }
+    }
     var error by remember { mutableStateOf<String?>(null) }
     // The folder [items] and [error] belong to. Right after a folder change they still hold the last folder's, so the new one counts as loading until its own listing lands.
     var listedPath by remember { mutableStateOf<String?>(null) }
@@ -235,7 +250,11 @@ internal fun RemoteBrowserPane(
     var renameTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var deleteTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var transferTarget by remember { mutableStateOf<Pair<RemoteFileItem, Boolean>?>(null) }
-    var pendingMoveTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
+    var pendingMoveTarget by remember { mutableStateOf<List<RemoteFileItem>?>(null) }
+    // Long press selects, as in the other browsers; paths of the chosen items in this folder.
+    var selection by remember(serverId) { mutableStateOf<Set<String>>(emptySet()) }
+    var deleteTargets by remember { mutableStateOf<List<RemoteFileItem>?>(null) }
+    var transferTargets by remember { mutableStateOf<Pair<List<RemoteFileItem>, Boolean>?>(null) }
     var propertiesTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var editorTarget by remember { mutableStateOf<Triple<RemoteFileItem, File, Boolean>?>(null) }
 
@@ -281,16 +300,16 @@ internal fun RemoteBrowserPane(
         }
     }
 
-    val performTransfer: (RemoteFileItem, StorageDestination, Boolean, () -> Unit) -> Unit = { target, dest, move, onDone ->
+    val performTransfer: (List<RemoteFileItem>, StorageDestination, Boolean, () -> Unit) -> Unit = { targets, dest, move, onDone ->
         val srv = server
         if (srv != null) {
             transferScope.launch {
-                busy = true
+                busyJobs++
                 val res = when (dest) {
-                    is StorageDestination.Local -> files.network.downloadToLocal(srv, listOf(target), dest.path, move)
+                    is StorageDestination.Local -> files.network.downloadToLocal(srv, targets, dest.path, move)
                     is StorageDestination.AppStorage -> files.network.exportToAppStorage(
                         srv,
-                        listOf(target),
+                        targets,
                         dest.treeUri,
                         dest.documentId,
                         move,
@@ -304,7 +323,7 @@ internal fun RemoteBrowserPane(
                         } else if (move && dstSrv.id == srv.id && RemotePaths.normalize(dest.path) == RemotePaths.normalize(activePath)) {
                             Result.failure(IllegalArgumentException("Already in this folder."))
                         } else {
-                            files.network.transferRemoteItems(srv, listOf(target), dstSrv, dest.path, move, context.cacheDir)
+                            files.network.transferRemoteItems(srv, targets, dstSrv, dest.path, move, context.cacheDir)
                         }
                     }
                 }
@@ -319,30 +338,34 @@ internal fun RemoteBrowserPane(
                     },
                     onFailure = { snackbar.showFastSnackbar(it.message ?: "Transfer failed.") },
                 )
-                busy = false
+                busyJobs--
             }
         }
     }
 
-    val handleCopyAction: (RemoteFileItem) -> Unit = { item ->
+    val handleCopyItems: (List<RemoteFileItem>) -> Unit = { picked ->
+        selection = emptySet()
         if (directDualPane && other != null) {
-            performTransfer(item, other.destination, false, other.refresh)
+            performTransfer(picked, other.destination, false, other.refresh)
         } else {
-            server?.let { clipboard.copyNetwork(it.id, activePath, listOf(item)) }
+            server?.let { clipboard.copyNetwork(it.id, activePath, picked) }
         }
     }
 
-    val handleCutAction: (RemoteFileItem) -> Unit = { item ->
+    val handleCutItems: (List<RemoteFileItem>) -> Unit = { picked ->
+        selection = emptySet()
         if (directDualPane && other != null) {
             if (skipMoveConfirm) {
-                performTransfer(item, other.destination, true, other.refresh)
+                performTransfer(picked, other.destination, true, other.refresh)
             } else {
-                pendingMoveTarget = item
+                pendingMoveTarget = picked
             }
         } else {
-            server?.let { clipboard.cutNetwork(it.id, activePath, listOf(item)) }
+            server?.let { clipboard.cutNetwork(it.id, activePath, picked) }
         }
     }
+    val handleCopyAction: (RemoteFileItem) -> Unit = { handleCopyItems(listOf(it)) }
+    val handleCutAction: (RemoteFileItem) -> Unit = { handleCutItems(listOf(it)) }
 
     val confirming = keyToConfirm
     val confirmServer = server
@@ -449,6 +472,12 @@ internal fun RemoteBrowserPane(
         RemotePaths.parent(activePath)?.let { currentPath = it }
     }
     val showParentRow = directDualPane && canGoUp
+    LaunchedEffect(activePath) { selection = emptySet() }
+    BackHandler(enabled = active && selection.isNotEmpty()) { selection = emptySet() }
+    val toggleSelect: (RemoteFileItem) -> Unit = { item ->
+        selection = if (item.path in selection) selection - item.path else selection + item.path
+    }
+    val selectedItems = remember(items, selection) { items.filter { it.path in selection } }
 
     BoxWithConstraints(
         modifier = modifier
@@ -477,7 +506,18 @@ internal fun RemoteBrowserPane(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = insets,
             topBar = {
-                if (compactPane && onSwitchLocation != null) {
+                if (selection.isNotEmpty()) {
+                    RemoteSelectionTopBar(
+                        count = selection.size,
+                        compact = compactPane && onSwitchLocation != null,
+                        highlighted = highlighted,
+                        embeddedDualPane = embeddedDualPane,
+                        barInsets = barInsets,
+                        onClose = { selection = emptySet() },
+                        onSelectAll = { selection = items.map { it.path }.toSet() },
+                        onInvert = { selection = items.map { it.path }.toSet() - selection },
+                    )
+                } else if (compactPane && onSwitchLocation != null) {
                     CompactPaneHeader(
                         title = server?.displayName ?: stringResource(R.string.browser_network_title),
                         subtitle = activePath,
@@ -750,10 +790,108 @@ internal fun RemoteBrowserPane(
                     }
                 }
             },
+        bottomBar = {
+            if (selection.isNotEmpty()) {
+                var moreOpen by remember { mutableStateOf(false) }
+                val single = selectedItems.singleOrNull()
+                val btnMod = if (compactPane) Modifier.size(36.dp) else Modifier
+                val barContent: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { handleCopyItems(selectedItems) }, enabled = selectedItems.isNotEmpty() && !busy, modifier = btnMod) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.browser_copy))
+                        }
+                        IconButton(onClick = { handleCutItems(selectedItems) }, enabled = selectedItems.isNotEmpty() && !busy, modifier = btnMod) {
+                            Icon(
+                                if (directDualPane) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCut,
+                                contentDescription = stringResource(if (directDualPane) R.string.browser_move else R.string.browser_cut),
+                            )
+                        }
+                        IconButton(onClick = { deleteTargets = selectedItems }, enabled = selectedItems.isNotEmpty() && !busy, modifier = btnMod) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.browser_delete))
+                        }
+                        Box {
+                            IconButton(onClick = { moreOpen = true }, enabled = selectedItems.isNotEmpty() && !busy, modifier = btnMod) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_more))
+                            }
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                if (single != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(if (single.isDirectory) R.string.browser_bookmark_folder else R.string.browser_add_bookmark)) },
+                                        leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null) },
+                                        onClick = {
+                                            moreOpen = false
+                                            selection = emptySet()
+                                            bookmarkRemote(single.path, !single.isDirectory)
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browser_copy_to)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileCopy, contentDescription = null) },
+                                    onClick = {
+                                        moreOpen = false
+                                        transferTargets = selectedItems to false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.browser_move_to)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = null) },
+                                    onClick = {
+                                        moreOpen = false
+                                        transferTargets = selectedItems to true
+                                    },
+                                )
+                                if (single != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_rename)) },
+                                        leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null) },
+                                        onClick = {
+                                            moreOpen = false
+                                            selection = emptySet()
+                                            renameTarget = single
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.browser_properties)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                                        onClick = {
+                                            moreOpen = false
+                                            propertiesTarget = single
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (compactPane) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            barContent()
+                        }
+                    }
+                } else {
+                    BottomAppBar(windowInsets = insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) {
+                        barContent()
+                    }
+                }
+            }
+        },
         floatingActionButton = {
             val activeClip = clip
             val srv = server
-            if (activeClip != null && srv != null && !busy) {
+            if (selection.isEmpty() && activeClip != null && srv != null && !busy) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SmallFloatingActionButton(onClick = { clipboard.clear() }) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_clear_clipboard))
@@ -768,7 +906,7 @@ internal fun RemoteBrowserPane(
                         onClick = {
                             val move = activeClip.mode == ClipMode.CUT
                             transferScope.launch {
-                                busy = true
+                                busyJobs++
                                 val res = when (val src = activeClip.source) {
                                     is ClipSource.Local -> files.network.uploadLocalPaths(srv, activePath, src.paths, move)
                                     is ClipSource.AppStorage -> files.network.importFromAppStorage(
@@ -799,7 +937,7 @@ internal fun RemoteBrowserPane(
                                     },
                                     onFailure = { snackbar.showFastSnackbar(it.message ?: "Paste failed.") },
                                 )
-                                busy = false
+                                busyJobs--
                             }
                         },
                         icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
@@ -893,7 +1031,7 @@ internal fun RemoteBrowserPane(
                                     val srv = server
                                     if (srv != null) {
                                         transferScope.launch {
-                                            busy = true
+                                            busyJobs++
                                             files.network.downloadToCache(srv, item, context.cacheDir).fold(
                                                 onSuccess = onSuccess@{ downloaded ->
                                                     if (!onScreen.get()) return@onSuccess
@@ -922,7 +1060,7 @@ internal fun RemoteBrowserPane(
                                                     snackbar.showFastSnackbar(it.message ?: "Download failed.")
                                                 },
                                             )
-                                            busy = false
+                                            busyJobs--
                                         }
                                     }
                                 }
@@ -940,12 +1078,12 @@ internal fun RemoteBrowserPane(
                                 val srv = server
                                 if (srv != null) {
                                     transferScope.launch {
-                                        busy = true
+                                        busyJobs++
                                         files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                            onSuccess = { downloaded -> action(downloaded) },
+                                            onSuccess = { downloaded -> if (shown.get()) action(downloaded) },
                                             onFailure = { snackbar.showFastSnackbar(it.message ?: "Download failed.") },
                                         )
-                                        busy = false
+                                        busyJobs--
                                     }
                                 }
                             }
@@ -977,10 +1115,10 @@ internal fun RemoteBrowserPane(
                                                 FileGridCell(
                                                     title = item.name,
                                                     subtitle = subtitle,
-                                                    selected = false,
+                                                    selected = item.path in selection,
                                                     compact = compact,
-                                                    onClick = { openRemoteItem(item) },
-                                                    onLongClick = { menu = true },
+                                                    onClick = { if (selection.isNotEmpty()) toggleSelect(item) else openRemoteItem(item) },
+                                                    onLongClick = { toggleSelect(item) },
                                                     thumbnail = { RemoteThumb(server, item, cell * 0.58f, remoteThumbs, previewsAllowed) },
                                                 )
                                                 RemoteItemDropdown(
@@ -1043,14 +1181,14 @@ internal fun RemoteBrowserPane(
                                             FileRow(
                                                 title = item.name,
                                                 subtitle = subtitle,
-                                                selected = false,
+                                                selected = item.path in selection,
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
                                                 horizontalPadding = 8.dp,
                                                 iconGap = 10.dp,
                                                 titleStyle = MaterialTheme.typography.bodyMedium,
-                                                onClick = { openRemoteItem(item) },
-                                                onLongClick = { menu = true },
+                                                onClick = { if (selection.isNotEmpty()) toggleSelect(item) else openRemoteItem(item) },
+                                                onLongClick = { toggleSelect(item) },
                                                 leading = { RemoteThumb(server, item, dualIconSize, remoteThumbs, previewsAllowed) },
                                                 trailing = {
                                                     Box {
@@ -1115,14 +1253,14 @@ internal fun RemoteBrowserPane(
                                             FileRow(
                                                 title = item.name,
                                                 subtitle = subtitle,
-                                                selected = false,
+                                                selected = item.path in selection,
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
                                                 horizontalPadding = rowHorizontalPadding,
                                                 iconGap = rowIconGap,
                                                 titleStyle = titleStyle,
-                                                onClick = { openRemoteItem(item) },
-                                                onLongClick = { menu = true },
+                                                onClick = { if (selection.isNotEmpty()) toggleSelect(item) else openRemoteItem(item) },
+                                                onLongClick = { toggleSelect(item) },
                                                 leading = { RemoteThumb(server, item, rowIconSize, remoteThumbs, previewsAllowed) },
                                                 trailing = {
                                                     Box {
@@ -1181,12 +1319,12 @@ internal fun RemoteBrowserPane(
             onConfirm = { name ->
                 showNewFolder = false
                 transferScope.launch {
-                    busy = true
+                    busyJobs++
                     files.network.createFolder(server, activePath, name).fold(
                         onSuccess = { reloadKey++ },
                         onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not create folder.") },
                     )
-                    busy = false
+                    busyJobs--
                 }
             },
             onDismiss = { showNewFolder = false },
@@ -1207,12 +1345,12 @@ internal fun RemoteBrowserPane(
             onConfirm = { newName ->
                 renameTarget = null
                 transferScope.launch {
-                    busy = true
+                    busyJobs++
                     files.network.rename(srv, target.path, newName).fold(
                         onSuccess = { reloadKey++ },
                         onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not rename.") },
                     )
-                    busy = false
+                    busyJobs--
                 }
             },
             onDismiss = { renameTarget = null },
@@ -1232,12 +1370,12 @@ internal fun RemoteBrowserPane(
             onConfirm = {
                 deleteTarget = null
                 transferScope.launch {
-                    busy = true
+                    busyJobs++
                     files.network.delete(srv, listOf(target)).fold(
                         onSuccess = { reloadKey++ },
                         onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not delete.") },
                     )
-                    busy = false
+                    busyJobs--
                 }
             },
             onDismiss = { deleteTarget = null },
@@ -1255,7 +1393,7 @@ internal fun RemoteBrowserPane(
             onPick = {},
             onPickDestination = { dest ->
                 transferTarget = null
-                performTransfer(target, dest, move) {}
+                performTransfer(listOf(target), dest, move) {}
             },
             onDismiss = { transferTarget = null },
             disallowed = blocked,
@@ -1263,16 +1401,65 @@ internal fun RemoteBrowserPane(
         )
     }
 
-    pendingMoveTarget?.let { target ->
+    deleteTargets?.let { targets ->
+        val srv = server ?: return@let
+        ConfirmDialog(
+            title = if (targets.size == 1) {
+                stringResource(R.string.browser_network_delete_item_title, targets[0].name)
+            } else {
+                pluralStringResource(R.plurals.browser_selected_count, targets.size, targets.size)
+            },
+            text = stringResource(R.string.browser_network_delete_item_body),
+            confirm = stringResource(R.string.browser_delete_confirm),
+            onConfirm = {
+                deleteTargets = null
+                selection = emptySet()
+                transferScope.launch {
+                    busyJobs++
+                    files.network.delete(srv, targets).fold(
+                        onSuccess = {
+                            files.network.invalidateFolderSummaries(srv.id)
+                            reloadKey++
+                        },
+                        onFailure = { snackbar.showFastSnackbar(it.message ?: "Could not delete.") },
+                    )
+                    busyJobs--
+                }
+            },
+            onDismiss = { deleteTargets = null },
+            dismiss = stringResource(R.string.browser_cancel),
+        )
+    }
+
+    transferTargets?.let { (targets, move) ->
+        val srv = server ?: return@let
+        val blocked = targets.filter { it.isDirectory }.map { "${srv.id}::${it.path}" }.toSet()
+        FolderPickerDialog(
+            title = stringResource(if (move) R.string.browser_move_to else R.string.browser_copy_to),
+            startPath = StorageAccess.internalRoot,
+            confirmLabel = stringResource(if (move) R.string.browser_move_here else R.string.browser_copy_here),
+            onPick = {},
+            onPickDestination = { dest ->
+                transferTargets = null
+                selection = emptySet()
+                performTransfer(targets, dest, move) {}
+            },
+            onDismiss = { transferTargets = null },
+            disallowed = blocked,
+            showHidden = showHidden,
+        )
+    }
+
+    pendingMoveTarget?.let { targets ->
         val dest = other
         if (dest != null) {
             DualPaneMoveConfirmDialog(
-                count = 1,
+                count = targets.size,
                 destinationLabel = dest.label,
                 onConfirm = { dontAskAgain ->
                     if (dontAskAgain) onSkipMoveConfirmChange(true)
                     pendingMoveTarget = null
-                    performTransfer(target, dest.destination, true, dest.refresh)
+                    performTransfer(targets, dest.destination, true, dest.refresh)
                 },
                 onDismiss = { pendingMoveTarget = null },
             )
@@ -1325,9 +1512,16 @@ internal fun RemoteBrowserPane(
                 save = if (srv != null) {
                     { text ->
                         withContext(Dispatchers.IO) {
-                            runCatching {
-                                cachedFile.writeBytes(text.toByteArray(Charsets.UTF_8))
-                                files.network.uploadLocalFileOverwrite(srv, item.path, cachedFile).getOrThrow()
+                            // Uploaded from a separate file; the cached copy only takes the edit once the server has it.
+                            val pending = File(cachedFile.parentFile, ".${cachedFile.name}.hatch-upload")
+                            try {
+                                runCatching {
+                                    pending.writeBytes(text.toByteArray(Charsets.UTF_8))
+                                    files.network.uploadLocalFileOverwrite(srv, item.path, pending).getOrThrow()
+                                    if (!pending.renameTo(cachedFile)) pending.copyTo(cachedFile, overwrite = true)
+                                }
+                            } finally {
+                                if (pending.exists()) pending.delete()
                             }
                         }
                     }
@@ -1627,8 +1821,9 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
     }
     val context = LocalContext.current
     val files = remember(context) { FilesGraph.get(context) }
-    // A preview already cached shows at once; a new one is only fetched once [fetch] allows it.
-    val thumb by androidx.compose.runtime.produceState(RemoteThumbnails.cached(server, item, context.cacheDir), server.id, item.path, item.size, item.lastModified, fetch) {
+    // A cached preview is looked up off the main thread, so scrolling doesn't wait on the disk; a new one is only fetched once [fetch] allows it.
+    val thumb by androidx.compose.runtime.produceState<File?>(null, server.id, item.path, item.size, item.lastModified, fetch) {
+        if (value == null) value = withContext(Dispatchers.IO) { RemoteThumbnails.cached(server, item, context.cacheDir) }
         if (value == null && fetch) value = RemoteThumbnails.thumbnailFor(files.network, server, item, context.cacheDir)
     }
     val file = thumb
@@ -1647,4 +1842,103 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
 // Server downloads and uploads run here rather than in the screen, so leaving the screen doesn't cancel them halfway.
 internal object NetworkJobs {
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+}
+
+// Copies between this phone and App Storage or a server: they keep going when the screen closes, and the phone-side files are locked while they run.
+internal object LocalTransfers {
+    private val active = java.util.concurrent.ConcurrentHashMap<Long, List<String>>()
+    private val ids = java.util.concurrent.atomic.AtomicLong()
+
+    fun touches(path: String): Boolean = active.values.any { paths ->
+        paths.any { p -> path == p || path.startsWith("$p/") || p.startsWith("$path/") }
+    }
+
+    fun run(paths: List<String>, block: suspend () -> Unit) {
+        val id = ids.incrementAndGet()
+        active[id] = paths
+        NetworkJobs.scope.launch {
+            try {
+                block()
+            } finally {
+                active.remove(id)
+            }
+        }
+    }
+}
+
+// The selection header the other browsers use: count, close, select all and invert.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemoteSelectionTopBar(
+    count: Int,
+    compact: Boolean,
+    highlighted: Boolean,
+    embeddedDualPane: Boolean,
+    barInsets: WindowInsets,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onInvert: () -> Unit,
+) {
+    if (compact) {
+        val container = if (highlighted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
+        Surface(color = container, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.windowInsetsPadding(barInsets)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_close_selection))
+                    }
+                    Text(
+                        count.toString(),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                    IconButton(onClick = onSelectAll, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+                    }
+                    IconButton(onClick = onInvert, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
+                    }
+                }
+                if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
+            }
+        }
+    } else {
+        Column {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                windowInsets = barInsets,
+                title = {
+                    Text(
+                        pluralStringResource(R.plurals.browser_selected_count, count, count),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.browser_close_selection))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onSelectAll) {
+                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(R.string.browser_select_all))
+                    }
+                    IconButton(onClick = onInvert) {
+                        Icon(Icons.Outlined.Deselect, contentDescription = stringResource(R.string.browser_invert_selection))
+                    }
+                },
+            )
+            if (embeddedDualPane) {
+                if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
+            }
+        }
+    }
 }

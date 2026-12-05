@@ -450,7 +450,8 @@ class DataStoreNetworkServerStore(
 
     override val localFtpConfig: Flow<LocalFtpConfig> = store.data
         .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
-        .map { p -> storedFtp(p).let { it.copy(password = cipher.decrypt(it.password).orEmpty()) } }
+        // An unreadable password is flagged, never turned into an empty one the server would accept.
+        .map { p -> storedFtp(p).let { val plain = cipher.decrypt(it.password); it.copy(password = plain.orEmpty(), passwordUnreadable = plain == null) } }
         .flowOn(Dispatchers.IO)
 
     override suspend fun save(server: NetworkServer) {
@@ -484,7 +485,7 @@ class DataStoreNetworkServerStore(
 
     override suspend fun saveLocalFtpConfig(config: LocalFtpConfig) {
         store.edit { p ->
-            p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), config.copy(password = seal(config.password)))
+            p[ftpKey] = json.encodeToString(LocalFtpConfig.serializer(), config.copy(password = seal(config.password), passwordUnreadable = false))
         }
     }
 
@@ -492,7 +493,7 @@ class DataStoreNetworkServerStore(
         store.edit { p ->
             val servers = storedServers(p)
             if (servers.any { it.password.isNotEmpty() && !AesGcmSecretCipher.isEncrypted(it.password) }) {
-                p[serversKey] = json.encodeToString(serverList, servers.map { it.copy(password = seal(it.password)) })
+                p[serversKey] = json.encodeToString(serverList, servers.map { if (AesGcmSecretCipher.isEncrypted(it.password)) it else it.copy(password = seal(it.password)) })
             }
             val ftp = storedFtp(p)
             if (ftp.password.isNotEmpty() && !AesGcmSecretCipher.isEncrypted(ftp.password)) {

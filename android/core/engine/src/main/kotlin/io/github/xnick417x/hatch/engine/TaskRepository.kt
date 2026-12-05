@@ -200,7 +200,8 @@ class EngineTaskRepository(
     // Active runs keyed by task id, each with its own native handle and prompt waiters.
     private val running = mutableMapOf<Long, Running>()
 
-    private class Running(val taskId: Long) {
+    // [task] stays known while the engine winds down, even if the card was already dismissed.
+    private class Running(val taskId: Long, @Volatile var task: TaskState) {
         @Volatile var nativeId: Long = -1
         @Volatile var passwordAnswer: CompletableDeferred<String?>? = null
         @Volatile var replaceAnswer: CompletableDeferred<ReplaceAnswer?>? = null
@@ -340,11 +341,12 @@ class EngineTaskRepository(
             val batch = synchronized(lock) {
                 buildList {
                     while (running.size < maxConcurrent) {
-                        val activeTasks = running.keys.mapNotNull { find(it) }
+                        // Until the engine has really ended, its archive stays busy: a paused card dismissed and continued at once must wait.
+                        val activeTasks = running.values.map { find(it.taskId) ?: it.task }
                         val next = _tasks.value.firstOrNull { candidate ->
                             candidate.phase == TaskPhase.QUEUED && activeTasks.none { conflictsWith(candidate, it) }
                         } ?: break
-                        val r = Running(next.id)
+                        val r = Running(next.id, next)
                         running[next.id] = r
                         update(next.id) { it.copy(phase = TaskPhase.CHECKING, startedAt = now(), message = null, interrupted = false, speed = 0, etaSeconds = null) }
                         add(next to r)
@@ -554,7 +556,8 @@ class EngineTaskRepository(
                 r.sawTerminal = true
                 update(id) {
                     it.copy(
-                        phase = if (r.stopRequested && it.phase == TaskPhase.PAUSING) TaskPhase.PAUSED else TaskPhase.FAILED,
+                        // A Pause tapped so early that the engine's next update overwrote "pausing" still ends as paused.
+                        phase = if (r.stopRequested) TaskPhase.PAUSED else TaskPhase.FAILED,
                         message = update.message,
                         resumable = update.resumable,
                         finishedAt = now(),

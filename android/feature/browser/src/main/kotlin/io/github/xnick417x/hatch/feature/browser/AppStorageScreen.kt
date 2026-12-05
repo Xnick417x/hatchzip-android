@@ -411,8 +411,20 @@ internal fun AppStoragePane(
         )
     }
 
+    // A bookmarked file whose folder listed empty or failed: there is nothing to open, so the cover goes at once.
+    LaunchedEffect(stack.lastOrNull()?.first, listedFor, loading, error, items.isEmpty()) {
+        val (folderId, _) = BrowseMemory.safFilesToOpen[treeUri] ?: return@LaunchedEffect
+        if (stack.lastOrNull()?.first != folderId || loading || listedFor != folderId) return@LaunchedEffect
+        if (error != null || items.isEmpty()) {
+            BrowseMemory.safFilesToOpen.remove(treeUri)
+            BookmarkReturn.giveUp()
+        }
+    }
+
+    // Keyed on which folders are listed, not the list, so sorting by what was measured doesn't start measuring over.
+    val measureKey = remember(items) { items.filter { it.isDirectory }.map { it.documentId }.toSet() }
     // Lazily populates folder item counts and recursive sizes off the main thread with batched UI updates.
-    LaunchedEffect(treeUri, items, showHidden) {
+    LaunchedEffect(treeUri, measureKey, showHidden) {
         val dirs = items.filter { it.isDirectory }.take(200)
         if (dirs.isEmpty()) return@LaunchedEffect
         val initialSizes = folderSizes

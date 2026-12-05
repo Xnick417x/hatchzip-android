@@ -61,10 +61,13 @@ class LocalFtpController(private val context: Context) {
 class LocalFtpService : Service() {
     private var server: LocalFtpServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    // Stopping only up to the newest start: a Stop followed at once by a Start (saving the setup) leaves the new start to run.
+    @Volatile private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val controller = FilesGraph.get(this).localFtp
         if (intent?.action == ACTION_STOP) {
             stopServer(controller)
@@ -94,7 +97,7 @@ class LocalFtpService : Service() {
                 )
             }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopSelf(latestStartId)
             return START_NOT_STICKY
         }
         server = ftp
@@ -115,7 +118,8 @@ class LocalFtpService : Service() {
             setReferenceCounted(false)
             acquire(6L * 60 * 60 * 1000)
         }
-        return START_STICKY
+        // Never brought back by Android on its own: a restart would have no saved setup and come up open.
+        return START_NOT_STICKY
     }
 
     // The server already stopped and reported why; only the service is left to wind down, keeping that message on screen.
@@ -125,7 +129,7 @@ class LocalFtpService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(latestStartId)
     }
 
     private fun stopServer(controller: LocalFtpController) {
@@ -135,7 +139,7 @@ class LocalFtpService : Service() {
         wakeLock = null
         controller.updateStatus(LocalFtpStatus(running = false, port = controller.pendingConfig.port))
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(latestStartId)
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {

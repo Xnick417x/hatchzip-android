@@ -402,13 +402,14 @@ private fun handleKey(e: KeyEvent, state: BrowserUiState, onEvent: (PaneEvent) -
     if (e.type != KeyEventType.KeyDown) return false
     val selected = state.selection.toList()
     val one = state.selectedItems.singleOrNull()
+    // Cut, Delete and Rename change the folder, so in a read-only one they do nothing, as their menu items are off.
     return when {
         e.isCtrlPressed && e.key == Key.A -> onEvent(PaneEvent.SelectAll).let { true }
         e.isCtrlPressed && e.key == Key.C && selected.isNotEmpty() -> onEvent(PaneEvent.Act(ItemAction.COPY, selected)).let { true }
-        e.isCtrlPressed && e.key == Key.X && selected.isNotEmpty() -> onEvent(PaneEvent.Act(ItemAction.CUT, selected)).let { true }
+        e.isCtrlPressed && e.key == Key.X && selected.isNotEmpty() && state.writable -> onEvent(PaneEvent.Act(ItemAction.CUT, selected)).let { true }
         e.isCtrlPressed && e.key == Key.V && state.clip != null -> onEvent(PaneEvent.Paste).let { true }
-        e.key == Key.Delete && selected.isNotEmpty() -> onEvent(PaneEvent.Act(ItemAction.DELETE, selected)).let { true }
-        e.key == Key.F2 && one != null -> onEvent(PaneEvent.Act(ItemAction.RENAME, listOf(one.path))).let { true }
+        e.key == Key.Delete && selected.isNotEmpty() && state.writable -> onEvent(PaneEvent.Act(ItemAction.DELETE, selected)).let { true }
+        e.key == Key.F2 && one != null && state.writable -> onEvent(PaneEvent.Act(ItemAction.RENAME, listOf(one.path))).let { true }
         (e.key == Key.Backspace || (e.isAltPressed && e.key == Key.DirectionLeft)) && state.canGoUp -> onEvent(PaneEvent.GoUp).let { true }
         // Only with one item picked; otherwise Enter stays with the focused row, which opens it.
         (e.key == Key.Enter || e.key == Key.NumPadEnter) && one != null -> {

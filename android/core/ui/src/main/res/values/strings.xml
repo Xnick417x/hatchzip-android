@@ -48,6 +48,7 @@
     <string name="ui_editor_stats">%1$d lines · %2$d chars · %3$s</string>
     <string name="ui_editor_truncated_badge">First 2 MB</string>
     <string name="ui_editor_truncated_banner">File is %1$s — showing the first 2 MB in read-only mode.</string>
+    <string name="ui_editor_not_utf8_banner">This file isn\'t UTF-8 text, so it opens read-only: saving it here would damage its special characters.</string>
     <string name="ui_editor_unsaved_title">Save changes?</string>
     <string name="ui_editor_unsaved_body">%1$s has unsaved edits.</string>
     <string name="ui_editor_discard">Discard</string>
@@ -61,6 +62,7 @@
     <string name="ui_large_text_line_range">Line (1 to %1$d)</string>
     <string name="ui_large_text_go">Go</string>
     <string name="ui_large_text_cancel">Cancel</string>
+    <string name="ui_large_text_line_too_long">This line is too long to edit here; only its start is shown.</string>
     <string name="ui_large_text_wrap">Wrap lines</string>
     <string name="ui_large_text_indexing">Reading the file…</string>
     <string name="ui_large_text_failed">This file can\'t be shown here. Its text encoding isn\'t supported for large files; open it with another app.</string>
@@ -75,4 +77,6 @@
     <string name="ui_large_text_delete_line">Remove line</string>
     <string name="ui_large_text_discard">Leave without saving your changes?</string>
     <string name="ui_large_text_discard_yes">Leave</string>
+    <string name="ui_large_text_cant_encode">This file is %1$s text, which can\'t hold some of these characters.</string>
+    <string name="ui_large_text_utf16">This UTF-16 text file is too large to open here. Open it with another app.</string>
 </resources>

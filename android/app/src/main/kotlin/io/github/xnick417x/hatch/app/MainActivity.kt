@@ -102,7 +102,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         intent.getStringExtra(EXTRA_OPEN_FOLDER)?.let {
-            destinations.tryEmit(AppRequest.OpenFolder(it))
+            // Only shared storage: another app could name Hatch's private folder here.
+            if (UriResolver.isSharedPath(it)) destinations.tryEmit(AppRequest.OpenFolder(it))
             return
         }
         // Read now: Android only reports the sender of a new intent while onNewIntent runs.

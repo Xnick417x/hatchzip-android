@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.LocalFtpConfig
+import io.github.xnick417x.hatch.files.LocalFtpServer
 import io.github.xnick417x.hatch.files.LocalFtpStatus
 import io.github.xnick417x.hatch.files.NetworkProtocol
 import io.github.xnick417x.hatch.files.NetworkServer
@@ -104,7 +106,9 @@ fun NetworkScreen(
     val data = remember(context) { DataGraph.get(context) }
     val files = remember(context) { FilesGraph.get(context) }
     val servers by data.networkServers.servers.collectAsState(initial = emptyList())
-    val ftpConfig by data.networkServers.localFtpConfig.collectAsState(initial = LocalFtpConfig())
+    // Null until the saved setup has loaded, so Start never runs with the open default setup.
+    val savedFtpConfig by data.networkServers.localFtpConfig.collectAsState(initial = null)
+    val ftpConfig = savedFtpConfig ?: LocalFtpConfig()
     val ftpStatus by files.localFtp.status.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -148,7 +152,7 @@ fun NetworkScreen(
                 LocalFtpCard(
                     config = ftpConfig,
                     status = ftpStatus,
-                    onStart = { files.localFtp.start(ftpConfig) },
+                    onStart = { savedFtpConfig?.let { files.localFtp.start(it) } },
                     onStop = { files.localFtp.stop() },
                     onConfigure = { editingFtp = true },
                     onCopyUrl = { url ->
@@ -209,7 +213,9 @@ fun NetworkScreen(
     }
 
     if (creatingServer || editingServer != null) {
-        val initial = editingServer ?: NetworkServer()
+        // A new server's blank form is kept across rotation and theme changes, so typing isn't lost.
+        val blank = remember(creatingServer) { NetworkServer() }
+        val initial = editingServer ?: blank
         ServerEditorDialog(
             initial = initial,
             isNew = creatingServer,
@@ -336,13 +342,21 @@ private fun LocalFtpCard(
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable { onCopyUrl(liveUrl) }
+                        .clickable { onCopyUrl(liveUrl.substringAfter("://")) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
+                        // The scheme is dimmed so the address itself stands out; copying copies only the address.
+                        val dimmed = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f)
                         Text(
-                            liveUrl,
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                val scheme = liveUrl.substringBefore("://", "").let { if (it.isEmpty()) "" else "$it://" }
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = dimmed))
+                                append(scheme)
+                                pop()
+                                append(liveUrl.removePrefix(scheme))
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -559,7 +573,8 @@ private fun ServerEditorDialog(
         initialPath = initialPath.trim(),
         passiveMode = passiveMode,
         implicitTls = protocol == NetworkProtocol.FTPS && implicitTls,
-        hostKey = if (protocol == NetworkProtocol.SFTP) hostKey else "",
+        // SFTP's key or FTPS's certificate, each trusted on first connect.
+        hostKey = if (protocol == NetworkProtocol.SFTP || protocol == NetworkProtocol.FTPS) hostKey else "",
         homeHost = homeHost.trim(),
     )
 
@@ -616,6 +631,8 @@ private fun ServerEditorDialog(
                             selected = protocol == p,
                             onClick = {
                                 val oldDefault = protocol.defaultPort.toString()
+                                // An SFTP key and an FTPS certificate are different things; switching asks again.
+                                if (p != protocol) hostKey = ""
                                 protocol = p
                                 if (portText.isBlank() || portText == oldDefault) {
                                     portText = p.defaultPort.toString()
@@ -786,8 +803,12 @@ private fun LocalFtpConfigDialog(
 ) {
     var portText by remember(initial) { mutableStateOf(initial.port.toString()) }
     var anonymous by remember(initial) { mutableStateOf(initial.anonymous) }
-    var username by remember(initial) { mutableStateOf(initial.username.ifBlank { "hatchzip" }) }
+    var username by remember(initial) { mutableStateOf(initial.username.ifBlank { "Hatch" }) }
+    // Shown only when the phone is on more than one Wi-Fi network (dual Wi-Fi), so the person can pick the one their computer uses.
+    val addresses = remember { runCatching { LocalFtpServer.findLanIpAddresses() }.getOrDefault(emptyList()) }
+    var preferredAddress by remember(initial) { mutableStateOf(initial.preferredAddress) }
     var password by remember(initial) { mutableStateOf(initial.password) }
+    var showFtpPassword by remember { mutableStateOf(false) }
     var readOnly by remember(initial) { mutableStateOf(initial.readOnly) }
     var rootPath by remember(initial) { mutableStateOf(initial.rootPath.ifBlank { StorageAccess.internalRoot }) }
     var pickingRoot by remember { mutableStateOf(false) }
@@ -831,6 +852,22 @@ private fun LocalFtpConfigDialog(
                         label = { Text(stringResource(R.string.browser_network_field_pass)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                        visualTransformation = if (showFtpPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showFtpPassword = !showFtpPassword }) {
+                                Icon(
+                                    if (showFtpPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                        // A password-protected server needs a password; an empty one would let anyone in.
+                        isError = password.isEmpty(),
+                        supportingText = if (password.isEmpty()) {
+                            { Text(stringResource(R.string.browser_network_ftp_password_required)) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -841,6 +878,23 @@ private fun LocalFtpConfigDialog(
                 ) {
                     Text(stringResource(R.string.browser_network_ftp_readonly), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = readOnly, onCheckedChange = { readOnly = it })
+                }
+                if (addresses.size > 1 || (preferredAddress.isNotEmpty() && preferredAddress !in addresses)) {
+                    Text(stringResource(R.string.browser_network_ftp_address), style = MaterialTheme.typography.bodyMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = preferredAddress.isEmpty(),
+                            onClick = { preferredAddress = "" },
+                            label = { Text(stringResource(R.string.browser_network_ftp_address_auto)) },
+                        )
+                        (addresses + listOfNotNull(preferredAddress.takeIf { it.isNotEmpty() && it !in addresses })).forEach { ip ->
+                            FilterChip(
+                                selected = preferredAddress == ip,
+                                onClick = { preferredAddress = ip },
+                                label = { Text(ip) },
+                            )
+                        }
+                    }
                 }
                 OutlinedButton(
                     onClick = { pickingRoot = true },
@@ -856,13 +910,15 @@ private fun LocalFtpConfigDialog(
         },
         confirmButton = {
             Button(
+                enabled = anonymous || password.isNotEmpty(),
                 onClick = {
                     val port = portText.toIntOrNull()?.coerceIn(1024, 65535) ?: 2121
                     onSave(
                         LocalFtpConfig(
                             port = port,
                             anonymous = anonymous,
-                            username = username.trim().ifEmpty { "hatchzip" },
+                            username = username.trim().ifEmpty { "Hatch" },
+                            preferredAddress = preferredAddress,
                             password = password,
                             rootPath = rootPath,
                             readOnly = readOnly,

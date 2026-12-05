@@ -485,6 +485,10 @@ class AndroidAppStorageRepository(
         return Triple(label, authority, resolvePackage(authority))
     }
 
+    // Whether Android really kept Hatch's access to [uri] after the picker; without it the folder can't be opened later.
+    fun isPersisted(uri: Uri): Boolean =
+        app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
     fun revokeTree(uriStr: String) {
         val uri = runCatching { uriStr.toUri() }.getOrNull() ?: return
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -716,11 +720,7 @@ class AndroidAppStorageRepository(
             mimeTypeOf(source.name),
             source.name,
         ) ?: throw IOException("Could not create ${source.name}.")
-        FileInputStream(source).use { input ->
-            app.contentResolver.openOutputStream(created)?.use { output ->
-                input.copyTo(output, 1 shl 16)
-            } ?: throw IOException("Could not write to ${source.name}.")
-        }
+        fillDocument(created, "${source.name}") { FileInputStream(source) }
     }
 
     // Copies or moves SAF items within the same app storage or across two different app storages.
@@ -786,11 +786,21 @@ class AndroidAppStorageRepository(
             mime,
             targetName,
         ) ?: throw IOException("Could not create $targetName.")
-        app.contentResolver.openInputStream(item.uri.toUri())?.use { input ->
-            app.contentResolver.openOutputStream(created)?.use { output ->
-                input.copyTo(output, 1 shl 16)
-            } ?: throw IOException("Could not write to $targetName.")
-        } ?: throw IOException("Could not read $targetName.")
+        fillDocument(created, "$targetName") { app.contentResolver.openInputStream(item.uri.toUri()) ?: throw IOException("Could not read $targetName.") }
+    }
+
+    // Fills a document just created; if that fails, the document is removed rather than left cut off under its real name.
+    private fun fillDocument(created: Uri, name: String, open: () -> java.io.InputStream) {
+        try {
+            open().use { input ->
+                app.contentResolver.openOutputStream(created)?.use { output ->
+                    input.copyTo(output, 1 shl 16)
+                } ?: throw IOException("Could not write to $name.")
+            }
+        } catch (e: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(app.contentResolver, created) }
+            throw e
+        }
     }
 
     private suspend fun exportRecursive(treeUri: String, item: SafItem, parent: File): File {
@@ -804,9 +814,14 @@ class AndroidAppStorageRepository(
             return target
         }
         val out = if (target.exists()) LocalOperationsRepository.uniqueName(target) else target
-        app.contentResolver.openInputStream(item.uri.toUri())?.use { input ->
-            FileOutputStream(out).use { output -> input.copyTo(output, 1 shl 16) }
-        } ?: throw IOException("Could not read ${item.name}.")
+        try {
+            app.contentResolver.openInputStream(item.uri.toUri())?.use { input ->
+                FileOutputStream(out).use { output -> input.copyTo(output, 1 shl 16) }
+            } ?: throw IOException("Could not read ${item.name}.")
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
+        }
         return out
     }
 
@@ -816,11 +831,7 @@ class AndroidAppStorageRepository(
             val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), parentDocId)
             val created = DocumentsContract.createDocument(app.contentResolver, parentUri, mimeType, displayName)
                 ?: throw IOException("Could not create $displayName in app storage.")
-            app.contentResolver.openInputStream(sourceUri)?.use { input ->
-                app.contentResolver.openOutputStream(created)?.use { output ->
-                    input.copyTo(output, 1 shl 16)
-                } ?: throw IOException("Could not write to $displayName.")
-            } ?: throw IOException("Could not read source file.")
+            fillDocument(created, "$displayName") { app.contentResolver.openInputStream(sourceUri) ?: throw IOException("Could not read source file.") }
             invalidateUsage(treeUri)
         }
     }
@@ -832,13 +843,22 @@ class AndroidAppStorageRepository(
             val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), parentDocId)
             val created = DocumentsContract.createDocument(app.contentResolver, parentUri, mimeTypeOf(localFile.name), localFile.name)
                 ?: throw IOException("Could not create ${localFile.name}.")
-            FileInputStream(localFile).use { input ->
-                app.contentResolver.openOutputStream(created)?.use { output ->
-                    input.copyTo(output, 1 shl 16)
-                } ?: throw IOException("Could not write to ${localFile.name}.")
-            }
+            fillDocument(created, "${localFile.name}") { FileInputStream(localFile) }
             invalidateUsage(treeUri)
         }
+    }
+
+    // Whether a bookmarked App Storage folder or file is still there; null when it can't be told (no access, provider asleep), which counts as there.
+    fun documentExists(treeUri: String, documentId: String): Boolean? = try {
+        val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), documentId)
+        // Android's storage providers answer a missing document with no result at all rather than an error.
+        app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } ?: false
+    } catch (_: java.io.FileNotFoundException) {
+        false
+    } catch (e: IllegalArgumentException) {
+        if (e.cause is java.io.FileNotFoundException || e.message?.contains("not found", ignoreCase = true) == true) false else null
+    } catch (_: Exception) {
+        null
     }
 
     fun openIntent(uriStr: String, mimeType: String): Intent {

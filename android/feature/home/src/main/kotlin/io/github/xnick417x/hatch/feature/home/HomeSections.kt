@@ -193,7 +193,7 @@ internal fun bookmarkEntries(
         // A server or App Storage bookmark is gone once its server or granted folder is; while those lists are still empty nothing is flagged.
         missing = when {
             serverId != null -> servers.isNotEmpty() && server == null
-            treeUri != null -> appStorages.isNotEmpty() && appStorages.none { it.treeUri == treeUri }
+            treeUri != null -> (appStorages.isNotEmpty() && appStorages.none { it.treeUri == treeUri }) || missing(b.path)
             else -> missing(b.path)
         },
         canMoveUp = i > 0,

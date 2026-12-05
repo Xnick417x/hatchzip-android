@@ -61,8 +61,8 @@ interface FileRepository {
     suspend fun sha256(path: String, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String>
     fun space(path: String): Space?
 
-    // Why [name] can't be a file name in [parent], or null when it can.
-    fun nameProblem(parent: String, name: String): NameProblem?
+    // Why [name] can't be a file name in [parent], or null when it can; [taken] (lower-case names already known) spares a disk read per key.
+    fun nameProblem(parent: String, name: String, taken: Set<String>? = null): NameProblem?
 }
 
 enum class NameProblem {
@@ -319,7 +319,7 @@ class LocalFileRepository(
         Space(free = s.availableBytes, total = s.totalBytes)
     }.getOrNull()
 
-    override fun nameProblem(parent: String, name: String): NameProblem? {
+    override fun nameProblem(parent: String, name: String, taken: Set<String>?): NameProblem? {
         val n = name.trim()
         return when {
             n.isEmpty() -> NameProblem.EMPTY
@@ -328,7 +328,7 @@ class LocalFileRepository(
             n.toByteArray().size > 255 -> NameProblem.TOO_LONG
             // Shared storage and SD cards are FAT-like underneath and refuse these.
             n.any { it in "\\:*?\"<>|" } -> NameProblem.RESERVED_CHARACTERS
-            File(parent, n).exists() -> NameProblem.EXISTS
+            if (taken != null) n.lowercase() in taken else File(parent, n).exists() -> NameProblem.EXISTS
             else -> null
         }
     }

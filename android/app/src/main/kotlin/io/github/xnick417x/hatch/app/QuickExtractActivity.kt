@@ -32,9 +32,10 @@ class QuickExtractActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            val message = when (val r = UriResolver.resolve(this@QuickExtractActivity, uri)) {
+            val message = when (val r = UriResolver.resolveForExtract(this@QuickExtractActivity, uri)) {
                 is UriResolver.Resolved.Path -> started(r.path)
-                is UriResolver.Resolved.Copied -> started(r.path)
+                // A private copy: its folder goes into Download, named after the archive.
+                is UriResolver.Resolved.Copied -> started(r.path, android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS))
                 is UriResolver.Resolved.Failed -> getString(R.string.app_open_failed)
             }
             Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
@@ -42,8 +43,8 @@ class QuickExtractActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun started(path: String): String {
-        val folder = QuickExtract.start(applicationContext, path) ?: return getString(R.string.quick_extract_engine_missing)
+    private suspend fun started(path: String, outputParent: java.io.File? = null): String {
+        val folder = QuickExtract.start(applicationContext, path, outputParent) ?: return getString(R.string.quick_extract_engine_missing)
         return getString(R.string.quick_extract_started, folder.substringAfterLast('/'))
     }
 }

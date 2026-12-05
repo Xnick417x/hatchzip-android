@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -34,6 +35,8 @@ import kotlinx.coroutines.launch
 class ExtractionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
+    // Stopping only up to the newest start: a start already on its way still gets its foreground call, so Android never reports it late.
+    @Volatile private var latestStartId = 0
     private var foreground = false
     private var watchJob: Job? = null
     private var lastNotifyMs = 0L
@@ -61,6 +64,7 @@ class ExtractionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         goForeground()
         if (!foreground) return START_NOT_STICKY
         holdWakeLock()
@@ -91,6 +95,13 @@ class ExtractionService : Service() {
                     .map { list -> list.any { it.phase.isActive } }
                     .distinctUntilChanged()
                     .collect { active -> if (!active) stopWhenIdle() }
+            }
+            // A single run longer than the wake lock's limit renews it every hour.
+            launch {
+                while (true) {
+                    delay(60L * 60 * 1000)
+                    if (graph.tasks.tasks.value.any { it.phase.isRunning }) holdWakeLock()
+                }
             }
             // Each task that starts renews the wake lock's time limit, so a long queue never outlives it.
             launch {
@@ -257,7 +268,7 @@ class ExtractionService : Service() {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foreground = false
         }
-        stopSelf()
+        stopSelf(latestStartId)
     }
 
     override fun onDestroy() {
