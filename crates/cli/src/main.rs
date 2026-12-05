@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anstream::{eprintln, print, println};
 use anstyle::{AnsiColor, Style};
@@ -15,14 +15,17 @@ use clap::{CommandFactory, Parser};
 use indicatif::{ProgressBar, ProgressStyle};
 
 use cli::{
-    Cli, Command, EXIT_DAMAGED, EXIT_FAILURE, EXIT_NO_SPACE, EXIT_PASSWORD, EXIT_PAUSED, Secret,
-    Space, Target,
+    Cli, Command, EXIT_DAMAGED, EXIT_FAILURE, EXIT_NO_SPACE, EXIT_PASSWORD, EXIT_PAUSED,
+    EXIT_SKIPPED, Secret, Space, Target,
 };
 use hatchzip_core::archive::storage::{Reads, Storage};
-use hatchzip_core::archive::{Damaged, Kind, PasswordNeeded, WrongPassword};
+use hatchzip_core::archive::{
+    BlockRestarts, Damaged, Kind, PasswordNeeded, Restarts, WrongPassword,
+};
 use hatchzip_core::engine::{self, Job, Outcome, Progress, Run};
 use hatchzip_core::human;
-use hatchzip_core::journal::{Journal, Paths};
+use hatchzip_core::journal::{DamagedEntry, Journal, Paths};
+use hatchzip_core::pack;
 use hatchzip_core::session::{self, State, display_name, locate};
 
 const ERROR: Style = AnsiColor::Red.on_default().bold();
@@ -195,6 +198,7 @@ fn run(command: Command) -> Result<u8> {
             yes,
             nested,
             only,
+            skip_damaged,
         } => {
             let opts = Options {
                 // The entries left out stay in the archive, so it is kept.
@@ -208,6 +212,7 @@ fn run(command: Command) -> Result<u8> {
                 yes,
                 several: false,
                 nested,
+                skip_damaged,
             };
             extract_all(target, opts)
         }
@@ -245,6 +250,30 @@ fn run(command: Command) -> Result<u8> {
             Ok(code)
         }
         Command::Restore { archive, output } => restore(&archive, output.as_deref()),
+        Command::Pack {
+            folder,
+            output,
+            level,
+            store,
+            check,
+            keep_source,
+        } => {
+            if !keep_source {
+                bail!(
+                    "pack needs --keep-source in this release. Removing the folder's files as \
+                     they go into the archive is not available yet, and plain `pack` is kept \
+                     free for it. Run `hatchzip pack {} --keep-source` to make an archive and \
+                     keep the folder",
+                    folder.display()
+                );
+            }
+            let method = if store {
+                pack::Method::Store
+            } else {
+                pack::Method::Deflate(level.unwrap_or(6))
+            };
+            pack_folder(&folder, output, method, check)
+        }
         Command::Completions { shell } => {
             // Named after however we were called, so `hz completions bash`
             // completes the `hz` alias.
@@ -387,7 +416,11 @@ fn report(
             );
         }
     } else {
-        let short = human(plan.needed + plan.keep_free - plan.free);
+        let short = human(
+            plan.needed
+                .saturating_add(plan.keep_free)
+                .saturating_sub(plan.free),
+        );
         println!(
             "{ERROR}Insufficient disk space:{ERROR:#} {short} more is required. Free up space or lower --keep-free."
         );
@@ -457,6 +490,9 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
 
                 match session::plan(&job, &out, false, space.keep_free, keep) {
                     Ok(plan) => {
+                        // Only once there is a plan to report with it: the
+                        // search reads the large blocks' packed data.
+                        let blocks = solid_blocks(&job, keep);
                         let code = match in_place_possible(&job, keep) {
                             Err(error) => fail(&error),
                             Ok(()) if plan.fits => 0,
@@ -478,6 +514,8 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
                                     fits_with_archive_kept: Some(plan.normal_fits()),
                                     in_place_refusal_reason: refusal,
                                 }),
+                                solid_blocks: blocks,
+                                damaged_entries: None,
                                 error: None,
                             },
                             code,
@@ -506,6 +544,7 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
                         match session::plan(&job, &journal.output, true, space.keep_free, keep) {
                             Ok(plan) => {
                                 let code = if plan.fits { 0 } else { EXIT_NO_SPACE };
+                                let blocks = solid_blocks(&job, keep);
 
                                 (
                                     json::CheckArchive {
@@ -526,6 +565,10 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
                                             },
                                             in_place_refusal_reason: refusal,
                                         }),
+                                        solid_blocks: blocks,
+                                        damaged_entries: Some(
+                                            journal.damaged.iter().map(Into::into).collect(),
+                                        ),
                                         error: None,
                                     },
                                     code,
@@ -542,12 +585,14 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
                     archive: json::ArchiveMetadata {
                         archive_path: json::archive_path(archive),
                         state: Some(json::ArchiveState::Resuming),
-                        format: Some(journal.format),
+                        format: Some(journal.format.clone()),
                         archive_size_bytes: None,
                         entry_count: Some(0),
                         remaining_uncompressed_size_bytes: Some(0),
                     },
                     space_plan: None,
+                    solid_blocks: None,
+                    damaged_entries: Some(journal.damaged.iter().map(Into::into).collect()),
                     error: None,
                 },
                 0,
@@ -583,6 +628,144 @@ fn check_json_all(target: Target, keep: bool, space: Space) -> Result<u8> {
     Ok(first_code)
 }
 
+/// How long `check` searches one archive's large solid blocks for restart
+/// points. The search reads the blocks' packed data from the start, and for
+/// a block that is not in the page cache that takes as long as reading the
+/// block does (docs/formats.md has what was measured). So it ends here, and
+/// what it found until then is reported as a part. A second is short enough
+/// to need no progress line.
+const RESTART_SEARCH: Duration = Duration::from_secs(1);
+
+/// What the large solid blocks of a 7z archive hold in the way of restart
+/// points, searched for [`RESTART_SEARCH`] at most. Only `check` asks, in
+/// its text and its JSON alike: an extraction has no use for the answer.
+/// `None` for an archive that is kept, whose blocks are not searched: it is
+/// never released at all, so there is nothing for the answer to bear on.
+fn large_blocks(job: &Job, keep: bool) -> Option<Vec<BlockRestarts>> {
+    if keep {
+        return None;
+    }
+    let limit = Instant::now() + RESTART_SEARCH;
+    Some(job.large_block_restarts(&|| Instant::now() >= limit))
+}
+
+fn solid_blocks(job: &Job, keep: bool) -> Option<Vec<json::CheckSolidBlock>> {
+    Some(large_blocks(job, keep)?.iter().map(Into::into).collect())
+}
+
+/// One line on what the large solid blocks of a 7z archive hold in the way
+/// of restart points. It reports what the archive is like and nothing more:
+/// no block is freed before it is fully extracted, so it must not read as
+/// if one were. A block whose search stopped at the time limit is reported
+/// as searched in part: its count is of that part and no spacing is given.
+fn restart_note(blocks: &[BlockRestarts]) -> Option<String> {
+    let spacing = |b: &BlockRestarts| match b.restarts {
+        Restarts::Mapped {
+            points: 1..,
+            widest,
+        } => Some(widest),
+        _ => None,
+    };
+    let apart = |widest: u64| format!("at most {} of output apart", human(widest));
+    let what = match blocks {
+        [] => return None,
+        [block] => {
+            let has = match block.restarts {
+                Restarts::Mapped {
+                    points: points @ 1..,
+                    widest,
+                } => format!(
+                    "has {}, {}",
+                    count(points, "restart point", "restart points"),
+                    apart(widest)
+                ),
+                Restarts::Partial {
+                    points: points @ 1..,
+                    output,
+                } => format!(
+                    "has at least {}: the search stopped at its time limit, {} of output into \
+                     the block",
+                    count(points, "restart point", "restart points"),
+                    human(output)
+                ),
+                _ => no_restart_points(block),
+            };
+            format!("one solid block holds {} and {has}", human(block.unpacked))
+        }
+        _ => {
+            let partial = |b: &&BlockRestarts| matches!(b.restarts, Restarts::Partial { .. });
+            let partial = blocks.iter().filter(partial).count() as u64;
+            let found = |b: &&BlockRestarts| {
+                let (Restarts::Mapped { points, .. } | Restarts::Partial { points, .. }) =
+                    b.restarts
+                else {
+                    return false;
+                };
+                points > 0
+            };
+            // A spacing is the widest only if every block was searched to
+            // its end.
+            let rest = if partial == 0 {
+                let widest = blocks.iter().filter_map(spacing).max().map(apart);
+                widest.map_or(String::new(), |w| format!(", {w}"))
+            } else {
+                format!(
+                    "; the search stopped at its time limit before the end of {}",
+                    count(partial, "block", "blocks")
+                )
+            };
+            format!(
+                "restart points were found in {} of {} large solid blocks{rest}",
+                blocks.iter().filter(found).count(),
+                blocks.len(),
+            )
+        }
+    };
+    Some(format!(
+        "{what}. A solid block is released only after it is fully extracted."
+    ))
+}
+
+/// What to say of a block [`restart_note`] has no restart points for.
+fn no_restart_points(block: &BlockRestarts) -> String {
+    use json::NoRestartPoints as Why;
+    let unsearched = |why: &str| format!("was not searched for restart points: {why}");
+    match Why::of(&block.restarts) {
+        Some(Why::Lzma) => "has no restart points: LZMA data has none".into(),
+        Some(Why::Filter) => unsearched("a filter sits in front of its LZMA2 data"),
+        Some(Why::Bcj2) => unsearched("it uses BCJ2"),
+        Some(Why::Encrypted) => unsearched("it is encrypted"),
+        Some(Why::OtherMethod) => unsearched(&format!("it uses {}", block.method)),
+        // All that is known: the bytes did not read as the header says they
+        // should. Which of the two is wrong, nothing here can tell.
+        Some(Why::InvalidChunks) => "could not be searched for restart points: its data does not \
+                                     read as the LZMA2 stream the archive's header describes"
+            .into(),
+        Some(Why::TimeLimit) => match block.restarts {
+            Restarts::Partial {
+                output: output @ 1..,
+                ..
+            } => format!(
+                "has no restart points in the {} of output searched from its start, where the \
+                 search stopped at its time limit",
+                human(output)
+            ),
+            _ => unsearched("the search had reached its time limit"),
+        },
+        Some(Why::TooManyChunks) => {
+            "was not searched to its end for restart points: it has more LZMA2 chunks than are \
+             followed"
+                .into()
+        }
+        Some(Why::ReadError) => {
+            "could not be searched for restart points: its data could not be read".into()
+        }
+        Some(Why::NoDictionaryResets) | None => {
+            "has no restart points: its LZMA2 data was written in one piece".into()
+        }
+    }
+}
+
 fn check_json_failure(
     metadata: json::ArchiveMetadata,
     error: anyhow::Error,
@@ -594,6 +777,8 @@ fn check_json_failure(
         json::CheckArchive {
             archive: metadata,
             space_plan: None,
+            solid_blocks: None,
+            damaged_entries: None,
             error: Some(message),
         },
         code,
@@ -612,6 +797,7 @@ fn check(
         State::Fresh(job, out) => {
             in_place_possible(&job, keep)?;
             let fits = report(&job, &out, None, space.keep_free, keep)?;
+            say_restarts(&job, keep);
             // Anything that would stop replacing them, extract reports.
             if let Ok(found) = session::existing(&job, &out)
                 && !found.is_empty()
@@ -632,14 +818,43 @@ fn check(
         }
         State::Resume(job, journal) => {
             let keep = session::keeps_archive(&journal, keep)?;
-            report(&job, &journal.output, Some(&journal), space.keep_free, keep)?
+            let fits = report(&job, &journal.output, Some(&journal), space.keep_free, keep)?;
+            say_restarts(&job, keep);
+            say_damaged_so_far(&journal);
+            fits
         }
-        State::Orphan(_) => {
+        State::Orphan(journal) => {
             say!("All entries are already extracted. Run extract to complete the cleanup.");
+            say_damaged_so_far(&journal);
             true
         }
     };
     Ok(if fits { 0 } else { EXIT_NO_SPACE })
+}
+
+/// On a partially extracted archive: how many entries an earlier run went
+/// past as damaged. The run that completes the extraction lists them.
+fn say_damaged_so_far(journal: &Journal) {
+    if !journal.damaged.is_empty() {
+        say!(
+            "  {DIM}note: {} so far damaged and not extracted whole (--skip-damaged); extract \
+             lists them when it completes{DIM:#}",
+            entries(journal.damaged.len())
+        );
+    }
+}
+
+/// Says what [`restart_note`] has to say about the blocks [`large_blocks`]
+/// searched. It comes after the plan, which is on screen by then.
+fn say_restarts(job: &Job, keep: bool) {
+    if QUIET.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(blocks) = large_blocks(job, keep)
+        && let Some(note) = restart_note(&blocks)
+    {
+        say!("  {DIM}note: {note}{DIM:#}");
+    }
 }
 
 /// Refuses, before anything is touched, an archive that can only be
@@ -805,7 +1020,7 @@ fn test_command(archive: &Path, secret: Secret) -> Result<u8> {
             });
         }
     }
-    if let Err(e) = verify(&job) {
+    if let Err(e) = verify(&job, false) {
         eprintln!("{ERROR}error:{ERROR:#} {e:#}");
         return Ok(EXIT_DAMAGED);
     }
@@ -823,6 +1038,140 @@ fn check_sfv(storage: &Storage) -> Result<Option<PathBuf>> {
     let result = session::check_sfv(storage, &|| STOP.load(Ordering::Relaxed));
     reading.finish();
     result
+}
+
+/// `old-site` packs into `old-site.zip`, next to it.
+fn default_pack_output(folder: &Path) -> PathBuf {
+    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+    let mut name = folder.file_name().unwrap_or_default().to_os_string();
+    name.push(".zip");
+    folder.with_file_name(name)
+}
+
+fn count(n: u64, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+fn pack_folder(
+    folder: &Path,
+    output: Option<PathBuf>,
+    method: pack::Method,
+    check: bool,
+) -> Result<u8> {
+    let archive = output.unwrap_or_else(|| default_pack_output(folder));
+    let plan = pack::plan(folder, &archive, method)?;
+    say!(
+        "{BOLD}{}{BOLD:#}  {} in {}, {}, {}",
+        plan.source.display(),
+        human(plan.bytes),
+        count(plan.files, "file", "files"),
+        count(plan.folders, "folder", "folders"),
+        count(plan.links, "link", "links"),
+    );
+    say!("  archive                      {}", plan.archive.display());
+    match method {
+        pack::Method::Store => say!("  method                       stored"),
+        pack::Method::Deflate(level) => {
+            say!("  method                       deflate, level {level}")
+        }
+    }
+    say!("  available                    {}", human(plan.available));
+    say!(
+        "  required at most             {BOLD}{}{BOLD:#}",
+        human(plan.needed)
+    );
+    say!("  {DIM}note: the folder is kept, so space is required for the whole archive{DIM:#}");
+    if !plan.same_disk {
+        say!("  {DIM}note: the archive goes on another drive than the folder{DIM:#}");
+    }
+    if plan.leftover {
+        say!(
+            "  {DIM}note: {} is left from an earlier run that stopped, and is removed first{DIM:#}",
+            plan.temp.display()
+        );
+    }
+    if !plan.outside.is_empty() {
+        eprintln!(
+            "{DIM}note:{DIM:#} {} outside the folder. Stored as links, never followed; the \
+             archive does not hold what they point to:",
+            if plan.outside.len() == 1 {
+                "1 symbolic link points".to_string()
+            } else {
+                format!("{} symbolic links point", plan.outside.len())
+            }
+        );
+        for s in plan.outside.iter().take(10) {
+            eprintln!("  {} -> {}", s.name, s.target.display());
+        }
+        if plan.outside.len() > 10 {
+            eprintln!("  and {} more", plan.outside.len() - 10);
+        }
+    }
+    if check {
+        if plan.fits() {
+            say!("Nothing was written.");
+            return Ok(0);
+        }
+        println!(
+            "{ERROR}The archive may not fit:{ERROR:#} at most {} is required and {} is available. \
+             Compressible files need less; if the disk fills, the partial archive is removed. \
+             Nothing was written.",
+            human(plan.needed),
+            human(plan.available)
+        );
+        return Ok(EXIT_NO_SPACE);
+    }
+    if !plan.fits() {
+        eprintln!(
+            "{ERROR}warning:{ERROR:#} the archive may not fit. If the disk fills, the partial \
+             archive is removed and the folder is unchanged."
+        );
+    }
+
+    ctrlc::set_handler(|| {
+        if STOP.swap(true, Ordering::Relaxed) {
+            std::process::exit(EXIT_PAUSED.into());
+        }
+        eprintln!("\nStopping. The partial archive is removed; the folder is unchanged.");
+    })
+    .context("installing Ctrl+C handler")?;
+    let bar = progress_bar(plan.bytes, "Packing");
+    let b = bar.clone();
+    let result = pack::pack(&plan, method, &STOP, &mut |n| b.inc(n));
+    bar.finish_and_clear();
+    let size = match result {
+        Ok(size) => size,
+        Err(e) if e.is::<pack::Stopped>() => {
+            eprintln!("Stopped. The partial archive was removed and the folder is unchanged.");
+            return Ok(EXIT_PAUSED);
+        }
+        Err(e) if e.is::<pack::NoSpace>() => {
+            eprintln!("{ERROR}error:{ERROR:#} {e:#}");
+            return Ok(EXIT_NO_SPACE);
+        }
+        Err(e) => return Err(e),
+    };
+    let ratio = if plan.bytes == 0 {
+        String::new()
+    } else {
+        format!(
+            ", {:.0}% of the files' size",
+            size as f64 * 100.0 / plan.bytes as f64
+        )
+    };
+    say!(
+        "{GOOD}Packed{GOOD:#} {}, {} and {} into {} ({}{ratio}). The folder was not changed.",
+        count(plan.files, "file", "files"),
+        count(plan.folders, "folder", "folders"),
+        count(plan.links, "link", "links"),
+        plan.archive.display(),
+        human(size),
+    );
+    Ok(0)
 }
 
 fn entries(n: usize) -> String {
@@ -898,7 +1247,77 @@ fn restore(archive: &Path, output: Option<&Path>) -> Result<u8> {
             hatchzip_core::replace::folder(&r.output).display()
         );
     }
+    if !r.damaged.is_empty() {
+        let one = r.damaged.len() == 1;
+        let entries = match one {
+            true => "1 damaged entry".to_string(),
+            false => format!("{} damaged entries", r.damaged.len()),
+        };
+        let where_now = match (r.kept, one) {
+            // A kept archive was never cut, so nothing is missing from it.
+            (true, true) => "The archive was kept and still holds it as it was",
+            (true, false) => "The archive was kept and still holds them as they were",
+            // Restore succeeded, and this is still what it cannot give back.
+            (false, true) => "It is not in the restored archive",
+            (false, false) => "They are not in the restored archive",
+        };
+        eprintln!(
+            "The extraction went past {entries} (--skip-damaged) before it was stopped. \
+             {where_now}:"
+        );
+        list_damaged(&r.damaged);
+        if let Some(list) = &r.damaged_list {
+            eprintln!("This list is saved in {}.", list.display());
+        }
+    }
     Ok(0)
+}
+
+/// One line for each damaged entry: what was saved of it and where, and why
+/// no more. Always printed, `--quiet` or not: it is what did not come out.
+fn list_damaged(damaged: &[DamagedEntry]) {
+    for d in damaged {
+        eprintln!("  {}", d.line());
+    }
+}
+
+/// The end of a run that went past damaged entries: every one of them,
+/// that their archive bytes are gone unless the archive was kept, and
+/// where the list was left.
+fn report_damaged(done: &engine::Finished, keep: bool) {
+    let damaged = &done.damaged;
+    eprintln!(
+        "{ERROR}{} damaged in the archive and {} not extracted whole:{ERROR:#}",
+        if damaged.len() == 1 {
+            "1 entry is".to_string()
+        } else {
+            format!("{} entries are", damaged.len())
+        },
+        if damaged.len() == 1 { "was" } else { "were" }
+    );
+    list_damaged(damaged);
+    let saved = damaged.iter().filter(|d| d.saved > 0).count();
+    if keep {
+        eprintln!("The archive was kept and still holds them as they are.");
+    } else if saved == 0 {
+        eprintln!(
+            "Their data was removed from the archive with the rest, and nothing of them was saved."
+        );
+    } else if saved == damaged.len() {
+        eprintln!(
+            "Their data was removed from the archive with the rest, so the .damaged files are \
+             all that is left of them."
+        );
+    } else {
+        eprintln!(
+            "Their data was removed from the archive with the rest, so the .damaged files are \
+             all that is left of them, and nothing is left of the {} with nothing saved.",
+            damaged.len() - saved
+        );
+    }
+    if let Some(list) = &done.list {
+        eprintln!("This list is saved in {}.", list.display());
+    }
 }
 
 /// How one archive of a run ended, for the summary of several.
@@ -908,6 +1327,9 @@ enum Ended {
         /// Every file this run wrote and the person did not keep, as absolute
         /// paths: what `--nested` may pick archives from.
         written: Vec<PathBuf>,
+        /// The extraction went past damaged entries (`--skip-damaged`), so
+        /// it is complete without being everything the archive listed.
+        damaged: bool,
     },
     /// Stopped with the given status; `saved` if a journal holds progress.
     Stopped { code: u8, saved: bool },
@@ -929,6 +1351,8 @@ struct Options {
     several: bool,
     /// After extracting, find the archives inside and extract them too.
     nested: bool,
+    /// Save what decodes of a damaged entry as `NAME.damaged` and go on.
+    skip_damaged: bool,
 }
 
 fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
@@ -948,6 +1372,13 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
             }
         }
     }
+    // The switch is easy to leave set in a profile, so every run says so.
+    if std::env::var_os("HATCHZIP_NO_READ_BACK").is_some_and(|v| v == "1") {
+        eprintln!(
+            "warning: HATCHZIP_NO_READ_BACK=1 is set, so files are not read back before \
+             the archive is cut"
+        );
+    }
     // Installed once: a second handler can't be set in the same process.
     ctrlc::set_handler(|| {
         if STOP.swap(true, Ordering::Relaxed) {
@@ -961,6 +1392,8 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
     .context("installing Ctrl+C handler")?;
 
     let mut done = 0;
+    // Completed, but not with everything: the status says so at the end.
+    let mut any_damaged = false;
     let mut outputs: Vec<PathBuf> = Vec::new();
     let mut nested_candidates: Vec<PathBuf> = Vec::new();
     for (i, archive) in archives.iter().enumerate() {
@@ -983,8 +1416,13 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
             },
         };
         match ended {
-            Ended::Extracted { output, written } => {
+            Ended::Extracted {
+                output,
+                written,
+                damaged,
+            } => {
                 done += 1;
+                any_damaged |= damaged;
                 if !outputs.contains(&output) {
                     outputs.push(output);
                 }
@@ -1041,6 +1479,10 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
             // The list above was the confirmation; each one is not asked
             // again.
             nested_opts.yes = true;
+            // Going past damage was asked for the archives named, which the
+            // person could look at beforehand. One found inside stops at
+            // damage, and can be extracted on its own with the flag.
+            nested_opts.skip_damaged = false;
             let mut nested_done = 0;
             for (i, archive) in nested.iter().enumerate() {
                 say!();
@@ -1082,9 +1524,16 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
     }
     if opts.several {
         say!();
-        say!("{GOOD}All {} archives extracted.{GOOD:#}", archives.len());
+        if any_damaged {
+            say!(
+                "All {} archives extracted, with the damaged entries listed above.",
+                archives.len()
+            );
+        } else {
+            say!("{GOOD}All {} archives extracted.{GOOD:#}", archives.len());
+        }
     }
-    Ok(0)
+    Ok(if any_damaged { EXIT_SKIPPED } else { 0 })
 }
 
 /// What the nested phase did when one archive stopped it. The command that
@@ -1203,7 +1652,8 @@ fn extract(
     let mut kept: Vec<PathBuf> = Vec::new();
     let (job, journal) = match state {
         State::Orphan(mut journal) => {
-            if let Some(warning) = engine::finish_orphaned(&mut journal, &paths)? {
+            let done = engine::finish_orphaned(&mut journal, &paths)?;
+            if let Some(warning) = &done.warning {
                 eprintln!("warning: {warning}");
             }
             if journal.only.is_some() {
@@ -1211,16 +1661,25 @@ fn extract(
             } else if journal.keep {
                 say!("This extraction was started with --keep-archive; the archive is kept.");
             }
-            say!(
-                "{GOOD}Extraction complete.{GOOD:#} Files are in {}.",
-                journal.output.display()
-            );
+            if done.damaged.is_empty() {
+                say!(
+                    "{GOOD}Extraction complete.{GOOD:#} Files are in {}.",
+                    journal.output.display()
+                );
+            } else {
+                report_damaged(&done, journal.keep);
+                say!(
+                    "Extraction complete except for the damaged entries. Files are in {}.",
+                    journal.output.display()
+                );
+            }
             return Ok(Ended::Extracted {
                 output: journal.output,
                 written: Vec::new(),
+                damaged: !done.damaged.is_empty(),
             });
         }
-        State::Resume(job, journal) => {
+        State::Resume(mut job, mut journal) => {
             let keep = session::keeps_archive(&journal, opts.keep)?;
             if journal.only.is_some() && opts.only.is_none() {
                 say!(
@@ -1236,10 +1695,31 @@ fn extract(
                     saved: true,
                 });
             }
+            if opts.skip_damaged {
+                // Asked about once for an extraction, before this run
+                // deletes or writes anything.
+                if !journal.skip_damaged {
+                    session::check_skip_damaged(&job, &journal.output, journal.replace.is_some())?;
+                    if !opts.yes && !keep {
+                        confirm_skip_damaged(job.has_solid_units())?;
+                    }
+                }
+                session::skip_damaged(&mut job, &mut journal, &paths)?;
+            } else if journal.skip_damaged {
+                let so_far = match journal.damaged.len() {
+                    0 => "was allowed to go past damaged entries and has met none so far".into(),
+                    1 => "went past 1 damaged entry".to_string(),
+                    n => format!("went past {n} damaged entries"),
+                };
+                say!(
+                    "An earlier run of this extraction {so_far} (--skip-damaged). This run stops \
+                     at one unless --skip-damaged is given again."
+                );
+            }
             session::clear_uncommitted(&job, &journal.output)?;
             (job, journal)
         }
-        State::Fresh(job, out) => {
+        State::Fresh(mut job, out) => {
             in_place_possible(&job, opts.keep)?;
             if opts.implied_keep {
                 say!(
@@ -1252,6 +1732,9 @@ fn extract(
             }
             if !found.is_empty() && !opts.replace && !opts.skip_existing {
                 return Err(refuse_existing(&out, &found));
+            }
+            if opts.skip_damaged {
+                session::check_skip_damaged(&job, &out, !found.is_empty())?;
             }
             if !report(&job, &out, None, keep_free, opts.keep)? {
                 return no_space;
@@ -1268,7 +1751,7 @@ fn extract(
                 );
             }
             if opts.verify_first
-                && let Err(e) = verify(&job)
+                && let Err(e) = verify(&job, opts.skip_damaged)
             {
                 eprintln!("{ERROR}error:{ERROR:#} {e:#}");
                 return Ok(Ended::Stopped {
@@ -1297,7 +1780,8 @@ fn extract(
             // Nothing is removed when the archive is kept, so there is
             // nothing to confirm.
             if !opts.yes && !opts.keep {
-                confirm(&display_name(&job), &out)?;
+                let skips = opts.skip_damaged.then(|| job.has_solid_units());
+                confirm(&display_name(&job), &out, skips)?;
             }
             let choices = hatchzip_core::replace::Choices {
                 keep: if opts.skip_existing {
@@ -1308,7 +1792,17 @@ fn extract(
                 both: Vec::new(),
             };
             let replace = (opts.replace || opts.skip_existing).then_some(&choices);
-            let journal = session::begin(&job, &paths, out, opts.keep, replace)?;
+            let mut journal = session::begin(&job, &paths, out, opts.keep, replace)?;
+            if opts.skip_damaged
+                && let Err(e) = session::skip_damaged(&mut job, &mut journal, &paths)
+            {
+                // Checked above already, so only something that changed in
+                // the output folder since can refuse it here. Nothing was
+                // extracted or cut yet, and the progress files just written
+                // go again, so that the archive is as fresh as it was.
+                paths.remove()?;
+                return Err(e);
+            }
             (job, journal)
         }
     };
@@ -1322,6 +1816,11 @@ fn extract(
 
     let output = journal.output.clone();
     let count = job.item_count();
+    // What to say if the run stops at a damaged entry: whether going past
+    // it is possible at all, and whether this run was already allowed to.
+    let can_skip =
+        !job.skips_damaged() && job.skip_refusal().is_none() && journal.replace.is_none();
+    let solid = job.has_solid_units();
     // Every file this run may write, before the job moves into the run. Only
     // these are candidates for --nested: a folder scan would find archives
     // the person already had there.
@@ -1348,8 +1847,8 @@ fn extract(
     bar.finish_and_clear();
 
     match outcome {
-        Ok(Outcome::Finished(warning)) => {
-            if let Some(warning) = warning {
+        Ok(Outcome::Finished(done)) => {
+            if let Some(warning) = &done.warning {
                 eprintln!("warning: {warning}");
             }
             let archive = if keep {
@@ -1357,17 +1856,30 @@ fn extract(
             } else {
                 "The archive was removed."
             };
-            say!(
-                "{GOOD}Extraction complete:{GOOD:#} {} in {}. {archive}",
-                entries(count),
-                output.display()
-            );
+            if done.damaged.is_empty() {
+                say!(
+                    "{GOOD}Extraction complete:{GOOD:#} {} in {}. {archive}",
+                    entries(count),
+                    output.display()
+                );
+            } else {
+                report_damaged(&done, keep);
+                say!(
+                    "Extraction complete except for the damaged entries: the others are in {}. \
+                     {archive}",
+                    output.display()
+                );
+            }
             let written = candidates
                 .into_iter()
                 .filter(|p| !kept.contains(p))
                 .filter_map(|p| std::path::absolute(output.join(p)).ok())
                 .collect();
-            Ok(Ended::Extracted { output, written })
+            Ok(Ended::Extracted {
+                output,
+                written,
+                damaged: !done.damaged.is_empty(),
+            })
         }
         Ok(Outcome::Paused) => {
             if !opts.several {
@@ -1380,7 +1892,14 @@ fn extract(
         }
         Err(e) => {
             eprintln!("{ERROR}error:{ERROR:#} {e:#}");
-            if !opts.several {
+            if engine::is_damage(&e) && can_skip {
+                // With part of the entry extracted and its archive data
+                // released, there is a resume point, and no way back.
+                let partly = locate(archive)
+                    .and_then(|(_, paths)| Journal::load(&paths))
+                    .is_ok_and(|(journal, _)| journal.resume.is_some());
+                damaged_advice(archive, &output, keep, partly, solid);
+            } else if !opts.several {
                 eprintln!("Progress is saved. Run the same command to resume.");
             }
             // A file whose password differs from the one proven at the
@@ -1394,20 +1913,182 @@ fn extract(
     }
 }
 
-fn verify(job: &Job) -> Result<()> {
+/// Reads every entry before anything is changed. With `skip_damaged`,
+/// damage the run is going to go past is listed instead of refused, so the
+/// person sees it before confirming; anything the run would stop at is still
+/// an error here.
+fn verify(job: &Job, skip_damaged: bool) -> Result<()> {
     let bar = progress_bar(job.remaining_size(), "Verifying");
     let b = bar.clone();
-    let result = job.verify(&move |n| b.inc(n));
+    let result = if skip_damaged {
+        job.verify_skipping(&move |n| b.inc(n))
+    } else {
+        job.verify(&move |n| b.inc(n)).map(|()| Vec::new())
+    };
     bar.finish_and_clear();
-    result.context("the archive is damaged; no files were extracted")
+    let damaged = result.context("the archive is damaged; no files were extracted")?;
+    if !damaged.is_empty() {
+        eprintln!(
+            "{ERROR}Damage found before extracting:{ERROR:#} {} {}. With --skip-damaged, what \
+             decodes of each is saved as NAME.damaged, and in a solid block the entries after \
+             one that cannot be decoded are lost with nothing saved:",
+            damaged.len(),
+            if damaged.len() == 1 {
+                "entry does not verify"
+            } else {
+                "entries do not verify"
+            }
+        );
+        for d in damaged.iter().take(50) {
+            eprintln!("  {d}");
+        }
+        if damaged.len() > 50 {
+            eprintln!("  and {} more", damaged.len() - 50);
+        }
+    }
+    Ok(())
 }
 
-fn confirm(archive: &str, output: &Path) -> Result<()> {
+/// What to do about an extraction that stopped at an entry whose data did
+/// not decode. One failed decoding does not show that the archive is
+/// damaged there, so this says what a second one would show. `--skip-damaged`
+/// is named with what it costs, since it is never applied unasked. `partly`
+/// says that part of the entry is already extracted with its archive data
+/// released, which `restore` refuses. `solid` says the archive has blocks
+/// of several files.
+fn damaged_advice(archive: &Path, output: &Path, keep: bool, partly: bool, solid: bool) {
+    let archive = archive.display();
+    if partly {
+        // Only what follows the resume point is decoded again.
+        eprintln!(
+            "The data of this entry did not decode. Progress is saved. Part of the entry is \
+             already extracted, so the same command decodes it again only from its last resume \
+             point: if it stops at this entry again, its data from that point on does not \
+             decode a second time either, and these are the ways on."
+        );
+    } else if solid {
+        // A block may be decoded on several threads, and the entry being
+        // written when one of them fails is not always the one it failed in.
+        eprintln!(
+            "The data of this entry, or of one after it in the same solid block, did not \
+             decode. Progress is saved. Run the same command again: if it stops in this block \
+             again, data in the block is damaged in the archive, and these are the ways on."
+        );
+    } else {
+        eprintln!(
+            "The data of this entry did not decode. Progress is saved. Run the same command \
+             again: if it stops at this entry again, the entry is damaged in the archive, and \
+             these are the ways on."
+        );
+    }
+    if keep {
+        eprintln!(
+            "  To go on without it, run the command again with --skip-damaged: what decodes of \
+             a damaged entry is saved as NAME.damaged. The archive is kept, so nothing is \
+             removed from it."
+        );
+        eprintln!(
+            "  To stop instead, run `hatchzip restore {archive}`, which discards the progress \
+             and leaves the archive as it is."
+        );
+        return;
+    }
+    eprintln!(
+        "  To go on without it, run the command again with --skip-damaged: what decodes of a \
+         damaged entry is saved as NAME.damaged, and its data is then removed from the archive \
+         like every other entry's, so no other program can try to read it again."
+    );
+    if partly {
+        eprintln!(
+            "  `hatchzip restore` cannot give the archive back at this point: part of this \
+             entry is already extracted and its archive data released, which restore refuses. \
+             To stop instead, leave everything as it is: the files extracted so far stay in \
+             {}, with what was extracted of this entry in NAME.hatchzip-part, and the entries \
+             not yet extracted stay in what is left of the archive.",
+            output.display()
+        );
+    } else {
+        eprintln!(
+            "  To stop instead, run `hatchzip restore {archive}`: the entries not yet \
+             extracted, this one included, become a standard archive again that other programs \
+             can open."
+        );
+    }
+    eprintln!(
+        "  With --keep-archive from the start, an extraction never removes anything from the \
+         archive."
+    );
+}
+
+/// What going past damage costs in an archive with solid blocks, for the
+/// confirmations.
+const SOLID_LOSS: &str = "This archive has solid blocks. If the data of one cannot be decoded at \
+                          some point, the files after that point in the same block cannot be \
+                          extracted either: they are lost with nothing saved of them.";
+
+/// Asked when an extraction already under way is allowed to go past
+/// damaged entries: from here on their data is removed from the archive.
+/// `solid` says the archive has blocks of several files.
+fn confirm_skip_damaged(solid: bool) -> Result<()> {
     if !io::stdin().is_terminal() {
+        bail!(
+            "--skip-damaged removes the data of damaged entries from the archive after saving \
+             what decodes of them{}; pass --yes to confirm. The extraction was not continued",
+            if solid {
+                ", and in a solid block the files after data that cannot be decoded are lost \
+                 with nothing saved"
+            } else {
+                ""
+            }
+        );
+    }
+    if solid {
+        println!("\n{SOLID_LOSS}");
+    }
+    print!(
+        "\nContinue, saving what decodes of damaged entries as NAME.damaged and removing their \
+         data from the archive, so no other program can try them again? [y/N] "
+    );
+    io::stdout().flush()?;
+    let mut answer = String::new();
+    io::stdin().lock().read_line(&mut answer)?;
+    if !matches!(answer.trim(), "y" | "Y" | "yes") {
+        bail!("the extraction was not continued. Progress is saved as it was");
+    }
+    Ok(())
+}
+
+/// `skip_damaged` is given for a run that goes past damaged entries, and
+/// says whether the archive has blocks of several files.
+fn confirm(archive: &str, output: &Path, skip_damaged: Option<bool>) -> Result<()> {
+    if !io::stdin().is_terminal() {
+        if let Some(solid) = skip_damaged {
+            bail!(
+                "HatchZip removes the archive during extraction, and with --skip-damaged the \
+                 data of damaged entries with it once what decodes of them is saved{}; pass \
+                 --yes to confirm, or --keep-archive to keep it",
+                if solid {
+                    ". In a solid block the files after data that cannot be decoded are lost \
+                     with nothing saved"
+                } else {
+                    ""
+                }
+            );
+        }
         bail!(
             "HatchZip removes the archive during extraction; pass --yes to confirm, or \
              --keep-archive to keep it"
         );
+    }
+    if let Some(solid) = skip_damaged {
+        println!(
+            "\nWith --skip-damaged, what decodes of a damaged entry is saved as NAME.damaged and \
+             its data is removed from the archive like the rest, so no other program can try \
+             to read it again."
+        );
+        if solid {
+            println!("{SOLID_LOSS}");
+        }
     }
     print!(
         "\nExtract to {} and remove {BOLD}{archive}{BOLD:#} during extraction? [y/N] ",
@@ -1437,4 +2118,109 @@ fn progress_bar(total: u64, prefix: &'static str) -> ProgressBar {
     bar.set_prefix(prefix);
     bar.enable_steady_tick(Duration::from_millis(200));
     bar
+}
+
+#[cfg(test)]
+mod tests {
+    use hatchzip_core::archive::Unmapped;
+
+    use super::*;
+
+    fn block(restarts: Restarts) -> BlockRestarts {
+        BlockRestarts {
+            packed: 2_000_000_000,
+            unpacked: 5_000_000_000,
+            method: "LZMA2".into(),
+            restarts,
+        }
+    }
+
+    fn note(restarts: &[Restarts]) -> String {
+        let blocks: Vec<BlockRestarts> = restarts.iter().map(|r| block(*r)).collect();
+        restart_note(&blocks).unwrap()
+    }
+
+    /// A search that stopped at its time limit is never worded as if it had
+    /// seen the whole block: no "at most", no "has no restart points" for
+    /// the block, and how far it got is said.
+    #[test]
+    fn the_note_claims_only_what_the_search_saw() {
+        let end = ". A solid block is released only after it is fully extracted.";
+        let whole = Restarts::Mapped {
+            points: 37,
+            widest: 134_217_728,
+        };
+        let part = |points, output| Restarts::Partial { points, output };
+        assert!(restart_note(&[]).is_none());
+        assert_eq!(
+            note(&[whole]),
+            format!(
+                "one solid block holds 5.0 GB and has 37 restart points, at most 134.2 MB of \
+                 output apart{end}"
+            )
+        );
+        assert_eq!(
+            note(&[part(22, 3_000_000_000)]),
+            format!(
+                "one solid block holds 5.0 GB and has at least 22 restart points: the search \
+                 stopped at its time limit, 3.0 GB of output into the block{end}"
+            )
+        );
+        assert_eq!(
+            note(&[part(1, 3_000_000_000)]),
+            format!(
+                "one solid block holds 5.0 GB and has at least 1 restart point: the search \
+                 stopped at its time limit, 3.0 GB of output into the block{end}"
+            )
+        );
+        assert_eq!(
+            note(&[part(0, 3_000_000_000)]),
+            format!(
+                "one solid block holds 5.0 GB and has no restart points in the 3.0 GB of output \
+                 searched from its start, where the search stopped at its time limit{end}"
+            )
+        );
+        assert_eq!(
+            note(&[part(0, 0)]),
+            format!(
+                "one solid block holds 5.0 GB and was not searched for restart points: the \
+                 search had reached its time limit{end}"
+            )
+        );
+        assert_eq!(
+            note(&[Restarts::Unmapped(Unmapped::Invalid)]),
+            format!(
+                "one solid block holds 5.0 GB and could not be searched for restart points: its \
+                 data does not read as the LZMA2 stream the archive's header describes{end}"
+            )
+        );
+
+        // Several blocks: a spacing only when every block was searched to
+        // its end.
+        let none = Restarts::Mapped {
+            points: 0,
+            widest: 5_000_000_000,
+        };
+        assert_eq!(
+            note(&[whole, none, Restarts::Unmapped(Unmapped::Filter)]),
+            format!(
+                "restart points were found in 1 of 3 large solid blocks, at most 134.2 MB of \
+                 output apart{end}"
+            )
+        );
+        assert_eq!(
+            note(&[whole, part(4, 1_000_000_000), part(0, 0)]),
+            format!(
+                "restart points were found in 2 of 3 large solid blocks; the search stopped at \
+                 its time limit before the end of 2 blocks{end}"
+            )
+        );
+        assert_eq!(
+            note(&[whole, part(0, 1_000_000_000)]),
+            format!(
+                "restart points were found in 1 of 2 large solid blocks; the search stopped at \
+                 its time limit before the end of 1 block{end}"
+            )
+        );
+    }
 }

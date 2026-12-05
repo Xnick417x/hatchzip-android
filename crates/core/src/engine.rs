@@ -12,6 +12,12 @@
 //! punched out. The archive's length stays the same until the unit commits
 //! through the ordinary path.
 //!
+//! Before any archive bytes are freed, at a commit or at a resume point, the
+//! output they were decoded to is read back from its path and compared with
+//! a checksum of what was written (see [`Written`]), so a file that another
+//! program removed or changed in the meantime stops the run while the
+//! archive still holds it.
+//!
 //! A compressed tar is one stream that decodes only from the front, so it is
 //! one unit holding every entry, always streamed, front to back, with resume
 //! points between the files as well as inside them (see
@@ -38,7 +44,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
@@ -47,9 +53,10 @@ use crate::archive::resumable::{self, Decoder};
 use crate::archive::storage::{Reads, Storage, Tail};
 use crate::archive::targz::{Event, Profile};
 use crate::archive::{
-    self, Codec, Format, Item, Kind, PasswordCheck, Sink, SolidWalker, Stream, Unit,
+    self, BlockRestarts, Codec, DamagedData, Fault, Format, Item, Kind, PasswordCheck, Proof, Sink,
+    SolidWalker, Stream, Unit, Worker, lzma2,
 };
-use crate::journal::{Journal, Link, Paths, Resume, TarAt};
+use crate::journal::{Damage, DamagedEntry, Journal, Link, Paths, Resume, TarAt};
 use crate::{folders, fsutil, platform, replace};
 
 /// Larger batches extract in parallel better, smaller ones redo less work
@@ -127,7 +134,20 @@ pub struct Job {
     case_clashes: Box<CaseClashes>,
     /// The entries chosen, when only some are extracted.
     only: Option<Only>,
+    /// This run may save a damaged entry as far as it decoded and go on,
+    /// instead of stopping at it: see [`Job::allow_skip`].
+    skip: bool,
+    /// A run of this extraction was allowed to, now or earlier, so a
+    /// `.damaged` file at the path of an entry left to do is its own.
+    skipped: bool,
+    /// The damaged entries of the batch being extracted, until its commit
+    /// puts them in the journal.
+    found: Mutex<Vec<DamagedEntry>>,
 }
+
+/// How many damaged entries one extraction keeps track of. They are listed
+/// in the journal, which is rewritten at every commit.
+const MAX_DAMAGED: usize = 100_000;
 
 /// The entries an extraction is limited to. `units` then holds only units
 /// with something selected, and their items only what is selected.
@@ -177,10 +197,10 @@ const MAX_CASE_FOLDERS: usize = 1000;
 
 /// The entries of a fresh archive whose paths differ only in case.
 #[derive(Default)]
-struct CaseClashes {
+pub(crate) struct CaseClashes {
     /// One pair for each folder where such names meet, as a path inside the
     /// output folder.
-    met_in: BTreeMap<PathBuf, (PathBuf, PathBuf)>,
+    pub(crate) met_in: BTreeMap<PathBuf, (PathBuf, PathBuf)>,
     /// A pair outside plain ASCII, which a system that normalizes names may
     /// make one file wherever it lands.
     beyond_ascii: Option<(PathBuf, PathBuf)>,
@@ -221,6 +241,43 @@ impl CaseClashes {
             }
         }
         clashes
+    }
+
+    /// Refuses names that differ only in case, unless the folder where they
+    /// meet inside `out` is known to keep them apart: see [`Job::check_case`].
+    pub(crate) fn check(&self, out: &Path) -> Result<()> {
+        check_case_record(out, &self.recorded, self.recorded_beyond_ascii)?;
+        if let Some((a, b)) = self.beyond_ascii.as_ref().filter(|_| normalizes_names()) {
+            bail!(
+                "'{}' and '{}' differ only in case, and with characters outside ASCII this \
+                 system may treat them as one file on any volume; extraction refused. Extract \
+                 this archive with another program",
+                a.display(),
+                b.display()
+            );
+        }
+        let met_in = &self.met_in;
+        if met_in.len() > MAX_CASE_FOLDERS {
+            bail!(
+                "this archive has names that differ only in case in {} folders, more than \
+                 HatchZip can keep track of; extraction refused. Extract this archive with \
+                 another program",
+                met_in.len()
+            );
+        }
+        let folders = met_in.keys().map(PathBuf::as_path);
+        if let Some((met, nearest)) = first_not_apart(out, folders, keeps_case_apart) {
+            let (a, b) = &met_in[met];
+            bail!(
+                "'{}' and '{}' differ only in case, and {} is not known to keep such names \
+                 apart; extraction refused. Extract to a folder on a case-sensitive filesystem, \
+                 or with another program",
+                a.display(),
+                b.display(),
+                nearest.display()
+            );
+        }
+        Ok(())
     }
 
     fn add_pair(&mut self, a: &Path, b: &Path) {
@@ -316,6 +373,230 @@ fn first_not_apart<'a>(
     None
 }
 
+/// The tail is read into memory when the extraction begins and stays there
+/// until it ends. An index is nowhere near [`max_tail`], so a fresh
+/// extraction of an archive that holds more after its last unit is refused.
+pub(crate) fn check_tail(len: u64, tail_start: u64) -> Result<()> {
+    if len.saturating_sub(tail_start) > max_tail() {
+        bail!(
+            "this archive holds more than {} after its last entry, which HatchZip would \
+             have to keep in memory for the whole extraction. The archive was not modified",
+            human(max_tail())
+        );
+    }
+    Ok(())
+}
+
+/// What [`Job::open`] refuses in any archive's units, whatever the format:
+/// data past the end of the file, two units at one offset, sizes no disk
+/// holds, names this system can't create and entries listed twice. Drops
+/// the units from `top` up, which an earlier run extracted, and sorts the
+/// rest highest offset first.
+pub(crate) fn check_units(
+    units: &mut Vec<Unit>,
+    len: u64,
+    tail_start: u64,
+    top: u64,
+) -> Result<()> {
+    // Units from `top` up were extracted by an earlier run. Ones that
+    // start at or past the end of the file never existed, and dropping
+    // them quietly would lose their files with the archive.
+    if tail_start > len || units.iter().any(|u| u.start >= len) {
+        return Err(archive::Damaged(anyhow!(
+            "this archive records data past the end of the file, so it is damaged or \
+             incomplete. Nothing was modified"
+        ))
+        .into());
+    }
+    units.retain(|u| u.start < top);
+    units.sort_by_key(|u| std::cmp::Reverse(u.start));
+    // A unit owns its bytes up to the next one's start. Two that start
+    // at the same offset can't both own them: committing one would
+    // truncate the other before it is extracted.
+    if units.windows(2).any(|w| w[0].start == w[1].start) {
+        bail!(
+            "two parts of this archive start at the same offset, so extracting it in place \
+             could destroy data before it is extracted; extraction refused"
+        );
+    }
+    let total = units
+        .iter()
+        .flat_map(|u| &u.items)
+        .try_fold(0u64, |sum, i| sum.checked_add(i.size));
+    if total.is_none_or(|t| t > MAX_TOTAL_SIZE) {
+        return Err(archive::Damaged(anyhow!(
+            "the file sizes recorded in this archive add up to more than any disk can hold, \
+             so the archive is damaged. Nothing was modified"
+        ))
+        .into());
+    }
+
+    let mut seen = HashSet::new();
+    for item in units.iter().flat_map(|u| &u.items) {
+        for part in item.path.iter() {
+            if let Some(why) = platform::name_problem(&part.to_string_lossy()) {
+                bail!(
+                    "'{}' cannot be created at this location: {why}. The archive was not modified",
+                    item.path.display()
+                );
+            }
+        }
+        if item.kind != Kind::Dir && !seen.insert(item.path.as_path()) {
+            bail!(
+                "'{}' appears more than once in the archive; extraction refused",
+                item.path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The body of [`Job::check_layout`], over any list of units, so a listing
+/// that never opened an archive is checked the same way.
+pub(crate) fn check_layout(units: &[Unit]) -> Result<CaseClashes> {
+    let key = |p: &Path| crate::fsutil::fold_name(&p.to_string_lossy());
+    let items = || units.iter().flat_map(|u| &u.items);
+    // Every file is first written under its name plus the suffix. An
+    // entry named so would share that name with another entry's file,
+    // and which of the two is lost would depend on timing. Pack writes
+    // an archive under its name plus its own suffix and removes one an
+    // earlier run left, so an archive may not bring one of those either.
+    if let Some((item, suffix)) = items().find_map(|i| {
+        i.path.iter().find_map(|c| {
+            let name = c.to_string_lossy().to_lowercase();
+            [PART_SUFFIX, crate::pack::TEMP_SUFFIX]
+                .into_iter()
+                .find(|s| name.ends_with(*s))
+                .map(|s| (i, s))
+        })
+    }) {
+        bail!(
+            "'{}' uses a name ending in {suffix}, which HatchZip gives a file while it \
+             writes it, so extraction is refused. Extract this archive with another program. \
+             Nothing was modified",
+            item.path.display()
+        );
+    }
+    // HatchZip keeps an extraction's progress in files named after the
+    // archive, and resumes from whatever it finds there. An archive that
+    // brought its own would have them trusted for an archive next to
+    // them, the person's or one it also holds.
+    if let Some((item, suffix)) = items().find_map(|i| {
+        i.path.iter().find_map(|c| {
+            let name = c.to_string_lossy().to_lowercase();
+            PROGRESS_SUFFIXES
+                .into_iter()
+                .find(|s| name.ends_with(*s))
+                .map(|s| (i, s))
+        })
+    }) {
+        bail!(
+            "'{}' uses a name ending in {suffix}, which HatchZip gives the progress files of \
+             an extraction, so extraction is refused. Extract this archive with another \
+             program. Nothing was modified",
+            item.path.display()
+        );
+    }
+    // Every folder the extraction creates, with the first entry inside
+    // that needs it, or `None` if it has an entry of its own.
+    let mut folders: HashMap<&Path, Option<&Path>> = HashMap::new();
+    for item in items() {
+        if item.kind == Kind::Dir {
+            folders.insert(&item.path, None);
+        }
+        for parent in item.path.ancestors().skip(1) {
+            if parent.as_os_str().is_empty() {
+                break;
+            }
+            folders.entry(parent).or_insert(Some(&item.path));
+        }
+    }
+    let files: HashSet<&Path> = items()
+        .filter(|i| i.kind == Kind::File)
+        .map(|i| i.path.as_path())
+        .collect();
+    for item in items() {
+        let what = match &item.kind {
+            Kind::Dir => continue,
+            Kind::File => "a file",
+            Kind::Symlink => "a symbolic link",
+            Kind::HardLink(_) => "a hard link",
+        };
+        match folders.get(item.path.as_path()) {
+            Some(None) => bail!(
+                "'{}' is both {what} and a folder in the archive; extraction refused",
+                item.path.display()
+            ),
+            Some(Some(inside)) => bail!(
+                "'{}' is {what}, but '{}' requires a folder at that location; extraction \
+                 refused",
+                item.path.display(),
+                inside.display()
+            ),
+            None => {}
+        }
+        if let Kind::HardLink(target) = &item.kind
+            && !files.contains(target.as_path())
+        {
+            bail!(
+                "hard link '{}' points to '{}', which is not a file in the archive; \
+                 extraction refused",
+                item.path.display(),
+                target.display()
+            );
+        }
+    }
+    let mut names: Vec<(String, &Path, bool)> = items()
+        .filter(|i| i.kind != Kind::Dir)
+        .map(|i| (key(&i.path), i.path.as_path(), true))
+        .chain(folders.keys().map(|f| (key(f), *f, false)))
+        .collect();
+    names.sort_unstable();
+    Ok(CaseClashes::of(&names))
+}
+
+/// The replay behind [`Job::space_needed`], over `units` highest offset
+/// first, in an archive that ends at `top` with a saved tail of `tail`
+/// bytes. `streamed` gives `(rise, net)` for a unit that frees its own bytes
+/// while it is extracted, from its index and span; every other unit holds
+/// all of its files until it commits.
+pub(crate) fn replay(
+    units: &[Unit],
+    top: u64,
+    tail: u64,
+    fresh: bool,
+    reclaims: bool,
+    streamed: impl Fn(usize, i128) -> Option<(i128, i128)>,
+) -> (u64, i128) {
+    let tail = tail as i128;
+    let mut extra: i128 = if fresh { tail } else { 0 };
+    let mut peak = extra;
+    for (i, u) in units.iter().enumerate() {
+        let end = if i == 0 { top } else { units[i - 1].start };
+        // Freed once the unit commits: everything from its start up to
+        // whatever came after it.
+        let span = (end - u.start) as i128;
+        if let Some((rise, net)) = streamed(i, span) {
+            peak = peak.max(extra + rise);
+            extra += net;
+            continue;
+        }
+        let on_disk = on_disk(u) as i128;
+        peak = peak.max(extra + on_disk);
+        extra += on_disk;
+        if reclaims {
+            extra -= span;
+        }
+    }
+    if reclaims {
+        // Whatever precedes the first unit is deleted at the very end,
+        // along with the saved tail.
+        let stub = units.last().map_or(top, |u| u.start);
+        extra -= stub as i128 + tail;
+    }
+    (peak.max(0) as u64, extra)
+}
+
 /// What freeing an archive's bytes costs around a punched range: `margin` is
 /// the most the filesystem may keep allocated at each end, which the space
 /// estimate reserves; `overlap` is how far before the last punch ended the
@@ -365,16 +646,9 @@ impl Job {
         let storage = Arc::new(storage);
         let opened = archive::open(&storage, None, password)?;
         let top = storage.original_len();
-        // The tail is read into memory when the extraction begins and stays
-        // there until it ends. An index is nowhere near this big. A run
-        // that already began has it loaded, so only a new one is refused.
-        if top.saturating_sub(opened.tail_start) > max_tail() {
-            bail!(
-                "this archive holds more than {} after its last entry, which HatchZip would \
-                 have to keep in memory for the whole extraction. The archive was not modified",
-                human(max_tail())
-            );
-        }
+        // A run that already began has the tail loaded, so only a new one
+        // is refused.
+        check_tail(top, opened.tail_start)?;
         Self::build(storage, opened, top)
     }
 
@@ -647,6 +921,7 @@ impl Job {
             job.restrict(only.clone());
         }
         job.started = journal.replace.as_ref().is_none_or(|r| r.moved);
+        job.skipped = journal.skip_damaged;
         job.case_clashes.recorded.clone_from(&journal.case_folders);
         job.case_clashes.recorded_beyond_ascii = journal.case_beyond_ascii;
         if let Some(r) = &journal.resume {
@@ -672,57 +947,7 @@ impl Job {
 
     fn build(storage: Arc<Storage>, opened: archive::Opened, top: u64) -> Result<Self> {
         let mut units = opened.units;
-        // Units from `top` up were extracted by an earlier run. Ones that
-        // start at or past the end of the file never existed, and dropping
-        // them quietly would lose their files with the archive.
-        let len = storage.original_len();
-        if opened.tail_start > len || units.iter().any(|u| u.start >= len) {
-            return Err(archive::Damaged(anyhow!(
-                "this archive records data past the end of the file, so it is damaged or \
-                 incomplete. Nothing was modified"
-            ))
-            .into());
-        }
-        units.retain(|u| u.start < top);
-        units.sort_by_key(|u| std::cmp::Reverse(u.start));
-        // A unit owns its bytes up to the next one's start. Two that start
-        // at the same offset can't both own them: committing one would
-        // truncate the other before it is extracted.
-        if units.windows(2).any(|w| w[0].start == w[1].start) {
-            bail!(
-                "two parts of this archive start at the same offset, so extracting it in place \
-                 could destroy data before it is extracted; extraction refused"
-            );
-        }
-        let total = units
-            .iter()
-            .flat_map(|u| &u.items)
-            .try_fold(0u64, |sum, i| sum.checked_add(i.size));
-        if total.is_none_or(|t| t > MAX_TOTAL_SIZE) {
-            return Err(archive::Damaged(anyhow!(
-                "the file sizes recorded in this archive add up to more than any disk can hold, \
-                 so the archive is damaged. Nothing was modified"
-            ))
-            .into());
-        }
-
-        let mut seen = HashSet::new();
-        for item in units.iter().flat_map(|u| &u.items) {
-            for part in item.path.iter() {
-                if let Some(why) = platform::name_problem(&part.to_string_lossy()) {
-                    bail!(
-                        "'{}' cannot be created at this location: {why}. The archive was not modified",
-                        item.path.display()
-                    );
-                }
-            }
-            if item.kind != Kind::Dir && !seen.insert(item.path.as_path()) {
-                bail!(
-                    "'{}' appears more than once in the archive; extraction refused",
-                    item.path.display()
-                );
-            }
-        }
+        check_units(&mut units, storage.original_len(), opened.tail_start, top)?;
         Ok(Self {
             storage,
             format_name: opened.name,
@@ -735,7 +960,147 @@ impl Job {
             started: false,
             case_clashes: Box::default(),
             only: None,
+            skip: false,
+            skipped: false,
+            found: Mutex::default(),
         })
+    }
+
+    /// Why no run may save this archive's damaged entries and go on, if
+    /// none may. Then damage stops it, as it does without being asked.
+    pub fn skip_refusal(&self) -> Option<&'static str> {
+        if self.is_stream() {
+            Some(
+                "a compressed tar is one stream that is checked whole before anything is \
+                 extracted, so damage in it stops the extraction while the archive is still \
+                 untouched, and there is never a damaged entry to save",
+            )
+        } else if self.format_name == archive::RAR {
+            Some("saving damaged entries is not available for RAR archives")
+        } else if self.encrypted() {
+            Some(
+                "the archive is encrypted, and in an encrypted entry a wrong password cannot be \
+                 told from damage",
+            )
+        } else {
+            None
+        }
+    }
+
+    /// Refuses what would keep a damaged entry from being saved under its
+    /// name plus [`DAMAGED_SUFFIX`]: another entry of that name, or anything
+    /// at it in `out`. With both ruled out before a run is allowed to save
+    /// one, the name is always free, nothing is ever replaced, and a file
+    /// found there later is the extraction's own.
+    pub(crate) fn check_damaged_names(&self, out: &Path) -> Result<()> {
+        let key = |p: &Path| fsutil::fold_name(&p.to_string_lossy());
+        let items = || self.units.iter().flat_map(|u| &u.items);
+        let mut taken = HashSet::new();
+        for item in items() {
+            for path in item.path.ancestors() {
+                if path.as_os_str().is_empty() || !taken.insert(key(path)) {
+                    break;
+                }
+            }
+        }
+        let look = out.exists();
+        // The list such a run leaves in the output folder must not be taken
+        // for an entry, or an entry for the list. A file of that name that
+        // is already in the output folder is no obstacle: the list then
+        // gets a name with a number (see [`write_damaged_list`]).
+        if taken.contains(&key(Path::new(DAMAGED_LIST))) {
+            bail!(
+                "the archive holds '{DAMAGED_LIST}', which is the name of the list an extraction \
+                 that goes past damaged entries leaves in the output folder, so damaged entries \
+                 cannot be saved in this extraction. Nothing was modified"
+            );
+        }
+        for item in items().filter(|i| i.kind == Kind::File) {
+            let saved = damaged_path(&item.path);
+            if taken.contains(&key(&saved)) {
+                bail!(
+                    "the archive holds '{}' as well as '{}', which is the name the second would \
+                     be saved under if it were damaged, so damaged entries cannot be saved in \
+                     this extraction. Nothing was modified",
+                    saved.display(),
+                    item.path.display()
+                );
+            }
+            if look && fs::symlink_metadata(out.join(&saved)).is_ok() {
+                bail!(
+                    "{} already exists, and '{}' would be saved under that name if it were \
+                     damaged. HatchZip does not replace a file it did not create. Move it or \
+                     choose another destination. Nothing was modified",
+                    out.join(&saved).display(),
+                    item.path.display()
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Lets this run save damaged entries and go on. Only
+    /// [`crate::session::skip_damaged`] calls it, once the journal says so.
+    pub(crate) fn allow_skip(&mut self) {
+        self.skip = true;
+        self.skipped = true;
+    }
+
+    /// Whether this run saves damaged entries and goes on.
+    pub fn skips_damaged(&self) -> bool {
+        self.skip
+    }
+
+    /// The damaged entries found since the last commit, in a fixed order.
+    fn take_found(&self) -> Vec<DamagedEntry> {
+        let mut found = std::mem::take(&mut *self.found.lock().unwrap_or_else(|e| e.into_inner()));
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        found
+    }
+
+    /// `reread_from` is where the second decoding of the entry began: see
+    /// [`DamagedEntry::reread_from`].
+    fn note_damaged(&self, item: &Item, saved: u64, why: Damage, reread_from: u64) {
+        self.found
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(DamagedEntry {
+                path: item.path.clone(),
+                size: item.size,
+                saved,
+                why,
+                reread_from,
+            });
+    }
+
+    /// Whether any unit left to do holds more than one entry with data, as
+    /// a solid 7z block does. There a run that goes past damage can lose
+    /// entries with nothing saved of them: see
+    /// [`crate::session::skip_damaged`].
+    pub fn has_solid_units(&self) -> bool {
+        self.units.iter().any(|u| {
+            let whole = self.decodable(u);
+            whole.items.iter().filter(|i| i.size > 0).count() > 1
+        })
+    }
+
+    /// Takes back what a sink saved of `unit`'s damaged entry, for a failure
+    /// that turned out not to be damage. The batch then fails like any
+    /// other, and nothing of it is committed.
+    fn forget_damaged(&self, unit: &Unit, out: &Path) {
+        let mut found = self.found.lock().unwrap_or_else(|e| e.into_inner());
+        found.retain(|d| {
+            let ours = unit.items.iter().any(|i| i.path == d.path);
+            if ours && d.saved > 0 {
+                let _ = fs::remove_file(damaged_path(&out.join(&d.path)));
+            }
+            !ours
+        });
+    }
+
+    /// [`Reads::gaps`] so far: see [`Watch::trusted`].
+    fn gaps(&self) -> u64 {
+        self.storage.reads().gaps.load(Ordering::Relaxed)
     }
 
     /// Limits a fresh job to the entries at `given` and everything inside
@@ -825,39 +1190,7 @@ impl Job {
     /// their names meet is known to keep them apart. Anywhere else they
     /// would be one file, and would race inside a parallel batch.
     pub(crate) fn check_case(&self, out: &Path) -> Result<()> {
-        let clashes = &self.case_clashes;
-        check_case_record(out, &clashes.recorded, clashes.recorded_beyond_ascii)?;
-        if let Some((a, b)) = clashes.beyond_ascii.as_ref().filter(|_| normalizes_names()) {
-            bail!(
-                "'{}' and '{}' differ only in case, and with characters outside ASCII this \
-                 system may treat them as one file on any volume; extraction refused. Extract \
-                 this archive with another program",
-                a.display(),
-                b.display()
-            );
-        }
-        let met_in = &clashes.met_in;
-        if met_in.len() > MAX_CASE_FOLDERS {
-            bail!(
-                "this archive has names that differ only in case in {} folders, more than \
-                 HatchZip can keep track of; extraction refused. Extract this archive with \
-                 another program",
-                met_in.len()
-            );
-        }
-        let folders = met_in.keys().map(PathBuf::as_path);
-        if let Some((met, nearest)) = first_not_apart(out, folders, keeps_case_apart) {
-            let (a, b) = &met_in[met];
-            bail!(
-                "'{}' and '{}' differ only in case, and {} is not known to keep such names \
-                 apart; extraction refused. Extract to a folder on a case-sensitive filesystem, \
-                 or with another program",
-                a.display(),
-                b.display(),
-                nearest.display()
-            );
-        }
-        Ok(())
+        self.case_clashes.check(out)
     }
 
     /// What a run has to record: see [`Journal::case_folders`].
@@ -883,99 +1216,7 @@ impl Job {
     /// entries it has extracted, and one an older release started on has to
     /// stay resumable and restorable.
     fn check_layout(&self) -> Result<CaseClashes> {
-        let key = |p: &Path| crate::fsutil::fold_name(&p.to_string_lossy());
-        let items = || self.units.iter().flat_map(|u| &u.items);
-        // Every file is first written under its name plus the suffix. An
-        // entry named so would share that name with another entry's file,
-        // and which of the two is lost would depend on timing.
-        if let Some(item) = items().find(|i| {
-            i.path
-                .iter()
-                .any(|c| c.to_string_lossy().to_lowercase().ends_with(PART_SUFFIX))
-        }) {
-            bail!(
-                "'{}' uses a name ending in {PART_SUFFIX}, which HatchZip gives a file while it \
-                 writes it, so extraction is refused. Extract this archive with another program. \
-                 Nothing was modified",
-                item.path.display()
-            );
-        }
-        // HatchZip keeps an extraction's progress in files named after the
-        // archive, and resumes from whatever it finds there. An archive that
-        // brought its own would have them trusted for an archive next to
-        // them, the person's or one it also holds.
-        if let Some((item, suffix)) = items().find_map(|i| {
-            i.path.iter().find_map(|c| {
-                let name = c.to_string_lossy().to_lowercase();
-                PROGRESS_SUFFIXES
-                    .into_iter()
-                    .find(|s| name.ends_with(*s))
-                    .map(|s| (i, s))
-            })
-        }) {
-            bail!(
-                "'{}' uses a name ending in {suffix}, which HatchZip gives the progress files of \
-                 an extraction, so extraction is refused. Extract this archive with another \
-                 program. Nothing was modified",
-                item.path.display()
-            );
-        }
-        // Every folder the extraction creates, with the first entry inside
-        // that needs it, or `None` if it has an entry of its own.
-        let mut folders: HashMap<&Path, Option<&Path>> = HashMap::new();
-        for item in items() {
-            if item.kind == Kind::Dir {
-                folders.insert(&item.path, None);
-            }
-            for parent in item.path.ancestors().skip(1) {
-                if parent.as_os_str().is_empty() {
-                    break;
-                }
-                folders.entry(parent).or_insert(Some(&item.path));
-            }
-        }
-        let files: HashSet<&Path> = items()
-            .filter(|i| i.kind == Kind::File)
-            .map(|i| i.path.as_path())
-            .collect();
-        for item in items() {
-            let what = match &item.kind {
-                Kind::Dir => continue,
-                Kind::File => "a file",
-                Kind::Symlink => "a symbolic link",
-                Kind::HardLink(_) => "a hard link",
-            };
-            match folders.get(item.path.as_path()) {
-                Some(None) => bail!(
-                    "'{}' is both {what} and a folder in the archive; extraction refused",
-                    item.path.display()
-                ),
-                Some(Some(inside)) => bail!(
-                    "'{}' is {what}, but '{}' requires a folder at that location; extraction \
-                     refused",
-                    item.path.display(),
-                    inside.display()
-                ),
-                None => {}
-            }
-            if let Kind::HardLink(target) = &item.kind
-                && !files.contains(target.as_path())
-            {
-                bail!(
-                    "hard link '{}' points to '{}', which is not a file in the archive; \
-                     extraction refused",
-                    item.path.display(),
-                    target.display()
-                );
-            }
-        }
-        let mut names: Vec<(String, &Path, bool)> = items()
-            .filter(|i| i.kind != Kind::Dir)
-            .map(|i| (key(&i.path), i.path.as_path(), true))
-            .chain(folders.keys().map(|f| (key(f), *f, false)))
-            .collect();
-        names.sort_unstable();
-        Ok(CaseClashes::of(&names))
+        check_layout(&self.units)
     }
 
     /// `Some(punch)` if holes punched in the archive give its space back.
@@ -1077,6 +1318,42 @@ impl Job {
         })
     }
 
+    /// What the solid blocks of at least `min` bytes of output say about
+    /// decoding them from the middle, in archive order. Only reads, and
+    /// changes nothing about how they are extracted.
+    ///
+    /// It reads the packed data of every LZMA2 block it reports on, which
+    /// for a large block takes as long as reading the block does. `stop` is
+    /// what bounds that: it is asked before every read (256 KiB at most),
+    /// and once it answers yes the block being read is reported as
+    /// [`Restarts::Partial`], as is every LZMA2 block after it. A caller
+    /// passes a time limit, a flag another thread sets, or both.
+    pub fn block_restarts(&self, min: u64, stop: &dyn Fn() -> bool) -> Vec<BlockRestarts> {
+        // The test suite ends the walk after a number of reads and leaves
+        // `stop` unasked: a time limit does not end it at the same place
+        // twice, and on a loaded machine could end it inside a small fixture.
+        let reads_allowed = test_knob("HATCHZIP_RESTART_READS");
+        let reads = std::cell::Cell::new(0);
+        let stop = || match reads_allowed {
+            Some(allowed) => reads.replace(reads.get() + 1) >= allowed,
+            None => stop(),
+        };
+        let mut budget = lzma2::Budget::default().until(&stop);
+        self.units
+            .iter()
+            .rev()
+            .filter(|u| u.size() >= min)
+            .filter_map(|u| self.format.restarts(u, &mut budget))
+            .collect()
+    }
+
+    /// [`block_restarts`](Self::block_restarts) for the blocks large enough
+    /// that freeing space inside them could matter: the size from which a
+    /// single file is streamed.
+    pub fn large_block_restarts(&self, stop: &dyn Fn() -> bool) -> Vec<BlockRestarts> {
+        self.block_restarts(stream_threshold(), stop)
+    }
+
     pub fn item_count(&self) -> usize {
         self.units.iter().map(|u| u.items.len()).sum()
     }
@@ -1122,54 +1399,20 @@ impl Job {
         self.stream_of(i)
     }
 
-    /// Bytes freed once `units[i]` is committed: everything from its start up
-    /// to whatever came after it.
-    fn span(&self, i: usize) -> u64 {
-        let end = if i == 0 {
-            self.top
-        } else {
-            self.units[i - 1].start
-        };
-        end - self.units[i].start
-    }
-
     /// Replays the extraction one unit at a time and returns `(peak, end)`:
     /// the most free space it ever consumes beyond what is free now, and how
     /// much it consumes once finished. `fresh` means the tail hasn't been
     /// saved yet; `reclaims` that freed archive space lands on the output's
     /// disk.
     pub fn space_needed(&self, fresh: bool, reclaims: bool) -> (u64, i128) {
-        let tail = self.storage.original_len().saturating_sub(self.tail_start) as i128;
-        let mut extra: i128 = if fresh { tail } else { 0 };
-        let mut peak = extra;
-        for (i, u) in self.units.iter().enumerate() {
-            let span = self.span(i) as i128;
-            if let Some(solid) = self.format.solid() {
-                let (rise, net) = self.solid_cost(i, solid.profile(), span, reclaims);
-                peak = peak.max(extra + rise);
-                extra += net;
-                continue;
-            }
-            if let Some(s) = self.streams(i, reclaims) {
-                let (rise, net) = self.stream_cost(i, &s, span, reclaims);
-                peak = peak.max(extra + rise);
-                extra += net;
-                continue;
-            }
-            let on_disk = on_disk(u) as i128;
-            peak = peak.max(extra + on_disk);
-            extra += on_disk;
-            if reclaims {
-                extra -= span;
-            }
-        }
-        if reclaims {
-            // Whatever precedes the first unit is deleted at the very end,
-            // along with the saved tail.
-            let stub = self.units.last().map_or(self.top, |u| u.start);
-            extra -= stub as i128 + tail;
-        }
-        (peak.max(0) as u64, extra)
+        let streamed = |i: usize, span: i128| match self.format.solid() {
+            Some(solid) => Some(self.solid_cost(i, solid.profile(), span, reclaims)),
+            None => self
+                .streams(i, reclaims)
+                .map(|s| self.stream_cost(i, &s, span, reclaims)),
+        };
+        let tail = self.storage.original_len().saturating_sub(self.tail_start);
+        replay(&self.units, self.top, tail, fresh, reclaims, streamed)
     }
 
     /// What streaming `units[i]` costs in free space: `(rise, net)`, the most
@@ -1296,7 +1539,10 @@ impl Job {
                     continue;
                 }
                 let dest = out.join(&item.path);
-                for p in [part_path(&dest), dest] {
+                // What a batch saved of a damaged entry is as uncommitted as
+                // its other files, and the entry is still in the archive.
+                let damaged = self.skipped.then(|| damaged_path(&dest));
+                for p in [part_path(&dest), dest].into_iter().chain(damaged) {
                     if let Ok(m) = fs::symlink_metadata(&p)
                         && m.is_file()
                     {
@@ -1315,8 +1561,13 @@ impl Job {
             return 0;
         };
         let dest = out.join(&item.path);
-        [part_path(&dest), dest]
+        // Only an extraction that was allowed to go past damage has left the
+        // entry under its `.damaged` name; in any other, a file there is not
+        // the run's.
+        let damaged = self.skipped.then(|| damaged_path(&dest));
+        [Some(part_path(&dest)), damaged, Some(dest)]
             .iter()
+            .flatten()
             .find_map(|p| fs::metadata(p).ok())
             .map_or(0, |m| {
                 (m.len().next_multiple_of(4096)).saturating_sub(r.written.next_multiple_of(4096))
@@ -1326,67 +1577,130 @@ impl Job {
     /// Reads every unit and lets the decoders check their checksums,
     /// writing nothing.
     pub fn verify(&self, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<()> {
-        let failures = if self.format.serial() {
-            self.verify_serial(on_bytes)?
-        } else {
-            self.verify_parallel(on_bytes)
-        };
-        if failures.is_empty() {
-            return Ok(());
+        match self.verify_all(on_bytes, false)? {
+            failures if failures.is_empty() => Ok(()),
+            failures => {
+                let all: Vec<String> = failures.into_iter().map(|(why, _)| why).collect();
+                Err(Self::damaged_units(&all))
+            }
         }
+    }
+
+    /// [`verify`](Self::verify) for a run that saves damaged entries and
+    /// goes on ([`crate::session::skip_damaged`]): the entries that fail,
+    /// each with why, if such a run gets past every one of them. A failure
+    /// it would stop at is an error here, as in [`verify`](Self::verify),
+    /// before anything is touched. A solid block is read on past an entry
+    /// that only fails its checksum, as the run does, and ends at one its
+    /// decoder fails at, which then says how many entries follow it there.
+    pub fn verify_skipping(&self, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<Vec<String>> {
+        let failures = self.verify_all(on_bytes, true)?;
+        let all: Vec<String> = failures.iter().map(|(why, _)| why.clone()).collect();
+        if failures.iter().all(|(_, damage)| *damage) {
+            Ok(all)
+        } else {
+            Err(Self::damaged_units(&all))
+        }
+    }
+
+    /// What fails to verify, and for each whether a run that goes past
+    /// damage (`skipping`) gets past it.
+    fn verify_all(
+        &self,
+        on_bytes: &(dyn Fn(u64) + Sync),
+        skipping: bool,
+    ) -> Result<Vec<(String, bool)>> {
+        let sink = || VerifySink {
+            on_bytes,
+            stop: None,
+            buf: vec![0; BUF_SIZE],
+            proof: None,
+            handed: 0,
+            found: skipping.then(Vec::new),
+            ahead: false,
+        };
+        if self.format.serial() {
+            // One worker walks every unit from the lowest up.
+            let mut worker = self.format.worker(1)?;
+            let mut sink = sink();
+            return Ok(self
+                .units
+                .iter()
+                .rev()
+                .flat_map(|u| self.verify_unit(&mut *worker, u, &mut sink))
+                .collect());
+        }
+        // As in the run itself: see [`Run::threads`].
+        let threads = match skipping {
+            true => 1,
+            false => threads_per_unit(self.units.len()),
+        };
+        Ok(self
+            .units
+            .par_iter()
+            .map_init(
+                || (self.format.worker(threads), sink()),
+                |(worker, sink), unit| match worker.as_mut() {
+                    Ok(w) => self.verify_unit(&mut **w, unit, sink),
+                    Err(e) => vec![(format!("{e:#}"), false)],
+                },
+            )
+            .flatten()
+            .collect())
+    }
+
+    fn damaged_units(failures: &[String]) -> anyhow::Error {
         let mut msg = format!("{} damaged:", failures.len());
         for f in failures.iter().take(10) {
             msg.push_str("\n  ");
             msg.push_str(f);
         }
-        Err(anyhow!(msg))
+        anyhow!(msg)
     }
 
-    /// One worker walks every unit from the lowest up.
-    fn verify_serial(&self, on_bytes: &(dyn Fn(u64) + Sync)) -> Result<Vec<String>> {
-        let mut worker = self.format.worker(1)?;
-        let mut sink = VerifySink {
-            on_bytes,
-            buf: vec![0; BUF_SIZE],
-        };
-        Ok(self
-            .units
-            .iter()
-            .rev()
-            .filter_map(|u| worker.extract(self.decodable(u), &mut sink).err())
-            .map(|e| format!("{e:#}"))
-            .collect())
-    }
-
-    fn verify_parallel(&self, on_bytes: &(dyn Fn(u64) + Sync)) -> Vec<String> {
-        let threads = threads_per_unit(self.units.len());
-        self.units
-            .par_iter()
-            .map_init(
-                || {
-                    (
-                        self.format.worker(threads),
-                        VerifySink {
-                            on_bytes,
-                            buf: vec![0; BUF_SIZE],
-                        },
-                    )
-                },
-                |(worker, sink), unit| {
-                    let mut run = || -> Result<()> {
-                        let w = worker.as_mut().map_err(|e| anyhow!("{e:#}"))?;
-                        w.extract(self.decodable(unit), sink)
-                    };
-                    run().err().map(|e| format!("{e:#}"))
-                },
-            )
-            .flatten()
-            .collect()
+    /// What failed to verify in `unit`, each with whether it is damaged
+    /// data and nothing else.
+    fn verify_unit(
+        &self,
+        worker: &mut dyn Worker,
+        unit: &Unit,
+        sink: &mut VerifySink,
+    ) -> Vec<(String, bool)> {
+        let whole = self.decodable(unit);
+        sink.begin(self.format.damage_proof(unit), worker.decodes_ahead(whole));
+        let result = worker.extract(whole, sink);
+        let handed = sink.handed;
+        let mut failed: Vec<(String, bool)> = sink
+            .found
+            .iter_mut()
+            .flat_map(|found| found.drain(..))
+            .map(|(_, why)| (why, true))
+            .collect();
+        match result {
+            Ok(()) => {}
+            Err(e) if is_skipped(&e) => {
+                let after = whole.items.iter().skip(handed);
+                let lost = after.filter(|i| i.size > 0).count();
+                if let (Some((why, _)), 1..) = (failed.last_mut(), lost) {
+                    let entries = if lost == 1 { "entry" } else { "entries" };
+                    why.push_str(&format!(
+                        " (the {lost} {entries} after it in its block cannot be decoded either)"
+                    ));
+                }
+            }
+            Err(e) => failed.push((format!("{e:#}"), sink.proof.is_some() && is_damage(&e))),
+        }
+        failed
     }
 }
 
 fn threads_per_unit(units: usize) -> u32 {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // The test suite sets the core count of the machines CI runs on, where
+    // a block's decoder threads report a failure differently.
+    let cores = test_knob("HATCHZIP_CORES").map_or_else(
+        || std::thread::available_parallelism().map_or(1, |n| n.get()),
+        |n| n as usize,
+    );
     let capped = if cfg!(target_os = "android") {
         cores.min(2)
     } else {
@@ -1396,16 +1710,351 @@ fn threads_per_unit(units: usize) -> u32 {
 }
 
 /// Added to a file's name while it is written.
-const PART_SUFFIX: &str = ".hatchzip-part";
+pub(crate) const PART_SUFFIX: &str = ".hatchzip-part";
 
 /// Added to an archive's name for its journal, saved tail and folder list,
 /// and to a split ZIP's `.zip` for its stub; see [`crate::journal::Paths`].
-const PROGRESS_SUFFIXES: [&str; 3] = [".hatchzip", ".hatchzip-tail", ".hatchzip-folders"];
+/// `.hatchzip-pack` is kept for the journal of a pack that removes its
+/// sources, so no archive can bring one along before that exists.
+pub(crate) const PROGRESS_SUFFIXES: [&str; 4] = [
+    ".hatchzip",
+    ".hatchzip-tail",
+    ".hatchzip-folders",
+    ".hatchzip-pack",
+];
 
 pub(crate) fn part_path(dest: &Path) -> PathBuf {
     let mut part = dest.as_os_str().to_owned();
     part.push(PART_SUFFIX);
     PathBuf::from(part)
+}
+
+/// Added to an entry's name for what decoded of it when its data is damaged
+/// and the run goes on: see [`crate::session::skip_damaged`].
+pub const DAMAGED_SUFFIX: &str = ".damaged";
+
+/// Where what decoded of a damaged entry is saved: never at `dest` itself,
+/// where it would pass for the entry.
+pub fn damaged_path(dest: &Path) -> PathBuf {
+    let mut damaged = dest.as_os_str().to_owned();
+    damaged.push(DAMAGED_SUFFIX);
+    PathBuf::from(damaged)
+}
+
+/// The list of its damaged entries that a run which went past any leaves in
+/// the output folder: once the journal is gone, nothing else records an
+/// entry nothing was saved of.
+pub const DAMAGED_LIST: &str = "hatchzip-damaged-entries.txt";
+
+/// What [`DAMAGED_LIST`] says for `journal`.
+fn damaged_list(journal: &Journal) -> String {
+    let archive = journal.parts.first().and_then(|(p, _)| p.file_name());
+    let archive = archive.unwrap_or_default().to_string_lossy();
+    let saved = journal.damaged.iter().filter(|d| d.saved > 0).count();
+    let left = match (journal.keep, saved) {
+        (true, _) => "The archive was kept and still holds every one of them as it was.",
+        (false, 0) => {
+            "Their data was removed from the archive with the rest, and nothing of them was saved."
+        }
+        (false, _) => {
+            "Their data was removed from the archive with the rest, so what is listed as saved \
+             here is all that is left of them."
+        }
+    };
+    let mut text = format!(
+        "Entries of {archive} that HatchZip did not extract whole (--skip-damaged).\n\
+         Their data did not decode, twice in the same way. What decoded of an entry is saved \
+         under its name plus {DAMAGED_SUFFIX}, never under its own name.\n{left}\n\n"
+    );
+    for d in &journal.damaged {
+        text.push_str(&d.line());
+        text.push('\n');
+    }
+    text
+}
+
+/// Leaves [`DAMAGED_LIST`] in `out` if `journal` records damaged entries,
+/// and returns where. Nothing was at that name when the run was allowed to
+/// go past damage, and nothing there is ever replaced: if the name is taken
+/// by now, the list goes under the next free one with a number. A list that
+/// is already there word for word is this extraction's own, from a run that
+/// stopped before its journal was removed.
+fn write_damaged_list(journal: &Journal, out: &Path) -> Result<Option<PathBuf>> {
+    if journal.damaged.is_empty() {
+        return Ok(None);
+    }
+    let text = damaged_list(journal);
+    let (stem, ext) = DAMAGED_LIST
+        .rsplit_once('.')
+        .unwrap_or((DAMAGED_LIST, "txt"));
+    for n in 1..100 {
+        let path = out.join(match n {
+            1 => DAMAGED_LIST.to_string(),
+            n => format!("{stem}-{n}.{ext}"),
+        });
+        match platform::create_new_no_follow(&path) {
+            Ok(mut file) => {
+                file.write_all(text.as_bytes())
+                    .and_then(|()| file.sync_all())
+                    .with_context(|| format!("writing {}", path.display()))?;
+                return Ok(Some(path));
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                let ours = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
+                    && fs::read(&path).is_ok_and(|there| there == text.as_bytes());
+                if ours {
+                    return Ok(Some(path));
+                }
+            }
+            Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
+        }
+    }
+    bail!(
+        "every name from {DAMAGED_LIST} to {stem}-99.{ext} is taken in {}",
+        out.display()
+    )
+}
+
+/// [`write_damaged_list`] for a restore, which ends an extraction without
+/// the list being what matters: where it cannot be written, there is none.
+pub(crate) fn leave_damaged_list(journal: &Journal, out: &Path) -> Option<PathBuf> {
+    write_damaged_list(journal, out).ok().flatten()
+}
+
+/// Whether `e` says an entry's data is damaged, and nothing else.
+pub fn is_damage(e: &anyhow::Error) -> bool {
+    fault_of(e).is_some()
+}
+
+/// How the entry `e` is about is damaged, if that is what `e` says.
+fn fault_of(e: &anyhow::Error) -> Option<Fault> {
+    e.chain()
+        .find_map(|c| c.downcast_ref::<DamagedData>())
+        .map(|d| d.fault)
+}
+
+impl From<Fault> for Damage {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Checksum | Fault::UnitChecksum => Self::Checksum,
+            Fault::Decode => Self::Decode,
+        }
+    }
+}
+
+/// One damaged entry of the unit being decoded: which of its entries, how
+/// it failed, and what had come out of it by then. Two passes over a unit
+/// that end with the same list failed at the same entries, in the same way,
+/// after the same bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Found {
+    index: usize,
+    fault: Fault,
+    bytes: u64,
+    crc: u32,
+}
+
+impl Found {
+    /// A link's target is read under a limit by one sink and whole by the
+    /// other, so only a file's bytes are compared.
+    fn of(index: usize, item: &Item, fault: Fault, tally: &Tally) -> Self {
+        let (bytes, crc) = match item.kind {
+            Kind::File => (tally.bytes, tally.sum()),
+            _ => (0, 0),
+        };
+        Self {
+            index,
+            fault,
+            bytes,
+            crc,
+        }
+    }
+}
+
+/// How much is asked of a decoder at a time where damage is gone past. A
+/// decoder that fails inside a read returns the failure and not what it had
+/// decoded in that read, so with [`BUF_SIZE`] up to a megabyte in front of
+/// the damage would be missing from what is saved. This keeps it to less
+/// than a kilobyte.
+const PIECE: usize = 1024;
+
+/// What a failed read of an entry's data with `left` of its bytes still to
+/// come says: damage only where [`archive::read_fault`] knows the failure
+/// for that, and a decoder failure only before the read that would end the
+/// entry. lzma-rust2 finds a damaged end of an LZMA2 chunk once it has put
+/// the chunk's last bytes in the caller's buffer, and then returns the
+/// failure in place of them, so in that read the entry may be whole and
+/// what was decoded of it is lost all the same. 7-Zip writes such an entry
+/// whole. Going past it would keep less, so the run stops there as it does
+/// on any other error, with nothing cut.
+///
+/// That holds for a decoder that fails where the damage is. One that
+/// decodes `ahead` ([`archive::Worker::decodes_ahead`]) fails in whatever
+/// entry is being read when it finds the damage, which may lie in a later
+/// entry, so how much of this one was left says nothing, and taking it into
+/// account would call the same damage damaged or not by the timing of the
+/// threads. Such a decoder only runs where damage is not gone past
+/// ([`Run::threads`]), so the run stops all the same; a run that goes past
+/// it decodes on one thread, which finds where it is.
+fn read_damage(e: io::Error, proof: Option<Proof>, left: u64, ahead: bool) -> anyhow::Error {
+    match proof.and_then(|proof| archive::read_fault(&e, proof)) {
+        Some(Fault::Decode) if left <= PIECE as u64 && !ahead => e.into(),
+        Some(fault) => DamagedData::of(e.into(), fault),
+        None => e.into(),
+    }
+}
+
+/// What [`fill`] read into its buffer, and how the reading ended.
+struct Filled {
+    len: usize,
+    /// The data is over.
+    ended: bool,
+    /// A read failed, after `len` bytes that are good.
+    failed: Option<io::Error>,
+}
+
+/// Reads `data` into `buf` in reads of at most `piece` bytes, until it is
+/// full, the data ends or a read fails. With `piece` as long as `buf` it is
+/// one read, as a sink does where it need not keep what came before a
+/// failure. Two sinks reading the same data with the same `piece` ask the
+/// decoder for the same bytes in the same order, so they meet a failure at
+/// the same byte.
+fn fill(data: &mut dyn Read, buf: &mut [u8], piece: usize) -> Filled {
+    let mut filled = Filled {
+        len: 0,
+        ended: false,
+        failed: None,
+    };
+    while filled.len < buf.len() {
+        let end = (filled.len + piece).min(buf.len());
+        match data.read(&mut buf[filled.len..end]) {
+            Ok(0) => filled.ended = true,
+            Ok(n) => filled.len += n,
+            Err(e) => filled.failed = Some(e),
+        }
+        if filled.ended || filled.failed.is_some() || piece >= buf.len() {
+            break;
+        }
+    }
+    filled
+}
+
+/// How much a sink has read of an entry, and the CRC-32 of it where that
+/// is needed: for the read back, and for comparing two passes over a unit.
+/// An extraction that does neither sums nothing, as before.
+#[derive(Default)]
+struct Tally {
+    bytes: u64,
+    crc: Option<crc32fast::Hasher>,
+}
+
+impl Tally {
+    fn new(summed: bool) -> Self {
+        Self {
+            bytes: 0,
+            crc: summed.then(crc32fast::Hasher::new),
+        }
+    }
+
+    fn add(&mut self, data: &[u8]) {
+        self.bytes += data.len() as u64;
+        if let Some(crc) = &mut self.crc {
+            crc.update(data);
+        }
+    }
+
+    /// The CRC-32 so far, or 0 where none is taken.
+    fn sum(&self) -> u32 {
+        self.crc.clone().map_or(0, crc32fast::Hasher::finalize)
+    }
+}
+
+/// What a sink returns once it has dealt with an entry whose decoder
+/// failed: the rest of the unit cannot be decoded, and [`Run::extract_unit`]
+/// takes it from there.
+#[derive(Debug)]
+struct Skipped;
+
+fn is_skipped(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.is::<Skipped>())
+}
+
+impl std::fmt::Display for Skipped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a damaged entry was saved as far as it decoded")
+    }
+}
+
+impl std::error::Error for Skipped {}
+
+/// Turns the part file of a damaged entry into `<name>.damaged`, holding
+/// what decoded of it, and notes it for the journal. Nothing was at that
+/// name when the run was allowed to save damaged entries, and nothing there
+/// is ever replaced. With nothing decoded, no file is left. Returns how many
+/// bytes were saved. `reread_from` is as in [`DamagedEntry::reread_from`].
+fn keep_damaged(
+    job: &Job,
+    item: &Item,
+    part: &Path,
+    dest: &Path,
+    fault: Fault,
+    reread_from: u64,
+) -> Result<u64> {
+    let saved = fs::symlink_metadata(part)
+        .with_context(|| format!("reading {}", part.display()))?
+        .len();
+    if saved == 0 {
+        fs::remove_file(part).with_context(|| format!("removing {}", part.display()))?;
+    } else {
+        let kept = damaged_path(dest);
+        if platform::SYNC_EACH_FILE {
+            // The journal is about to say these bytes are on disk.
+            platform::open_existing_no_follow(part)
+                .and_then(|f| f.sync_all())
+                .with_context(|| format!("flushing {}", part.display()))?;
+        }
+        platform::rename_no_replace(part, &kept).map_err(|e| {
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                anyhow!(
+                    "{} already exists, and HatchZip does not replace a file it did not create. \
+                     Move it, then run the extraction again",
+                    kept.display()
+                )
+            } else {
+                anyhow::Error::new(e).context(format!("saving {}", kept.display()))
+            }
+        })?;
+    }
+    job.note_damaged(item, saved, fault.into(), reread_from);
+    Ok(saved)
+}
+
+/// A decoding failure that reads like damage, met while part of the archive
+/// could not be read: a volume that is gone, or a read the system failed.
+/// Those bytes reach a decoder as zeros, which fail it exactly as damage
+/// does, so nothing is known about the entry. It is a failed read, with or
+/// without a run that goes past damage, and no longer says damage
+/// ([`is_damage`]).
+fn unreliable(e: anyhow::Error) -> anyhow::Error {
+    anyhow!("{e:#}").context(
+        "part of the archive could not be read while this entry was decoded, so this says \
+         nothing about the entry itself, and nothing was saved as damaged. Check that the \
+         archive, with every volume, is where it was and can be read, then run the command again",
+    )
+}
+
+/// The second decoding of a unit did not fail the way the one before did.
+fn not_the_same(what: &str, clean: bool) -> anyhow::Error {
+    let again = match clean {
+        true => "decoded without a fault",
+        false => "failed in another place or another way",
+    };
+    anyhow!(
+        "{what} failed to decode, then {again} when it was decoded a second time, so the two \
+         readings of the archive did not return the same bytes and nothing was saved as \
+         damaged. Nothing was cut. Run the command again; if this keeps happening, the drive, \
+         its connection or the computer's memory is unreliable"
+    )
 }
 
 /// Creates the part file a new file is first written to. Whatever is
@@ -1437,6 +2086,12 @@ fn open_part(dest: &Path, part: &Path, written: u64) -> Result<File> {
         // before committing. The point it journaled still holds.
         fs::rename(dest, part).with_context(|| format!("reopening {}", dest.display()))?;
     }
+    // A file that was finished, or failed its read back at the commit,
+    // already has its mode from the archive, which may not let its owner
+    // write. Finishing it sets the mode again.
+    if fs::symlink_metadata(part).is_ok_and(|m| m.is_file()) {
+        platform::unlock_file(part).with_context(|| format!("reopening {}", part.display()))?;
+    }
     let mut file = match platform::open_existing_no_follow(part) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => bail!(
@@ -1457,6 +2112,17 @@ fn open_part(dest: &Path, part: &Path, written: u64) -> Result<File> {
     Ok(file)
 }
 
+/// A streamed entry saved as damaged, in a run that stopped before its
+/// commit, goes back to being the part file its resume point describes.
+fn take_back_damaged(dest: &Path, part: &Path) -> Result<()> {
+    let damaged = damaged_path(dest);
+    let there = |p: &Path| fs::symlink_metadata(p).is_ok();
+    if !there(part) && !there(dest) && there(&damaged) {
+        fs::rename(&damaged, part).with_context(|| format!("reopening {}", damaged.display()))?;
+    }
+    Ok(())
+}
+
 /// A file of a compressed tar being written to its part file.
 struct OpenFile {
     item: Item,
@@ -1464,9 +2130,27 @@ struct OpenFile {
     part: PathBuf,
     file: File,
     written: u64,
+    /// Where the stretch not yet read back begins, and its checksum so far,
+    /// when the run reads its files back.
+    unread: Option<(u64, crc32fast::Hasher)>,
 }
 
 impl OpenFile {
+    /// The stretch written since the last resume point, for the read back.
+    fn unread(&self, part: bool) -> Option<Written> {
+        let (from, crc) = self.unread.as_ref()?;
+        Some(Written {
+            path: self.item.path.clone(),
+            at: if part { At::Part } else { At::Final },
+            from: *from,
+            len: self.written,
+            crc: crc.clone().finalize(),
+            // A tar's resume point holds no checksum of the open file.
+            head: None,
+            unreadable: !part && owner_cannot_read(&self.item),
+        })
+    }
+
     /// Gives the finished file its metadata and its real name.
     fn finish(self, sync_each: bool) -> Result<()> {
         if self.written != self.item.size {
@@ -1516,9 +2200,85 @@ pub struct Progress {
 }
 
 pub enum Outcome {
-    /// With a warning for the person if the folders could not be set.
-    Finished(Option<String>),
+    Finished(Finished),
     Paused,
+}
+
+/// How a completed extraction ended.
+pub struct Finished {
+    /// For the person, if the folders could not be set.
+    pub warning: Option<String>,
+    /// The entries that were damaged in the archive, which runs allowed to
+    /// ([`crate::session::skip_damaged`]) saved as far as they decoded
+    /// instead of stopping. Their archive bytes went with the rest, so an
+    /// extraction with any did not give back everything the archive listed.
+    pub damaged: Vec<DamagedEntry>,
+    /// Where the list of them was left, in the output folder
+    /// ([`DAMAGED_LIST`]). `None` with entries in `damaged` means it could
+    /// not be written, which `warning` then says.
+    pub list: Option<PathBuf>,
+}
+
+impl Finished {
+    /// Called once everything else is done and before the journal goes, so
+    /// a run stopped in between writes the list again.
+    fn of(journal: &Journal, warning: Option<String>, out: &Path) -> Self {
+        let (list, failed) = match write_damaged_list(journal, out) {
+            Ok(list) => (list, None),
+            // Every file is safe by now, so this stops nothing.
+            Err(e) => (
+                None,
+                Some(format!(
+                    "the list of the damaged entries could not be saved in the output folder: {e:#}"
+                )),
+            ),
+        };
+        let warning = match (warning, failed) {
+            (Some(a), Some(b)) => Some(format!("{a}. Also, {b}")),
+            (a, b) => a.or(b),
+        };
+        Self {
+            warning,
+            damaged: journal.damaged.clone(),
+            list,
+        }
+    }
+
+    /// Everything here as one text, for a front end that shows a warning
+    /// and nothing more specific. One that lists the damaged entries itself
+    /// shows `warning` instead.
+    pub fn notice(&self) -> Option<String> {
+        let Some(one) = self.damaged.first() else {
+            return self.warning.clone();
+        };
+        let path = one.path.display();
+        let saved = self.damaged.iter().filter(|d| d.saved > 0).count();
+        let mut text = match (self.damaged.len(), saved) {
+            (1, 0) => format!(
+                "'{path}' is damaged in the archive and was not extracted: nothing of it could \
+                 be decoded"
+            ),
+            (1, _) => format!(
+                "'{path}' is damaged in the archive and was not extracted whole: what decoded of \
+                 it is saved as '{}'",
+                damaged_path(&one.path).display()
+            ),
+            (n, 0) => format!(
+                "{n} entries are damaged in the archive and were not extracted, '{path}' among \
+                 them: nothing of them could be decoded"
+            ),
+            (n, saved) => format!(
+                "{n} entries are damaged in the archive and were not extracted whole, '{path}' \
+                 among them: what decoded of {saved} of them is saved under the entry's name \
+                 plus {DAMAGED_SUFFIX}"
+            ),
+        };
+        if let Some(w) = &self.warning {
+            text.push_str(". ");
+            text.push_str(w);
+        }
+        Some(text)
+    }
 }
 
 pub struct Run<'a> {
@@ -1529,6 +2289,41 @@ pub struct Run<'a> {
     pub progress: Progress,
     /// Free space the run must never eat into.
     pub keep_free: u64,
+}
+
+/// The part of a streamed file written since its last resume point, which
+/// is all of it the archive still holds: where it begins, the file's length
+/// now, the CRC-32 of the bytes between, and of the bytes before.
+#[derive(Default)]
+struct Stretch {
+    from: u64,
+    len: u64,
+    crc: crc32fast::Hasher,
+    head: u32,
+}
+
+impl Stretch {
+    fn after(point: &Resume) -> Self {
+        Self {
+            from: point.written,
+            len: point.written,
+            crc: crc32fast::Hasher::new(),
+            head: point.crc,
+        }
+    }
+
+    /// What is to be read back of it, at `at`.
+    fn written(&self, item: &Item, at: At, unreadable: bool) -> Written {
+        Written {
+            path: item.path.clone(),
+            at,
+            from: self.from,
+            len: self.len,
+            crc: self.crc.clone().finalize(),
+            head: (self.from > 0).then_some(self.head),
+            unreadable,
+        }
+    }
 }
 
 impl Run<'_> {
@@ -1566,25 +2361,25 @@ impl Run<'_> {
             if let Some(solid) = self.job.format.solid() {
                 let walk = solid.walk(self.job.resumed(next))?;
                 let what = describe(std::slice::from_ref(&self.job.units[next]));
-                let Some(links) = self
-                    .stream_solid(next, walk, reclaims, &out)
-                    .map_err(|e| out_of_space(e, &what))?
-                else {
+                let extracted = self.stream_solid(next, walk, reclaims, &out);
+                let Some(extracted) = extracted.map_err(|e| self.not_written(e, &what))? else {
                     return Ok(Outcome::Paused);
                 };
-                self.commit(next, next + 1, links, &out)?;
+                if !self.commit(next, next + 1, extracted, &out)? {
+                    return Ok(Outcome::Paused);
+                }
                 next += 1;
                 continue;
             }
             if let Some(stream) = self.stream_now(next, reclaims, &out)? {
                 let what = describe(std::slice::from_ref(&self.job.units[next]));
-                if !self
-                    .stream_unit(next, &stream, &out)
-                    .map_err(|e| out_of_space(e, &what))?
-                {
+                let extracted = self.stream_unit(next, &stream, &out);
+                let Some(extracted) = extracted.map_err(|e| self.not_written(e, &what))? else {
+                    return Ok(Outcome::Paused);
+                };
+                if !self.commit(next, next + 1, extracted, &out)? {
                     return Ok(Outcome::Paused);
                 }
-                self.commit(next, next + 1, Vec::new(), &out)?;
                 next += 1;
                 continue;
             }
@@ -1592,33 +2387,177 @@ impl Run<'_> {
             let batch = &self.job.units[next..end];
             let what = describe(batch);
 
-            let Some(links) = self
-                .extract_batch(batch, &out)
-                .map_err(|e| out_of_space(e, &what))?
-            else {
+            let extracted = self.extract_batch(batch, &out);
+            let Some(extracted) = extracted.map_err(|e| self.not_written(e, &what))? else {
                 return Ok(Outcome::Paused);
             };
-            self.commit(next, end, links, &out)?;
+            if !self.commit(next, end, extracted, &out)? {
+                return Ok(Outcome::Paused);
+            }
             next = end;
         }
 
         Ok(Outcome::Finished(self.finish(&out)?))
     }
 
+    /// Decodes `unit` into `sink`. In a run that may, an entry whose data is
+    /// damaged does not fail the batch: the sink saved what decoded of it
+    /// (see [`DiskSink::past`]). After an entry that only fails its
+    /// checksum the unit is decoded on, and every later entry is judged by
+    /// its own checksum. After one the decoder failed at nothing more comes
+    /// out of the unit, and what it holds after that entry is noted as lost.
+    ///
+    /// Before any of that stands, the unit is decoded a second time, writing
+    /// nothing, and has to fail at the same entries, in the same way, after
+    /// the same bytes. That catches a fault that does not repeat on a second
+    /// read. It does not catch one that does: the second pass reads through
+    /// the same system cache, which answers with whatever a bad read left in
+    /// it, and a drive may return the same wrong bytes every time.
+    fn extract_unit(
+        &self,
+        worker: &mut dyn Worker,
+        unit: &Unit,
+        sink: &mut DiskSink,
+    ) -> Result<()> {
+        let whole = self.job.decodable(unit);
+        let proof = self.job.format.damage_proof(unit);
+        sink.watch.begin(proof, worker.decodes_ahead(whole));
+        let ended = match worker.extract(whole, sink) {
+            Ok(()) => false,
+            Err(e) if is_skipped(&e) => true,
+            Err(e) => {
+                // Whatever was saved of this unit's entries before the
+                // failure goes with the batch, which is not committed.
+                self.job.forget_damaged(whole, sink.out);
+                return Err(e);
+            }
+        };
+        if sink.watch.found.is_empty() {
+            return Ok(());
+        }
+        let mut again = VerifySink {
+            on_bytes: &|_| {},
+            stop: Some(self.stop),
+            buf: vec![0; BUF_SIZE],
+            proof,
+            handed: 0,
+            found: Some(Vec::new()),
+            ahead: worker.decodes_ahead(whole),
+        };
+        let what = match whole.items.as_slice() {
+            [one] => format!("'{}'", one.path.display()),
+            items => format!("a block of {} entries", items.len()),
+        };
+        let confirmed = match worker.extract(whole, &mut again) {
+            Err(e) if !is_skipped(&e) => Err(e),
+            _ if !sink.watch.trusted() => Err(unreliable(anyhow!("{what} failed to decode"))),
+            _ => {
+                let seen: Vec<Found> = again.found.into_iter().flatten().map(|f| f.0).collect();
+                match seen == sink.watch.found {
+                    true => Ok(()),
+                    false => Err(not_the_same(&what, seen.is_empty())),
+                }
+            }
+        };
+        if let Err(e) = confirmed {
+            self.job.forget_damaged(whole, sink.out);
+            return Err(e);
+        }
+        if !ended {
+            return Ok(());
+        }
+        let selected = |i: &&Item| self.job.selection().is_none_or(|o| picks(o, &i.path));
+        let after = whole.items.iter().enumerate().skip(sink.watch.handed);
+        for (index, item) in after.filter(|(_, i)| selected(i)) {
+            match item.kind {
+                Kind::Dir => {}
+                // An empty file has no data to lose: it is made as always.
+                Kind::File if item.size == 0 => sink
+                    .write(index, item, &mut io::empty())
+                    .with_context(|| format!("extracting '{}'", item.path.display()))?,
+                _ => self.job.note_damaged(item, 0, Damage::AfterDamage, 0),
+            }
+        }
+        Ok(())
+    }
+
+    /// How many threads a worker may decode one unit of a batch of `units`
+    /// on. A run that goes past damage decodes each unit on one: a decoder
+    /// spread over several reports a failure as soon as any of them meets
+    /// it, which can be before the entries in front of the damage are out,
+    /// and not at the same byte twice.
+    fn threads(&self, units: usize) -> u32 {
+        match self.job.skip {
+            true => 1,
+            false => threads_per_unit(units),
+        }
+    }
+
+    /// Whether the files this run writes are read back before the archive
+    /// bytes they came from are freed. A kept archive frees nothing, so it
+    /// still holds whatever a file turns out not to.
+    fn reads_back(&self) -> bool {
+        !self.journal.keep && !no_read_back()
+    }
+
+    /// What a read back is told besides the file it reads.
+    fn checking<'a>(&'a self, out: &'a Path) -> Checking<'a> {
+        Checking {
+            out,
+            stop: self.stop,
+            restorable: self.journal.resume.is_none(),
+        }
+    }
+
+    /// An error from extracting `what`, before any commit: says so when the
+    /// disk filled up or antivirus software refused a file.
+    fn not_written(&self, e: anyhow::Error, what: &str) -> anyhow::Error {
+        blocked(out_of_space(e, what), what, self.journal.resume.is_none())
+    }
+
     /// Commits `units[start..end]`, all extracted, and truncates the archive
-    /// behind them.
-    fn commit(&mut self, start: usize, end: usize, links: Vec<Link>, out: &Path) -> Result<()> {
+    /// behind them. Returns `false` if a stop request interrupted the read
+    /// back: nothing is claimed then, and the next run does the batch again.
+    fn commit(
+        &mut self,
+        start: usize,
+        end: usize,
+        extracted: Extracted,
+        out: &Path,
+    ) -> Result<bool> {
+        let Extracted { links, written } = extracted;
         let batch = &self.job.units[start..end];
+        let damaged = self.job.take_found();
         // Skip per-batch fsync barriers when keeping the archive intact.
         if !self.journal.keep {
+            // The journal must never claim a file that a power cut could still
+            // take back, since its archive bytes are about to be truncated.
             platform::sync_batch(out).context("flushing extracted files to disk")?;
             if platform::SYNC_EACH_FILE {
-                let dirs: HashSet<PathBuf> = batch
+                // Links are only recorded here and made at the end, so their
+                // folders may not exist yet. A folder the batch created through
+                // its files' paths was itself made inside another one, whose
+                // entry for it must reach the disk too: a power cut would
+                // otherwise lose the folder with every file the journal is
+                // about to claim. Walk up to the output folder, as the
+                // streaming points already do.
+                let mut dirs: HashSet<PathBuf> = HashSet::new();
+                // An entry lost to damage wrote nothing, so the folder it would
+                // have gone into may not be there.
+                let lost = |it: &&Item| damaged.iter().any(|d| d.saved == 0 && d.path == it.path);
+                for it in batch
                     .iter()
                     .flat_map(|u| &u.items)
                     .filter(|it| matches!(it.kind, Kind::File | Kind::Dir))
-                    .filter_map(|it| out.join(&it.path).parent().map(Path::to_path_buf))
-                    .collect();
+                    .filter(|it| !lost(it))
+                {
+                    for parent in out.join(&it.path).ancestors().skip(1) {
+                        dirs.insert(parent.to_path_buf());
+                        if parent == out {
+                            break;
+                        }
+                    }
+                }
                 for d in &dirs {
                     fsutil::sync_dir(d)?;
                 }
@@ -1628,18 +2567,65 @@ impl Run<'_> {
 
         // Other programs on the computer, antivirus software above all, can
         // remove a file after it is written. Claiming one in the journal
-        // would shorten the archive behind the only copy left. A streamed
-        // unit with a resume point is skipped: some of its archive is
-        // already freed, so some of its output may have no other copy, and
-        // a rerun resumes past it.
-        if self.journal.resume.is_none() {
-            remove_after_extract(batch, out);
-            verify_extracted(batch, out)?;
+        // would shorten the archive behind the only copy left.
+        meddle_written(out, &written);
+        // A damaged entry nothing was saved of left no file to look at.
+        let lost: HashSet<&Path> = damaged
+            .iter()
+            .filter(|d| d.saved == 0)
+            .map(|d| d.path.as_path())
+            .collect();
+        let files = || {
+            let items = batch.iter().flat_map(|u| &u.items);
+            items.filter(|i| i.kind == Kind::File && !lost.contains(i.path.as_path()))
+        };
+        // The read back below looks at every file it reads, so the batch is
+        // only gone through here when it leaves one out: a kept archive is
+        // not read back at all. A streamed unit with a resume point is
+        // skipped: some of its archive is already freed, so some of its
+        // output may have no other copy, and a rerun resumes past it.
+        if self.journal.resume.is_none() && written.len() != files().count() {
+            // There the knob goes by the batch. Never both: twice would
+            // undo a replacement.
+            if written.is_empty() {
+                for item in files() {
+                    let saved = damaged.iter().any(|d| d.path == item.path);
+                    match saved {
+                        true => meddle(out, &damaged_path(&item.path)),
+                        false => meddle(out, &item.path),
+                    }
+                }
+            }
+            verify_batch(batch, out, &damaged)?;
+        }
+        if self.journal.damaged.len() + damaged.len() > MAX_DAMAGED {
+            bail!(
+                "more than {MAX_DAMAGED} entries of this archive are damaged, more than HatchZip \
+                 keeps track of, so the extraction stops here. Run `hatchzip restore` to get \
+                 what is left back as an archive"
+            );
+        }
+        // What this run wrote and has not read back yet: every file of an
+        // ordinary batch, and of a streamed unit whatever came after its
+        // last resume point, which is all of it the archive still holds.
+        // This is the last step before the journal claims the batch and the
+        // archive is cut behind it. Files that several threads wrote are
+        // read by as many; a stream, or a format decoded on one thread,
+        // wrote one file after the other and is read back the same way, so
+        // that a disk is never asked for more files at once than it was
+        // given.
+        let together = !self.job.format.serial() && self.job.format.solid().is_none();
+        match read_back(&written, self.checking(out), together) {
+            Err(e) if is_interrupt(&e) => return Ok(false),
+            done => done?,
         }
 
         let new_len = batch.last().expect("batches are never empty").start;
         self.journal.committed_len = new_len;
         self.journal.links.extend(links);
+        // Claimed with the batch, in the same write: from here on the
+        // journal is the only record that these entries did not come out.
+        self.journal.damaged.extend(damaged);
         // A streamed unit's point is spent once the unit itself is claimed;
         // both change in the same atomic write.
         self.journal.resume = None;
@@ -1649,14 +2635,14 @@ impl Run<'_> {
         crash_point("after-journal");
 
         if self.journal.keep {
-            return Ok(());
+            return Ok(true);
         }
         self.job
             .storage
             .set_len(new_len)
             .context("shrinking the archive")?;
         (self.progress.on_commit)(new_len);
-        Ok(())
+        Ok(true)
     }
 
     /// Whether `units[i]` is extracted by streaming: always if it is half
@@ -1684,15 +2670,87 @@ impl Run<'_> {
     }
 
     /// Extracts the one file of `units[i]` while freeing the archive bytes
-    /// behind it. Returns false if a stop request interrupted it; the last
+    /// behind it. Returns `None` if a stop request interrupted it; the last
     /// resume point stays in the journal and the next run continues there.
     ///
     /// The order at every point is what makes a crash harmless: the output
-    /// up to the point is flushed, then the point is journaled, and only then
-    /// is the archive punched, never past the byte the point restarts in. A
-    /// crash before the journal write leaves the previous point in force,
-    /// and everything it needs is still in the archive.
-    fn stream_unit(&mut self, i: usize, stream: &Stream, out: &Path) -> Result<bool> {
+    /// up to the point is flushed and read back, then the point is
+    /// journaled, and only then is the archive punched, never past the byte
+    /// the point restarts in. A crash before the journal write leaves the
+    /// previous point in force, and everything it needs is still in the
+    /// archive.
+    fn stream_unit(&mut self, i: usize, stream: &Stream, out: &Path) -> Result<Option<Extracted>> {
+        let gaps = self.job.gaps();
+        let mut stretch = Stretch::default();
+        let e = match self.stream_once(i, stream, out, &mut stretch, false) {
+            Err(e) if is_damage(&e) => e,
+            done => return done,
+        };
+        if self.job.gaps() != gaps {
+            return Err(unreliable(e));
+        }
+        // Only in a run that may, and for a unit whose format vouches that
+        // such a failure is damage.
+        let vouched = self.job.format.damage_proof(&self.job.units[i]).is_some();
+        let (true, true, Some(fault)) = (self.job.skip, vouched, fault_of(&e)) else {
+            return Err(e);
+        };
+        // Data that reads as damaged is decoded once more before the entry
+        // is given up on, from the last resume point, since nothing before
+        // it is left in the archive. It has to fail the same way after the
+        // same bytes (see [`Run::extract_unit`] for what that does and does
+        // not rule out). If it decodes this time, it is extracted like any
+        // other entry.
+        let failed = (stretch.len, stretch.crc.clone().finalize());
+        let item = self.job.units[i].items[0].clone();
+        let again = match self.stream_once(i, stream, out, &mut stretch, true) {
+            Err(e) if is_damage(&e) => e,
+            done => return done,
+        };
+        let what = || format!("extracting '{}'", item.path.display());
+        let dest = out.join(&item.path);
+        let part = part_path(&dest);
+        let same = fault_of(&again) == Some(fault)
+            && failed == (stretch.len, stretch.crc.clone().finalize());
+        if self.job.gaps() != gaps || !same {
+            if self.journal.resume.is_none() {
+                // Nothing was punched yet, so the next run starts this file
+                // over.
+                let _ = fs::remove_file(&part);
+            }
+            return Err(match same {
+                true => unreliable(again),
+                false => not_the_same(&format!("'{}'", item.path.display()), false),
+            });
+        }
+        // What decoded is in the part file, and the bytes it came from may
+        // already be freed. It is kept, never under the entry's name, and
+        // the unit commits like any other.
+        let saved =
+            keep_damaged(&self.job, &item, &part, &dest, fault, stretch.from).with_context(what)?;
+        // The read back holds the file against what was counted and summed
+        // as it was written.
+        let written =
+            (self.reads_back() && saved > 0).then(|| stretch.written(&item, At::Damaged, false));
+        Ok(Some(Extracted {
+            links: Vec::new(),
+            written: written.into_iter().collect(),
+        }))
+    }
+
+    /// [`stream_unit`](Self::stream_unit), from the unit's last resume point.
+    /// `stretch` is left as the output stood when this returned. With
+    /// `keep`, the part file of an entry that fails as damaged is left
+    /// where it is even if nothing of the entry was freed yet: it is what
+    /// there is to save.
+    fn stream_once(
+        &mut self,
+        i: usize,
+        stream: &Stream,
+        out: &Path,
+        stretch: &mut Stretch,
+        keep: bool,
+    ) -> Result<Option<Extracted>> {
         let unit_start = self.job.units[i].start;
         let item = self.job.units[i].items[0].clone();
         let dest = out.join(&item.path);
@@ -1709,13 +2767,17 @@ impl Run<'_> {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).with_context(what)?;
         }
+        if self.job.skipped && !started_here {
+            take_back_damaged(&dest, &part).with_context(what)?;
+        }
         // Opened before anything below may delete it: if something is in the
         // way of a new part file, it is not ours to remove.
         let file = open_part(&dest, &part, at.written).with_context(what)?;
         let result = self
-            .stream_file(&item, stream, at, file, &dest, &part, out)
+            .stream_file(&item, stream, at, file, &dest, &part, out, stretch)
             .with_context(what);
-        if result.is_err() && started_here && self.journal.resume.is_none() {
+        let kept = keep && result.as_ref().is_err_and(is_damage);
+        if result.is_err() && started_here && self.journal.resume.is_none() && !kept {
             // Nothing was punched yet, so the next run starts this file over.
             let _ = fs::remove_file(&part);
         }
@@ -1732,7 +2794,40 @@ impl Run<'_> {
         dest: &Path,
         part: &Path,
         out: &Path,
-    ) -> Result<bool> {
+        stretch: &mut Stretch,
+    ) -> Result<Option<Extracted>> {
+        let reads_back = self.reads_back();
+        *stretch = Stretch::after(&at);
+        // What the part file holds up to the point is the only copy of it,
+        // and the run is about to add to it. If another program replaced or
+        // changed the file since, going on would commit its bytes with the
+        // rest of the entry behind them, so they are compared with the
+        // checksum the point holds before anything is written.
+        if reads_back && at.written > 0 {
+            let mut buf = vec![0; BUF_SIZE];
+            match crc_of_start(&mut file, at.written, &mut buf, self.stop) {
+                Ok(crc) if crc == at.crc => {}
+                Ok(_) => bail!(
+                    "the {} bytes of it extracted so far are not as this extraction left them: \
+                     another program changed the file, or the disk did not store it correctly. \
+                     The archive data behind them is already released, so they cannot be \
+                     extracted again, and nothing more was cut. Put the file back as it was at \
+                     {}, then run the same command again. If it cannot be put back, running \
+                     with HATCHZIP_NO_READ_BACK=1 set finishes the entry with the changed \
+                     bytes left in it",
+                    at.written,
+                    part.display()
+                ),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(None),
+                Err(e) => {
+                    return Err(e).context(format!(
+                        "reading the {} bytes of it extracted so far",
+                        at.written
+                    ));
+                }
+            }
+            file.seek(SeekFrom::Start(at.written))?;
+        }
         let window = match stream.codec {
             Codec::Stored => Vec::new(),
             Codec::Deflate => read_window(&mut file, at.written)?,
@@ -1749,20 +2844,28 @@ impl Run<'_> {
         let mut buf = vec![0; BUF_SIZE];
         loop {
             if self.stop.load(Ordering::Relaxed) {
-                return Ok(false);
+                return Ok(None);
             }
             let n = decoder.read(&mut buf)?;
             if n == 0 {
                 break;
             }
-            written += n as u64;
-            if written > item.size {
-                bail!("it is larger than the archive records");
+            // What fits in the size the archive records is written before
+            // a longer entry is refused, so nothing that decoded within it
+            // is left out of what is saved.
+            let fits = (item.size - written).min(n as u64) as usize;
+            file.write_all(&buf[..fits])?;
+            crc.update(&buf[..fits]);
+            stretch.crc.update(&buf[..fits]);
+            written += fits as u64;
+            stretch.len = written;
+            (self.progress.on_bytes)(fits as u64);
+            since_point += fits as u64;
+            if fits < n {
+                return Err(DamagedData::because(
+                    "it is larger than the archive records",
+                ));
             }
-            file.write_all(&buf[..n])?;
-            crc.update(&buf[..n]);
-            (self.progress.on_bytes)(n as u64);
-            since_point += n as u64;
 
             if since_point < step || written == item.size {
                 continue;
@@ -1776,7 +2879,16 @@ impl Run<'_> {
                         crc: crc.clone().finalize(),
                         stream: None,
                     };
-                    punching = self.save_point(&file, part, out, point, stream, punching)?;
+                    let since = std::mem::replace(stretch, Stretch::after(&point));
+                    let since = reads_back.then(|| since.written(item, At::Part, false));
+                    punching =
+                        match self.save_point(&file, part, out, point, stream, punching, since) {
+                            Ok(punching) => punching,
+                            // A stop request during the read back: the point
+                            // before this one stays in force.
+                            Err(e) if is_interrupt(&e) => return Ok(None),
+                            Err(e) => return Err(e),
+                        };
                     since_point = 0;
                     self.ensure_room(out, &what, item.size - written, punching)?;
                 }
@@ -1800,12 +2912,16 @@ impl Run<'_> {
             }
         }
         if written != item.size {
-            bail!("it is smaller than the archive records");
+            return Err(DamagedData::because(
+                "it is smaller than the archive records",
+            ));
         }
         if let Some(expected) = stream.crc
             && crc.finalize() != expected
         {
-            bail!("its data is damaged (CRC mismatch)");
+            return Err(DamagedData::checksum(
+                "its data does not match its checksum (CRC mismatch)",
+            ));
         }
         if let Some(t) = item.mtime {
             file.set_modified(t)?;
@@ -1817,11 +2933,18 @@ impl Run<'_> {
         // while the journal still holds the last point; `open_part` takes it
         // back as the part file.
         fs::rename(part, dest)?;
-        Ok(true)
+        let written = reads_back.then(|| stretch.written(item, At::Final, owner_cannot_read(item)));
+        Ok(Some(Extracted {
+            links: Vec::new(),
+            written: written.into_iter().collect(),
+        }))
     }
 
     /// Makes `point` the one a crash resumes from, then frees the archive
-    /// bytes it no longer needs. Returns whether to keep punching.
+    /// bytes it no longer needs. Returns whether to keep punching. `stretch`
+    /// is the output written since the last point, which those bytes decode
+    /// to: it is read back before the point claims it.
+    #[allow(clippy::too_many_arguments)]
     fn save_point(
         &mut self,
         file: &File,
@@ -1830,6 +2953,7 @@ impl Run<'_> {
         point: Resume,
         stream: &Stream,
         punching: Option<Punch>,
+        stretch: Option<Written>,
     ) -> Result<Option<Punch>> {
         file.sync_all()
             .context("flushing the extracted file to disk")?;
@@ -1844,6 +2968,11 @@ impl Run<'_> {
             dir = d.parent();
         }
         crash_point("stream-after-sync");
+
+        if let Some(w) = &stretch {
+            meddle_written(out, std::slice::from_ref(w));
+            w.read_back(&self.checking(out), &mut vec![0; BUF_SIZE])?;
+        }
 
         self.journal.resume = Some(point.clone());
         self.journal.save(&self.paths)?;
@@ -1885,9 +3014,12 @@ impl Run<'_> {
         mut walk: Box<dyn SolidWalker>,
         reclaims: bool,
         out: &Path,
-    ) -> Result<Option<Vec<Link>>> {
+    ) -> Result<Option<Extracted>> {
         let unit = self.job.units[i].start;
         let step = stream_step();
+        let reads_back = self.reads_back();
+        // Files finished since the last point, to read back at the next.
+        let mut written = Vec::new();
         // With the output on another disk, freeing the archive's space
         // doesn't help it, and the space check didn't count on it.
         let mut punching = self.job.punch_support().filter(|_| reclaims);
@@ -1956,6 +3088,7 @@ impl Run<'_> {
                                 part,
                                 file,
                                 written: done,
+                                unread: reads_back.then(|| (done, crc32fast::Hasher::new())),
                             });
                         }
                     }
@@ -1968,6 +3101,9 @@ impl Run<'_> {
                     f.file
                         .write_all(bytes)
                         .with_context(|| format!("extracting '{}'", f.item.path.display()))?;
+                    if let Some((_, crc)) = &mut f.unread {
+                        crc.update(bytes);
+                    }
                     let n = bytes.len() as u64;
                     f.written += n;
                     since_point += n;
@@ -2006,8 +3142,10 @@ impl Run<'_> {
                     let pad = f.item.size.next_multiple_of(4096) - f.item.size;
                     let path = f.item.path.clone();
                     let parent = f.dest.parent().map(Path::to_path_buf);
+                    let whole = f.unread(false);
                     f.finish(platform::SYNC_EACH_FILE && !self.journal.keep)
                         .with_context(|| format!("extracting '{}'", path.display()))?;
+                    written.extend(whole);
                     dirs.extend(parent);
                     since_point += pad;
                     left = left.saturating_sub(pad);
@@ -2022,7 +3160,8 @@ impl Run<'_> {
                     }
                     let mut point = walk.point()?;
                     point.unit = unit;
-                    punching = self.solid_point(
+                    written.extend(open.as_ref().and_then(|f| f.unread(true)));
+                    punching = match self.solid_point(
                         point,
                         open.as_ref(),
                         &mut links,
@@ -2030,7 +3169,22 @@ impl Run<'_> {
                         out,
                         punching,
                         &mut punched,
-                    )?;
+                        &written,
+                    ) {
+                        Ok(punching) => punching,
+                        // A stop request during the read back: the point
+                        // before this one stays in force.
+                        Err(e) if is_interrupt(&e) => return Ok(None),
+                        Err(e) => return Err(e),
+                    };
+                    // The point claims all of it, and the archive bytes
+                    // behind it are gone.
+                    written.clear();
+                    if let Some(f) = &mut open
+                        && f.unread.is_some()
+                    {
+                        f.unread = Some((f.written, crc32fast::Hasher::new()));
+                    }
                     since_point = 0;
                     checked = 0;
                     self.ensure_room(out, "the archive", left, punching)?;
@@ -2041,11 +3195,13 @@ impl Run<'_> {
         if open.is_some() {
             bail!("the tar stream ended inside a file");
         }
-        Ok(Some(links))
+        Ok(Some(Extracted { links, written }))
     }
 
     /// Makes `point` the one a crash resumes from, then frees the archive
-    /// bytes before it. Returns whether to keep punching.
+    /// bytes before it. Returns whether to keep punching. `written` is what
+    /// those bytes decode to, the output since the last point, which is read
+    /// back before the point claims it.
     #[allow(clippy::too_many_arguments)]
     fn solid_point(
         &mut self,
@@ -2056,6 +3212,7 @@ impl Run<'_> {
         out: &Path,
         punching: Option<Punch>,
         punched: &mut u64,
+        written: &[Written],
     ) -> Result<Option<Punch>> {
         if !self.journal.keep {
             if let Some(f) = open {
@@ -2086,6 +3243,10 @@ impl Run<'_> {
         }
         dirs.clear();
         crash_point("stream-after-sync");
+
+        meddle_written(out, written);
+        // One thread wrote these files, one after the other.
+        read_back(written, self.checking(out), false)?;
 
         let byte = point.bit / 8;
         self.journal.links.append(links);
@@ -2185,9 +3346,10 @@ impl Run<'_> {
 
     /// Returns `None` if a stop request interrupted the batch. Nothing in the
     /// archive has been touched at that point, so the batch simply reruns.
-    fn extract_batch(&self, batch: &[Unit], out: &Path) -> Result<Option<Vec<Link>>> {
+    fn extract_batch(&self, batch: &[Unit], out: &Path) -> Result<Option<Extracted>> {
         let on_bytes = &*self.progress.on_bytes;
         let sync_each = platform::SYNC_EACH_FILE && !self.journal.keep;
+        let reads_back = self.reads_back();
         if self.job.format.serial() || (cfg!(target_os = "android") && self.job.format_name == "7z") {
             let mut sink = DiskSink {
                 out,
@@ -2195,8 +3357,10 @@ impl Run<'_> {
                 on_bytes,
                 buf: vec![0; BUF_SIZE],
                 links: Vec::new(),
+                written: reads_back.then(Vec::new),
                 only: self.job.selection(),
                 sync_each,
+                watch: Watch::over(&self.job),
             };
             let mut worker = self
                 .job
@@ -2206,7 +3370,7 @@ impl Run<'_> {
             // Lowest first for serial formats (RAR); highest first keeps in-place order on sequential 7z.
             if self.job.format.serial() {
                 for unit in batch.iter().rev() {
-                    match worker.extract(self.job.decodable(unit), &mut sink) {
+                    match self.extract_unit(&mut *worker, unit, &mut sink) {
                         Ok(()) => {}
                         Err(e) if is_interrupt(&e) => return Ok(None),
                         Err(e) => return Err(e),
@@ -2214,17 +3378,20 @@ impl Run<'_> {
                 }
             } else {
                 for unit in batch {
-                    match worker.extract(self.job.decodable(unit), &mut sink) {
+                    match self.extract_unit(&mut *worker, unit, &mut sink) {
                         Ok(()) => {}
                         Err(e) if is_interrupt(&e) => return Ok(None),
                         Err(e) => return Err(e),
                     }
                 }
             }
-            return Ok(Some(sink.links));
+            return Ok(Some(Extracted {
+                links: sink.links,
+                written: sink.written.unwrap_or_default(),
+            }));
         }
-        let threads = threads_per_unit(batch.len());
-        let results: Vec<Result<Vec<Link>>> = batch
+        let threads = self.threads(batch.len());
+        let results: Vec<Result<Extracted>> = batch
             .par_iter()
             .map_init(
                 || {
@@ -2234,8 +3401,10 @@ impl Run<'_> {
                         on_bytes,
                         buf: vec![0; BUF_SIZE],
                         links: Vec::new(),
+                        written: reads_back.then(Vec::new),
                         only: self.job.selection(),
                         sync_each,
+                        watch: Watch::over(&self.job),
                     };
                     (self.job.format.worker(threads), sink)
                 },
@@ -2243,33 +3412,44 @@ impl Run<'_> {
                     let w = worker
                         .as_mut()
                         .map_err(|e| anyhow!("opening the archive: {e:#}"))?;
-                    w.extract(self.job.decodable(unit), sink)?;
-                    Ok(std::mem::take(&mut sink.links))
+                    self.extract_unit(&mut **w, unit, sink)?;
+                    Ok(Extracted {
+                        links: std::mem::take(&mut sink.links),
+                        written: sink
+                            .written
+                            .as_mut()
+                            .map(std::mem::take)
+                            .unwrap_or_default(),
+                    })
                 },
             )
             .collect();
 
-        let mut links = Vec::new();
+        let mut all = Extracted::default();
         let mut interrupted = false;
         for r in results {
             match r {
-                Ok(l) => links.extend(l),
+                Ok(e) => {
+                    all.links.extend(e.links);
+                    all.written.extend(e.written);
+                }
                 Err(e) if is_interrupt(&e) => interrupted = true,
                 Err(e) => return Err(e),
             }
         }
-        Ok((!interrupted).then_some(links))
+        Ok((!interrupted).then_some(all))
     }
 
-    fn finish(mut self, out: &Path) -> Result<Option<String>> {
+    fn finish(mut self, out: &Path) -> Result<Finished> {
         make_links_and_settle(&mut self.journal, &self.paths, out)?;
         // Last, since every file, link and put-back file changes its
         // folder's time.
         let warning = set_folders(&self.journal, &self.paths, out)?;
+        let done = Finished::of(&self.journal, warning, out);
         if self.journal.keep {
             // The archive stays as it was; only the progress files go.
             self.paths.remove()?;
-            return Ok(warning);
+            return Ok(done);
         }
         let Self { job, paths, .. } = self;
         let Job {
@@ -2283,7 +3463,7 @@ impl Run<'_> {
         // first entry. The saved index goes with it.
         storage.remove()?;
         paths.remove()?;
-        Ok(warning)
+        Ok(done)
     }
 }
 
@@ -2300,71 +3480,589 @@ fn verify_extracted(batch: &[Unit], out: &Path) -> Result<()> {
         if item.kind != Kind::File {
             continue;
         }
-        let dest = out.join(&item.path);
-        // Never follows a link: what matters is what sits at the name.
-        let meta = match fs::symlink_metadata(&dest) {
-            Ok(meta) => meta,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => bail!(
-                "'{}' disappeared while it was extracted. Antivirus software sometimes removes \
-                 files as they are written. The archive still holds it ({} bytes), so running \
-                 the same command again extracts it",
-                item.path.display(),
-                item.size
-            ),
-            Err(e) => {
-                return Err(e).with_context(|| {
-                    format!("checking '{}' after extracting it", item.path.display())
-                });
-            }
+        // Only gone through with no resume point in force, which is also
+        // when `restore` takes the archive.
+        let file = OnDisk {
+            name: &item.path,
+            at: &out.join(&item.path),
+            from: 0,
+            len: item.size,
+            part: false,
+            restorable: true,
         };
-        if !meta.is_file() {
+        file.check()?;
+    }
+    Ok(())
+}
+
+/// [`verify_extracted`] for a batch that went past the entries in `damaged`.
+/// Those have no file under their own name. What was saved of each is
+/// checked the same way: once the batch commits there is no other copy of
+/// that either.
+fn verify_batch(batch: &[Unit], out: &Path, damaged: &[DamagedEntry]) -> Result<()> {
+    if damaged.is_empty() {
+        return verify_extracted(batch, out);
+    }
+    let passed: HashSet<&Path> = damaged.iter().map(|d| d.path.as_path()).collect();
+    let whole: Vec<Unit> = batch
+        .iter()
+        .map(|u| {
+            let mut u = u.clone();
+            u.items.retain(|i| !passed.contains(i.path.as_path()));
+            u
+        })
+        .collect();
+    verify_extracted(&whole, out)?;
+    for d in damaged.iter().filter(|d| d.saved > 0) {
+        let kept = damaged_path(&out.join(&d.path));
+        if !fs::symlink_metadata(&kept).is_ok_and(|m| m.is_file() && m.len() == d.saved) {
             bail!(
-                "'{}' is no longer a file after it was extracted, but the archive has a file \
-                 there. The archive still holds it, so move what is in its place away and run \
-                 the same command again",
-                item.path.display()
-            );
-        }
-        if meta.len() != item.size {
-            bail!(
-                "'{}' changed while it was extracted: the archive records {} bytes, but the \
-                 file has {}. The archive still holds it, so move it away and run the same \
-                 command again",
-                item.path.display(),
-                item.size,
-                meta.len()
+                "'{}' is damaged in the archive and what decoded of it was saved as {}, but that \
+                 file disappeared or changed before it was recorded. Antivirus software \
+                 sometimes removes files as they are written. The archive still holds the \
+                 entry, so running the same command again saves it again",
+                d.path.display(),
+                kept.display()
             );
         }
     }
     Ok(())
 }
 
-/// Lets the test suite remove an extracted file between the batch reaching
-/// the disk and the journal claiming it, as antivirus software might.
-fn remove_after_extract(batch: &[Unit], out: &Path) {
+/// What a read back is told besides the file it reads.
+#[derive(Clone, Copy)]
+struct Checking<'a> {
+    out: &'a Path,
+    /// A stop request ends a long read early, with an error that
+    /// [`is_interrupt`] knows.
+    stop: &'a AtomicBool,
+    /// Whether `restore` takes the archive as it is now. It refuses one
+    /// with a resume point in force, so a message names it only when not.
+    restorable: bool,
+}
+
+/// What a run wrote for an entry, as it should be on disk when the archive
+/// bytes it came from are about to be freed.
+struct OnDisk<'a> {
+    /// The entry, as the archive names it.
+    name: &'a Path,
+    at: &'a Path,
+    /// Where the part of it the archive still holds begins, so 0 for a file
+    /// a rerun extracts whole. What came before was freed at an earlier
+    /// resume point: a rerun can only continue the file, and only if it is
+    /// in place.
+    from: u64,
+    len: u64,
+    /// Whether it is under another name than its own: still being written,
+    /// or what decoded of a damaged entry. `len` is then what was written,
+    /// not what the archive records.
+    part: bool,
+    restorable: bool,
+}
+
+/// What to do about a file antivirus software took or refused. Never to
+/// switch the protection off, and never only to look away: someone who does
+/// not trust the archive needs a way back as well.
+fn if_trusted(restorable: bool) -> String {
+    let mut advice = "If you trust this archive, allow the file or exclude the output folder in \
+                      your antivirus software, then run the same command again"
+        .to_string();
+    if restorable {
+        advice.push_str(
+            ". If you do not, `hatchzip restore` makes what is left a normal archive again",
+        );
+    }
+    advice
+}
+
+/// The way out when a file fails its read back run after run: the archive
+/// becomes a normal one again, and a kept archive is never cut, so nothing
+/// depends on reading its files back.
+fn if_it_persists(restorable: bool) -> &'static str {
+    match restorable {
+        true => {
+            ". If it keeps happening, `hatchzip restore` makes what is left a normal archive \
+             again, which `--keep-archive` then extracts without cutting anything"
+        }
+        false => "",
+    }
+}
+
+impl OnDisk<'_> {
+    /// What the archive still holds of it, for a message.
+    fn held(&self) -> String {
+        match (self.from, self.part) {
+            (0, true) => "The archive still holds it".to_string(),
+            (0, false) => format!("The archive still holds it ({} bytes)", self.len),
+            (from, _) => format!("The archive still holds everything past byte {from} of it"),
+        }
+    }
+
+    /// For a file with freed bytes behind it that is gone or unusable.
+    fn released(&self) -> String {
+        format!(
+            "The archive data behind the {} bytes at its start is already released, so it \
+             cannot be extracted again from there. Put the file back as it was at {}, then run \
+             the same command again",
+            self.from,
+            self.at.display()
+        )
+    }
+
+    /// The file is not there. Nothing here knows who took it, so the
+    /// message says what usually does.
+    fn gone(&self) -> anyhow::Error {
+        let name = self.name.display();
+        let cause = "Antivirus software sometimes removes or quarantines files as they are \
+                     written";
+        if self.from > 0 {
+            return anyhow!(
+                "'{name}' disappeared while it was extracted, and nothing more was cut. {cause}, \
+                 and a quarantine can give it back. {}",
+                self.released()
+            );
+        }
+        anyhow!(
+            "'{name}' disappeared while it was extracted. {cause}. {}, and nothing more was \
+             cut. {}",
+            self.held(),
+            if_trusted(self.restorable)
+        )
+    }
+
+    /// The file could not be looked at, opened or read.
+    fn unread(&self, e: io::Error) -> anyhow::Error {
+        self.report(platform::unread_cause(&e), e)
+    }
+
+    /// What to say about `e`, which the system gave for `cause`.
+    fn report(&self, cause: platform::Unread, e: io::Error) -> anyhow::Error {
+        let name = self.name.display();
+        let again = match self.from {
+            0 => "Run the same command again to extract it again".to_string(),
+            from => format!("Run the same command again to go on from byte {from} of it"),
+        };
+        let report = match cause {
+            platform::Unread::Removed => return self.gone(),
+            platform::Unread::Blocked if self.from > 0 => format!(
+                "'{name}' was blocked by antivirus software while it was extracted, so it could \
+                 not be read back, and nothing more was cut. The archive data behind the {} \
+                 bytes at its start is already released, so the file at {} is the only copy of \
+                 them. {}",
+                self.from,
+                self.at.display(),
+                if_trusted(false)
+            ),
+            platform::Unread::Blocked => format!(
+                "'{name}' was blocked by antivirus software after it was extracted, so it could \
+                 not be read back. {}, and nothing more was cut. {}",
+                self.held(),
+                if_trusted(self.restorable)
+            ),
+            platform::Unread::Held => format!(
+                "'{name}' could not be read back after it was extracted, because another \
+                 program has the file open. Nothing more was cut from the archive. {again}{}",
+                if_it_persists(self.restorable)
+            ),
+            platform::Unread::Other => format!(
+                "'{name}' could not be read back after it was extracted, so nothing more was \
+                 cut from the archive. {again}{}",
+                if_it_persists(self.restorable)
+            ),
+        };
+        anyhow::Error::new(e).context(Explained(report))
+    }
+
+    /// Checks that what is at the path is what the run wrote: there, a file
+    /// and not a link, and `len` bytes long.
+    fn check(&self) -> Result<()> {
+        let name = self.name.display();
+        let (from, len) = (self.from, self.len);
+        // Never follows a link: what matters is what sits at the name.
+        let meta = match fs::symlink_metadata(self.at) {
+            Ok(meta) => meta,
+            Err(e) => return Err(self.unread(e)),
+        };
+        if !meta.is_file() {
+            let what = format!("'{name}' is no longer a file after it was extracted");
+            if from > 0 {
+                bail!("{what}. {}", self.released());
+            }
+            bail!(
+                "{what}, but the archive has a file there. The archive still holds it, so move \
+                 what is in its place away and run the same command again"
+            );
+        }
+        if meta.len() != len {
+            let what = match self.part {
+                true => format!("{len} bytes of it were written"),
+                false => format!("the archive records {len} bytes"),
+            };
+            let what = format!(
+                "'{name}' changed while it was extracted: {what}, but the file has {}",
+                meta.len()
+            );
+            if from == 0 {
+                bail!(
+                    "{what}. The archive still holds it, so move it away and run the same \
+                     command again"
+                );
+            }
+            if meta.len() < from {
+                bail!("{what}. {}", self.released());
+            }
+            bail!(
+                "{what}. The archive still holds everything past byte {from} of it, so run the \
+                 same command again to extract that part again"
+            );
+        }
+        Ok(())
+    }
+}
+
+/// The report of a file that could not be read back or written, put in
+/// front of the system's own error, so that nothing further up explains the
+/// same failure a second time.
+#[derive(Debug)]
+struct Explained(String);
+
+impl std::fmt::Display for Explained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// An error from writing `what` that antivirus software caused, which
+/// Windows reports with codes of its own: Microsoft Defender gave one while
+/// a file was being finished, when it was tried. Nothing of the batch is
+/// claimed, so the archive still holds it.
+fn blocked(e: anyhow::Error, what: &str, restorable: bool) -> anyhow::Error {
+    let refused = |io: &io::Error| platform::unread_cause(io) == platform::Unread::Blocked;
+    blocked_if(refused, e, what, restorable)
+}
+
+/// [`blocked`], with `refused` telling which errors are a scanner's.
+fn blocked_if(
+    refused: impl Fn(&io::Error) -> bool,
+    e: anyhow::Error,
+    what: &str,
+    restorable: bool,
+) -> anyhow::Error {
+    let by_antivirus = e
+        .chain()
+        .filter_map(|c| c.downcast_ref::<io::Error>())
+        .any(refused);
+    if !by_antivirus || e.downcast_ref::<Explained>().is_some() {
+        return e;
+    }
+    e.context(Explained(format!(
+        "antivirus software stopped {what} from being extracted, and nothing more was cut from \
+         the archive. {}",
+        if_trusted(restorable)
+    )))
+}
+
+/// The name a file a run wrote is under when it is read back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    /// Its own, as the archive names it.
+    Final,
+    /// Its part name, as a streamed file has at a resume point.
+    Part,
+    /// Its name plus [`DAMAGED_SUFFIX`]: what decoded of a damaged entry,
+    /// which a run that goes past damage is about to keep as the only copy.
+    /// It is read back like any other file, against the bytes that were
+    /// written to it.
+    Damaged,
+}
+
+/// What a batch or a stream hands to its commit.
+#[derive(Default)]
+struct Extracted {
+    links: Vec<Link>,
+    /// What the run wrote and has not read back yet. Empty when it doesn't
+    /// read back; see [`Run::reads_back`].
+    written: Vec<Written>,
+}
+
+/// A file as a run wrote it, or the stretch of a streamed one since its last
+/// resume point: what must still be at its path when the archive bytes it
+/// was decoded from are freed. The checksum is of the bytes handed to the
+/// file, taken as they were written, so reading them back needs nothing from
+/// the archive. CRC-32 is what the tree already has and the formats
+/// themselves rely on; it tells a file that was removed, replaced or stored
+/// wrongly from the one written, and is no defence against a file crafted to
+/// match.
+struct Written {
+    /// As the archive names it, relative to the output folder.
+    path: PathBuf,
+    /// The name it is under right now.
+    at: At,
+    /// Where the bytes to read back begin. What comes before was read back
+    /// at an earlier point, and its archive bytes are freed.
+    from: u64,
+    /// The file's length now.
+    len: u64,
+    /// CRC-32 of the bytes from `from` to `len`.
+    crc: u32,
+    /// CRC-32 of the bytes before `from`, where the resume point in force
+    /// holds one: a streamed ZIP entry's does, a compressed tar's does not.
+    /// They are not read back, since nothing could extract them again, but
+    /// when the stretch after them does not match, this tells a file that
+    /// was replaced from one that changed past the point only.
+    head: Option<u32>,
+    /// The archive gives the file a mode its owner can't read with, so
+    /// opening it may be refused. Its length is still checked.
+    unreadable: bool,
+}
+
+/// Whether the mode the archive gives `item` keeps its owner from opening
+/// the file again, which only some systems apply.
+fn owner_cannot_read(item: &Item) -> bool {
+    platform::mode_hides(item.mode)
+}
+
+/// `HATCHZIP_NO_READ_BACK=1` switches the read back off, in release builds
+/// too: files are then only checked for being there with their length, as
+/// for a kept archive. It is for finding out whether the read back is what
+/// stops or slows a run, not an option, so no front end offers it.
+fn no_read_back() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("HATCHZIP_NO_READ_BACK").is_some_and(|v| v == "1"))
+}
+
+/// CRC-32 of `file` from its start up to byte `len`, or of all of it if it
+/// is shorter, read the way a read back reads. A stop request ends it with
+/// [`io::ErrorKind::Interrupted`].
+fn crc_of_start(file: &mut File, len: u64, buf: &mut [u8], stop: &AtomicBool) -> io::Result<u32> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut crc = crc32fast::Hasher::new();
+    let mut left = len;
+    while left > 0 {
+        if stop.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let want = left.min(buf.len() as u64) as usize;
+        match platform::read_back_read(file, &mut buf[..want]) {
+            Ok(0) => break,
+            Ok(n) => {
+                crc.update(&buf[..n]);
+                left -= n as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(crc.finalize())
+}
+
+impl Written {
+    /// Where it is right now, relative to the output folder.
+    fn on_disk(&self) -> PathBuf {
+        match self.at {
+            At::Final => self.path.clone(),
+            At::Part => part_path(&self.path),
+            At::Damaged => damaged_path(&self.path),
+        }
+    }
+
+    fn at(&self, out: &Path) -> PathBuf {
+        out.join(self.on_disk())
+    }
+
+    /// Reads the file from its path, not through the handle that wrote it,
+    /// which would still reach a file that was removed or replaced. Right
+    /// after the flush these bytes usually come from the system's cache, so
+    /// this shows what the system holds at that name, not what the medium
+    /// would return after a restart.
+    ///
+    /// Another program that has the file open or locked for a moment is
+    /// waited for, where a system refuses a read for that. A stop request
+    /// ends the read with an error [`is_interrupt`] knows, and nothing is
+    /// claimed. The bytes read are not reported as progress: the progress
+    /// callback counts output towards the archive's total, which they are
+    /// not.
+    fn read_back(&self, checking: &Checking, buf: &mut [u8]) -> Result<()> {
+        let at = self.at(checking.out);
+        // A damaged entry is only ever on disk as its `.damaged` file, so
+        // that is the name a person can look for.
+        let shown = match self.at {
+            At::Damaged => self.on_disk(),
+            At::Final | At::Part => self.path.clone(),
+        };
+        let name = shown.display();
+        let on_disk = OnDisk {
+            name: &shown,
+            at: &at,
+            from: self.from,
+            len: self.len,
+            part: self.at != At::Final,
+            restorable: checking.restorable,
+        };
+        on_disk.check()?;
+        let mut file = match platform::read_back_open(&at) {
+            Ok(file) => file,
+            Err(e) if self.unreadable && e.kind() == io::ErrorKind::PermissionDenied => {
+                return Ok(());
+            }
+            Err(e) => return Err(on_disk.unread(e)),
+        };
+        file.seek(SeekFrom::Start(self.from))
+            .map_err(|e| on_disk.unread(e))?;
+        let mut crc = crc32fast::Hasher::new();
+        let mut read = 0u64;
+        loop {
+            if checking.stop.load(Ordering::Relaxed) {
+                return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+            }
+            match platform::read_back_read(&mut file, buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    read += n as u64;
+                    crc.update(&buf[..n]);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(on_disk.unread(e)),
+            }
+        }
+        if read == self.len - self.from && crc.finalize() == self.crc {
+            return Ok(());
+        }
+        let what = format!(
+            "'{name}' does not read back as it was written: another program changed it, or the \
+             disk did not store it correctly"
+        );
+        let from = self.from;
+        if from == 0 {
+            bail!(
+                "{what}. The archive still holds it, and nothing more was cut, so run the same \
+                 command again to extract it again{}",
+                if_it_persists(checking.restorable)
+            );
+        }
+        // Only the bytes past the point were compared. Whether the ones
+        // before it are still what was written decides what a rerun can do,
+        // so they are looked at now, where there is a checksum to go by.
+        let start = match self.head {
+            Some(expected) => match crc_of_start(&mut file, from, buf, checking.stop) {
+                Ok(crc) => Some(crc == expected),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e.into()),
+                Err(_) => None,
+            },
+            None => None,
+        };
+        match start {
+            Some(true) => bail!(
+                "{what}. It differs past byte {from}, which the archive still holds, and the \
+                 {from} bytes before that are as they were written. Nothing more was cut, so \
+                 run the same command again to extract that part again"
+            ),
+            Some(false) => bail!(
+                "{what}. The {from} bytes at its start differ as well, and the archive data \
+                 behind them is already released, so they cannot be extracted again. Nothing \
+                 more was cut. Put the file back as it was at {}, then run the same command \
+                 again",
+                at.display()
+            ),
+            None => bail!(
+                "{what}. The archive still holds everything past byte {from} of it, and the \
+                 {from} bytes before that were not compared. Nothing more was cut, so run the \
+                 same command again to extract the part past byte {from} again"
+            ),
+        }
+    }
+}
+
+/// Reads back every file of `written`, on as many threads as wrote them
+/// when `together`, otherwise one after the other. Any that fails stops the
+/// run before the journal claims it.
+fn read_back(written: &[Written], checking: Checking, together: bool) -> Result<()> {
+    if together {
+        return written
+            .par_iter()
+            .try_for_each_init(|| vec![0; BUF_SIZE], |buf, w| w.read_back(&checking, buf));
+    }
+    if written.is_empty() {
+        return Ok(());
+    }
+    let mut buf = vec![0; BUF_SIZE];
+    written
+        .iter()
+        .try_for_each(|w| w.read_back(&checking, &mut buf))
+}
+
+/// Hands every file of `written` to [`meddle`], in a debug build.
+fn meddle_written(out: &Path, written: &[Written]) {
     if !cfg!(debug_assertions) {
         return;
     }
-    let Ok(rel) = std::env::var("HATCHZIP_REMOVE_AFTER_EXTRACT") else {
+    for w in written {
+        meddle(out, &w.on_disk());
+    }
+}
+
+/// Lets the test suite remove, shorten or replace a file the run wrote,
+/// between it reaching the disk and the check before the journal claims it,
+/// as antivirus software or a failing disk might. The file is named as it
+/// is on disk at that moment, relative to the output folder, so a streamed
+/// file has its part name at a resume point and its own at the commit.
+/// `HATCHZIP_CHANGE_AFTER` lets it pass that many checks before.
+fn meddle(out: &Path, on_disk: &Path) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let at = &out.join(on_disk);
+    let named = |how: &&str| {
+        std::env::var_os(format!("HATCHZIP_{how}_AFTER_EXTRACT"))
+            .is_some_and(|path| Path::new(&path) == on_disk)
+    };
+    let Some(how) = ["REMOVE", "TRUNCATE", "REPLACE"].into_iter().find(named) else {
         return;
     };
-    let rel = Path::new(&rel);
-    let extracted = batch
-        .iter()
-        .flat_map(|u| &u.items)
-        .any(|item| item.kind == Kind::File && item.path == rel);
-    if extracted {
-        let _ = fs::remove_file(out.join(rel));
+    static PASSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if PASSED.fetch_add(1, Ordering::Relaxed) < test_knob("HATCHZIP_CHANGE_AFTER").unwrap_or(0) {
+        return;
+    }
+    match how {
+        "REMOVE" => {
+            let _ = fs::remove_file(at);
+        }
+        "TRUNCATE" => {
+            if let Ok(file) = fs::OpenOptions::new().write(true).open(at)
+                && let Ok(meta) = file.metadata()
+            {
+                let _ = file.set_len(meta.len().saturating_sub(1));
+            }
+        }
+        _ => {
+            // Another file of the same length at the name, differing in
+            // its last byte only, so nothing but its content tells them
+            // apart. The run may still hold the original open, which a
+            // rename gets past on every system.
+            let Ok(mut data) = fs::read(at) else {
+                return;
+            };
+            let Some(last) = data.last_mut() else {
+                return;
+            };
+            *last = !*last;
+            let aside = at.with_extension("hatchzip-test-aside");
+            if fs::rename(at, &aside).is_ok() {
+                let _ = fs::write(at, data);
+                let _ = fs::remove_file(aside);
+            }
+        }
     }
 }
 
 /// A run that crashed after deleting the archive but before cleaning up only
-/// has its links and side files left to deal with. Returns a warning for the
-/// person if the folders could not be set.
-pub fn finish_orphaned(journal: &mut Journal, paths: &Paths) -> Result<Option<String>> {
+/// has its links and side files left to deal with; `session::open` hands
+/// one over only once every entry is journaled as extracted.
+pub fn finish_orphaned(journal: &mut Journal, paths: &Paths) -> Result<Finished> {
     let out = journal.output.clone();
     make_links_and_settle(journal, paths, &out)?;
     let warning = set_folders(journal, paths, &out)?;
+    let done = Finished::of(journal, warning, &out);
     // The final commit was interrupted before the archive was removed, and
     // all of it is free to go now. A kept archive stays.
     if journal.done && !journal.keep {
@@ -2378,7 +4076,7 @@ pub fn finish_orphaned(journal: &mut Journal, paths: &Paths) -> Result<Option<St
         }
     }
     paths.remove()?;
-    Ok(warning)
+    Ok(done)
 }
 
 /// Makes the links and puts the replaced files back, unless an earlier run
@@ -2531,19 +4229,103 @@ struct DiskSink<'a> {
     on_bytes: &'a (dyn Fn(u64) + Sync),
     buf: Vec<u8>,
     links: Vec<Link>,
+    /// Every file written, with its checksum, when the run reads its files
+    /// back before the commit.
+    written: Option<Vec<Written>>,
     /// The selection, if only some entries are extracted.
     only: Option<&'a [PathBuf]>,
     sync_each: bool,
+    watch: Watch<'a>,
+}
+
+/// What a sink needs to tell damaged data from every other failure, and to
+/// save a damaged entry and go on in a run that may.
+struct Watch<'a> {
+    job: &'a Job,
+    /// [`Reads::gaps`] when the batch began.
+    gaps: u64,
+    /// What a failure to decode the unit being extracted proves, if it can
+    /// only mean its data is damaged ([`Format::damage_proof`]).
+    proof: Option<Proof>,
+    /// How many of that unit's entries the decoder has handed over.
+    handed: usize,
+    /// The entries of that unit the sink went past as damaged.
+    found: Vec<Found>,
+    /// The worker decodes that unit ahead of the entry being read
+    /// ([`read_damage`]).
+    ahead: bool,
+}
+
+impl<'a> Watch<'a> {
+    fn over(job: &'a Job) -> Self {
+        Self {
+            job,
+            gaps: job.gaps(),
+            proof: None,
+            handed: 0,
+            found: Vec::new(),
+            ahead: false,
+        }
+    }
+
+    /// Starts on the next unit, whose format says `proof` of it, and which
+    /// the worker decodes `ahead` or not.
+    fn begin(&mut self, proof: Option<Proof>, ahead: bool) {
+        self.proof = proof;
+        self.handed = 0;
+        self.found.clear();
+        self.ahead = ahead;
+    }
+
+    /// A failed read of an entry's data with `left` of its bytes still to
+    /// come: see [`read_damage`].
+    fn unread(&self, e: io::Error, left: u64) -> anyhow::Error {
+        read_damage(e, self.proof, left, self.ahead)
+    }
+
+    /// Data that decoded to something other than the archive records.
+    fn mismatch(&self, why: &'static str) -> anyhow::Error {
+        if self.proof.is_some() {
+            DamagedData::because(why)
+        } else {
+            anyhow!(why)
+        }
+    }
+
+    /// How the entry is damaged, if `e` is damage this run saves and goes
+    /// on from.
+    fn skips(&self, e: &anyhow::Error) -> Option<Fault> {
+        match self.job.skip && self.proof.is_some() {
+            true => fault_of(e),
+            false => None,
+        }
+    }
+
+    /// Whether every read of the archive since the batch began returned
+    /// what the archive holds. A volume that went missing reads as zeros,
+    /// which fail a checksum exactly as damage does; cutting the archive
+    /// on that would destroy data that is fine.
+    fn trusted(&self) -> bool {
+        self.job.gaps() == self.gaps
+    }
 }
 
 impl Sink for DiskSink<'_> {
     fn item(&mut self, item: &Item, data: &mut dyn Read) -> Result<()> {
+        let index = self.watch.handed;
+        self.watch.handed += 1;
         if self.only.is_some_and(|o| !picks(o, &item.path)) {
-            return self
-                .skip(data)
-                .with_context(|| format!("reading past '{}'", item.path.display()));
+            let mut tally = Tally::new(self.watch.job.skip);
+            return match self.skip(item, data, &mut tally) {
+                Ok(()) => Ok(()),
+                // Nothing of an entry left out is saved or listed, but it
+                // decides like any other whether the block goes on.
+                Err(e) => self
+                    .past(index, item, e, &tally, |_| Ok(()))
+                    .with_context(|| format!("reading past '{}'", item.path.display())),
+            };
         }
-        self.write(item, data)
+        self.write(index, item, data)
             .with_context(|| format!("extracting '{}'", item.path.display()))
     }
 }
@@ -2551,19 +4333,61 @@ impl Sink for DiskSink<'_> {
 impl DiskSink<'_> {
     /// Reads an entry left out of the selection to its end, so the decoder
     /// still checks it and reaches the next one, and writes nothing.
-    fn skip(&mut self, data: &mut dyn Read) -> Result<()> {
+    fn skip(&mut self, item: &Item, data: &mut dyn Read, tally: &mut Tally) -> Result<()> {
+        let piece = self.piece();
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(io::Error::from(io::ErrorKind::Interrupted).into());
             }
-            if data.read(&mut self.buf)? == 0 {
+            let read = fill(data, &mut self.buf, piece);
+            tally.add(&self.buf[..read.len]);
+            if let Some(e) = read.failed {
+                let left = item.size.saturating_sub(tally.bytes);
+                return Err(self.watch.unread(e, left));
+            }
+            if read.ended {
                 return Ok(());
             }
         }
     }
 
-    fn write(&mut self, item: &Item, data: &mut dyn Read) -> Result<()> {
+    /// See [`PIECE`].
+    fn piece(&self) -> usize {
+        match self.watch.job.skip {
+            true => PIECE,
+            false => self.buf.len(),
+        }
+    }
+
+    /// What to do about `e`, which stopped the data of `item`, the unit's
+    /// entry `index`, after `tally`. In a run that may, damaged data is no
+    /// failure: `save` keeps what there is of the entry. The unit then goes
+    /// on if its decoder is whole, and ends with [`Skipped`] if not.
+    fn past(
+        &mut self,
+        index: usize,
+        item: &Item,
+        e: anyhow::Error,
+        tally: &Tally,
+        save: impl FnOnce(Fault) -> Result<()>,
+    ) -> Result<()> {
+        if is_damage(&e) && !self.watch.trusted() {
+            return Err(unreliable(e));
+        }
+        let Some(fault) = self.watch.skips(&e) else {
+            return Err(e);
+        };
+        save(fault)?;
+        self.watch.found.push(Found::of(index, item, fault, tally));
+        match fault.goes_on() {
+            true => Ok(()),
+            false => Err(Skipped.into()),
+        }
+    }
+
+    fn write(&mut self, index: usize, item: &Item, data: &mut dyn Read) -> Result<()> {
         let dest = self.out.join(&item.path);
+        let job = self.watch.job;
         match &item.kind {
             Kind::Dir => {
                 fs::create_dir_all(&dest)?;
@@ -2571,7 +4395,14 @@ impl DiskSink<'_> {
             }
             Kind::Symlink => {
                 let mut target = Vec::new();
-                data.take(MAX_SYMLINK).read_to_end(&mut target)?;
+                if let Err(e) = data.take(MAX_SYMLINK).read_to_end(&mut target) {
+                    // A link is its target; half of one is nothing to keep.
+                    let e = self.watch.unread(e, item.size);
+                    return self.past(index, item, e, &Tally::default(), |fault| {
+                        job.note_damaged(item, 0, fault.into(), 0);
+                        Ok(())
+                    });
+                }
                 let target = PathBuf::from(String::from_utf8(target)?);
                 self.links.push(Link {
                     path: item.path.clone(),
@@ -2597,36 +4428,89 @@ impl DiskSink<'_> {
         let part = part_path(&dest);
         // Only a part file this call created is removed on failure.
         let dst = create_part(&part)?;
-        let result = self.copy(item, data, dst);
-        if result.is_err() {
-            let _ = fs::remove_file(&part);
-            return result;
+        let mut tally = Tally::new(self.written.is_some() || job.skip);
+        if let Err(e) = self.copy(item, data, dst, &mut tally) {
+            // Damaged data is kept as far as it decoded, as
+            // `<name>.damaged` and never as the entry itself. Any other
+            // failure leaves nothing behind.
+            let mut saved = None;
+            let passed = self.past(index, item, e, &tally, |fault| {
+                saved = Some(keep_damaged(job, item, &part, &dest, fault, 0)?);
+                Ok(())
+            });
+            match (saved, &mut self.written) {
+                (None, _) => {
+                    let _ = fs::remove_file(&part);
+                }
+                // The read back holds the file against what was counted
+                // and summed as it was written.
+                (Some(1..), Some(written)) => written.push(Written {
+                    path: item.path.clone(),
+                    at: At::Damaged,
+                    from: 0,
+                    len: tally.bytes,
+                    crc: tally.sum(),
+                    head: None,
+                    unreadable: false,
+                }),
+                _ => {}
+            }
+            return passed;
         }
         fs::rename(&part, &dest)?;
+        if let Some(written) = &mut self.written {
+            written.push(Written {
+                path: item.path.clone(),
+                at: At::Final,
+                from: 0,
+                len: item.size,
+                crc: tally.sum(),
+                head: None,
+                unreadable: owner_cannot_read(item),
+            });
+        }
         Ok(())
     }
 
-    fn copy(&mut self, item: &Item, data: &mut dyn Read, mut dst: File) -> Result<()> {
-        let mut written = 0u64;
+    /// Writes `data` to `dst`. `tally` is left holding what was written,
+    /// also when this fails, which is what is saved of a damaged entry.
+    fn copy(
+        &mut self,
+        item: &Item,
+        data: &mut dyn Read,
+        mut dst: File,
+        tally: &mut Tally,
+    ) -> Result<()> {
+        let piece = self.piece();
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(io::Error::from(io::ErrorKind::Interrupted).into());
             }
+            let read = fill(data, &mut self.buf, piece);
+            // What fits in the size the archive records is written before a
+            // longer entry is refused, and what was read is written before
+            // a failed read is reported, so nothing that decoded is left
+            // out of what is saved.
+            let fits = (item.size - tally.bytes).min(read.len as u64) as usize;
+            dst.write_all(&self.buf[..fits])?;
+            tally.add(&self.buf[..fits]);
+            (self.on_bytes)(fits as u64);
+            if fits < read.len {
+                return Err(self.watch.mismatch("it is larger than the archive records"));
+            }
             // Decoders check their CRC when the stream ends, so a read error
             // here is how corruption surfaces.
-            let n = data.read(&mut self.buf)?;
-            if n == 0 {
+            if let Some(e) = read.failed {
+                return Err(self.watch.unread(e, item.size - tally.bytes));
+            }
+            if read.ended {
                 break;
             }
-            written += n as u64;
-            if written > item.size {
-                bail!("it is larger than the archive records");
-            }
-            dst.write_all(&self.buf[..n])?;
-            (self.on_bytes)(n as u64);
         }
-        if written != item.size {
-            bail!("it is smaller than the archive records");
+        if tally.bytes != item.size {
+            return Err(self
+                .watch
+                .mismatch("it is smaller than the archive records"));
         }
         if let Some(t) = item.mtime {
             dst.set_modified(t)?;
@@ -2671,31 +4555,95 @@ impl Sink for ProbeSink {
     }
 }
 
+/// Reads every entry it is handed to its end and writes nothing.
 struct VerifySink<'a> {
     on_bytes: &'a (dyn Fn(u64) + Sync),
+    /// A stop request ends the reading with an error [`is_interrupt`] knows.
+    stop: Option<&'a AtomicBool>,
     buf: Vec<u8>,
+    /// As [`Watch::proof`], for the unit being verified.
+    proof: Option<Proof>,
+    /// As [`Watch::handed`].
+    handed: usize,
+    /// With a list here, damaged data does not fail the unit, as in a run
+    /// that goes past damage: each such entry is added, with what to say
+    /// about it, and the unit is read on wherever [`DiskSink::past`] would
+    /// go on. Without one, the unit fails at the entry.
+    found: Option<Vec<(Found, String)>>,
+    /// As [`Watch::ahead`].
+    ahead: bool,
+}
+
+impl VerifySink<'_> {
+    /// As [`Watch::begin`].
+    fn begin(&mut self, proof: Option<Proof>, ahead: bool) {
+        self.proof = proof;
+        self.ahead = ahead;
+        self.handed = 0;
+        if let Some(found) = &mut self.found {
+            found.clear();
+        }
+    }
+
+    /// Reads `data` to its end the way [`DiskSink::copy`] does, so that both
+    /// stop at the same byte of an entry that does not decode.
+    fn read(&mut self, item: &Item, data: &mut dyn Read, tally: &mut Tally) -> Result<()> {
+        let proof = self.proof;
+        let damaged = |e: anyhow::Error| match proof {
+            Some(_) => DamagedData::of(e, Fault::Decode),
+            None => e,
+        };
+        // A list is kept where the run goes past damage: see [`PIECE`].
+        let piece = match self.found {
+            Some(_) => PIECE,
+            None => self.buf.len(),
+        };
+        loop {
+            if self.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+                return Err(io::Error::from(io::ErrorKind::Interrupted).into());
+            }
+            let read = fill(data, &mut self.buf, piece);
+            let fits = match item.kind {
+                Kind::File => (item.size - tally.bytes).min(read.len as u64) as usize,
+                _ => read.len,
+            };
+            tally.add(&self.buf[..fits]);
+            (self.on_bytes)(fits as u64);
+            if fits < read.len {
+                return Err(damaged(anyhow!("it is larger than the archive records")));
+            }
+            if let Some(e) = read.failed {
+                let left = item.size.saturating_sub(tally.bytes);
+                return Err(read_damage(e, self.proof, left, self.ahead));
+            }
+            if read.ended {
+                break;
+            }
+        }
+        if item.kind == Kind::File && tally.bytes != item.size {
+            return Err(damaged(anyhow!("it is shorter than the archive records")));
+        }
+        Ok(())
+    }
 }
 
 impl Sink for VerifySink<'_> {
     fn item(&mut self, item: &Item, data: &mut dyn Read) -> Result<()> {
-        let mut read = 0;
-        loop {
-            let n = data
-                .read(&mut self.buf)
-                .with_context(|| format!("'{}'", item.path.display()))?;
-            if n == 0 {
-                break;
-            }
-            read += n as u64;
-            (self.on_bytes)(n as u64);
+        let index = self.handed;
+        self.handed += 1;
+        let mut tally = Tally::new(self.found.is_some());
+        let Err(e) = self.read(item, data, &mut tally) else {
+            return Ok(());
+        };
+        let e = e.context(format!("'{}'", item.path.display()));
+        let (Some(found), Some(fault)) = (&mut self.found, fault_of(&e)) else {
+            return Err(e);
+        };
+        found.push((Found::of(index, item, fault, &tally), format!("{e:#}")));
+        match fault.goes_on() {
+            true => Ok(()),
+            false => Err(Skipped.into()),
         }
-        if item.kind == Kind::File && read != item.size {
-            bail!(
-                "'{}' is shorter than the archive records",
-                item.path.display()
-            );
-        }
-        Ok(())
     }
 }
 
@@ -2810,6 +4758,178 @@ mod tests {
         ] {
             assert_eq!(human(bytes), shown, "{bytes} bytes");
         }
+    }
+
+    /// A decoder that fails inside a read returns nothing of that read, so
+    /// where damage is gone past it is asked for a little at a time: what
+    /// came before the failing read is kept, and reported with the failure.
+    #[test]
+    fn small_reads_keep_what_came_before_a_failed_one() {
+        /// Hands out up to 10 bytes a read, and fails any read that would
+        /// reach byte `fails_at`, as a decoder does.
+        struct Decoder {
+            at: usize,
+            fails_at: usize,
+            reads: Vec<usize>,
+        }
+        impl Read for Decoder {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.reads.push(buf.len());
+                let n = buf.len().min(10).min(50 - self.at);
+                if self.at + n > self.fails_at {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "damaged"));
+                }
+                buf[..n].fill(7);
+                self.at += n;
+                Ok(n)
+            }
+        }
+        let decoder = |fails_at| Decoder {
+            at: 0,
+            fails_at,
+            reads: Vec::new(),
+        };
+
+        // One read as long as the buffer: nothing of it comes out.
+        let mut d = decoder(8);
+        let mut buf = [0u8; 32];
+        let read = fill(&mut d, &mut buf, 32);
+        assert_eq!((read.len, read.ended), (0, false));
+        assert!(read.failed.is_some());
+        assert_eq!(d.reads, [32]);
+
+        // Reads of 4: the 4 bytes before the failing read are kept.
+        let mut d = decoder(6);
+        let read = fill(&mut d, &mut buf, 4);
+        assert_eq!((read.len, read.ended), (4, false));
+        assert!(read.failed.is_some());
+        assert_eq!(d.reads, [4, 4]);
+        assert_eq!(buf[..4], [7; 4]);
+
+        // Without a failure the buffer is filled, in reads of that size,
+        // and the end of the data is reported once it is reached.
+        let mut d = decoder(usize::MAX);
+        let read = fill(&mut d, &mut buf, 4);
+        assert_eq!((read.len, read.ended), (32, false));
+        assert!(read.failed.is_none());
+        assert_eq!(d.reads, [4; 8]);
+        let read = fill(&mut d, &mut buf, 4);
+        assert_eq!((read.len, read.ended), (18, true));
+        assert!(read.failed.is_none());
+
+        // The ordinary way: one read, however much it returns.
+        let mut d = decoder(usize::MAX);
+        let read = fill(&mut d, &mut buf, 32);
+        assert_eq!((read.len, read.ended), (10, false));
+        assert_eq!(d.reads, [32]);
+    }
+
+    /// The list of damaged entries is left in the output folder under its
+    /// name, is the extraction's own when it is there word for word, and
+    /// never goes over anything else.
+    #[test]
+    fn the_list_of_damaged_entries_replaces_nothing() {
+        let out = scratch("damaged-list");
+        let journal = |keep: bool, damaged: &str| -> Journal {
+            serde_json::from_str(&format!(
+                r#"{{"version":{version},"format":"zip","parts":[["game.zip",9]],"tail_start":0,
+                    "tail_crc":0,"output":"out","total_size":0,"committed_len":0,"links":[],
+                    "keep":{keep},"skip_damaged":true,"damaged":[{damaged}]}}"#,
+                version = crate::journal::DAMAGED_VERSION,
+            ))
+            .unwrap()
+        };
+        let saved = r#"{"path":"a/b.bin","size":9,"saved":9,"why":"checksum"}"#;
+        let lost = r#"{"path":"a/c.bin","size":5,"saved":0,"why":"after_damage"}"#;
+        let streamed = r#"{"path":"d.bin","size":9,"saved":6,"why":"decode","reread_from":4}"#;
+
+        // Nothing damaged, nothing written.
+        assert_eq!(write_damaged_list(&journal(false, ""), &out).unwrap(), None);
+        assert!(!out.join(DAMAGED_LIST).exists());
+
+        let both = journal(false, &format!("{saved},{lost},{streamed}"));
+        let list = write_damaged_list(&both, &out).unwrap().unwrap();
+        assert_eq!(list, out.join(DAMAGED_LIST));
+        let text = fs::read_to_string(&list).unwrap().replace('\\', "/");
+        assert!(text.starts_with("Entries of game.zip that HatchZip did not extract whole"));
+        assert!(
+            text.contains("\na/b.bin: all 9 bytes saved as a/b.bin.damaged (the data does not")
+        );
+        assert!(text.contains("\na/c.bin: nothing saved of 5 bytes (it follows a damaged entry"));
+        assert!(text.contains(
+            "\nd.bin: 6 of 9 bytes saved as d.bin.damaged (its data could not be decoded past \
+             that point; only what follows byte 4 of it was decoded a second time"
+        ));
+        assert!(
+            text.contains("removed from the archive with the rest"),
+            "{text}"
+        );
+        assert_eq!(text.lines().count(), 7, "{text}");
+
+        // A run that stopped before its journal went writes it again, to
+        // the same file.
+        assert_eq!(write_damaged_list(&both, &out).unwrap(), Some(list.clone()));
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
+
+        // Anything else at the name stays, and the list gets a number.
+        let other = journal(true, saved);
+        let second = write_damaged_list(&other, &out).unwrap().unwrap();
+        assert_eq!(second, out.join("hatchzip-damaged-entries-2.txt"));
+        assert_eq!(fs::read_to_string(&list).unwrap().replace('\\', "/"), text);
+        let kept = fs::read_to_string(&second).unwrap();
+        assert!(
+            kept.contains("The archive was kept and still holds every one"),
+            "{kept}"
+        );
+        assert!(!kept.contains("removed from the archive"), "{kept}");
+        assert_eq!(write_damaged_list(&other, &out).unwrap(), Some(second));
+        // With nothing saved of any, nothing is said to be left.
+        let none = journal(false, lost);
+        let third = write_damaged_list(&none, &out).unwrap().unwrap();
+        assert_eq!(third, out.join("hatchzip-damaged-entries-3.txt"));
+        let nothing = fs::read_to_string(&third).unwrap();
+        assert!(
+            nothing.contains("and nothing of them was saved"),
+            "{nothing}"
+        );
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// A front end that only shows a warning still says an extraction went
+    /// past damaged entries, and one with none says nothing new.
+    #[test]
+    fn the_notice_names_the_damaged_entries() {
+        let entry = |path: &str, saved| DamagedEntry {
+            path: PathBuf::from(path),
+            size: 10,
+            saved,
+            why: Damage::Decode,
+            reread_from: 0,
+        };
+        let done = |damaged: Vec<DamagedEntry>, warning: Option<&str>| Finished {
+            warning: warning.map(String::from),
+            damaged,
+            list: None,
+        };
+        assert_eq!(done(Vec::new(), None).notice(), None);
+        assert_eq!(done(Vec::new(), Some("w")).notice().as_deref(), Some("w"));
+        assert_eq!(
+            done(vec![entry("a.txt", 4)], None).notice().unwrap(),
+            "'a.txt' is damaged in the archive and was not extracted whole: what decoded of it \
+             is saved as 'a.txt.damaged'"
+        );
+        assert_eq!(
+            done(vec![entry("a.txt", 0)], Some("w")).notice().unwrap(),
+            "'a.txt' is damaged in the archive and was not extracted: nothing of it could be \
+             decoded. w"
+        );
+        assert_eq!(
+            done(vec![entry("a.txt", 4), entry("b.txt", 0)], None)
+                .notice()
+                .unwrap(),
+            "2 entries are damaged in the archive and were not extracted whole, 'a.txt' among \
+             them: what decoded of 1 of them is saved under the entry's name plus .damaged"
+        );
     }
 
     /// The folder that decides is the one holding the first names to differ.
@@ -3109,6 +5229,513 @@ mod tests {
         fs::remove_dir_all(&out).unwrap();
     }
 
+    /// What a sink would record for `data` written at `name`, from `from`.
+    fn written(name: &str, data: &[u8], from: usize, part: bool) -> Written {
+        Written {
+            path: name.into(),
+            at: if part { At::Part } else { At::Final },
+            from: from as u64,
+            len: data.len() as u64,
+            crc: crc32fast::hash(&data[from..]),
+            head: None,
+            unreadable: false,
+        }
+    }
+
+    static NO_STOP: AtomicBool = AtomicBool::new(false);
+
+    /// With no resume point in force, so `restore` would take the archive.
+    fn checking(out: &Path) -> Checking<'_> {
+        Checking {
+            out,
+            stop: &NO_STOP,
+            restorable: true,
+        }
+    }
+
+    fn reads_back(w: &Written, out: &Path) -> Result<()> {
+        // A buffer shorter than the files, so a read takes several rounds.
+        w.read_back(&checking(out), &mut [0; 7])
+    }
+
+    #[test]
+    fn a_file_as_it_was_written_reads_back() {
+        let out = scratch("read-back-whole");
+        fs::write(out.join("a"), b"hello, archive").unwrap();
+        fs::write(out.join("empty"), b"").unwrap();
+        assert!(reads_back(&written("a", b"hello, archive", 0, false), &out).is_ok());
+        assert!(reads_back(&written("empty", b"", 0, false), &out).is_ok());
+        assert!(
+            read_back(
+                &[
+                    written("a", b"hello, archive", 0, false),
+                    written("empty", b"", 0, false)
+                ],
+                checking(&out),
+                true
+            )
+            .is_ok()
+        );
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// The same length under the same name: only the content tells that this
+    /// is not the file the run wrote.
+    #[test]
+    fn another_file_of_the_same_length_does_not_read_back() {
+        let out = scratch("read-back-replaced");
+        fs::write(out.join("a"), b"hello, archivf").unwrap();
+        let w = written("a", b"hello, archive", 0, false);
+        assert!(verify_extracted(&[unit(0, "a", 14)], &out).is_ok());
+        let text = reads_back(&w, &out).err().unwrap().to_string();
+        assert!(text.contains("'a' does not read back"), "{text}");
+        assert!(text.contains("The archive still holds it"), "{text}");
+        for together in [true, false] {
+            let text = read_back(std::slice::from_ref(&w), checking(&out), together)
+                .err()
+                .unwrap()
+                .to_string();
+            assert!(text.contains("'a' does not read back"), "{text}");
+        }
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// A streamed file at a resume point: only the stretch since the last
+    /// point is compared, under the part name, and what came before it is
+    /// not read.
+    #[test]
+    fn a_stretch_reads_back_from_where_it_begins() {
+        let out = scratch("read-back-stretch");
+        let part = out.join(format!("big{PART_SUFFIX}"));
+        fs::write(&part, b"XXXXXXstretch").unwrap();
+        assert!(reads_back(&written("big", b"before stretch", 7, true), &out).is_err());
+        assert!(reads_back(&written("big", b"beforestretch", 6, true), &out).is_ok());
+
+        fs::write(&part, b"beforestretcH").unwrap();
+        let text = reads_back(&written("big", b"beforestretch", 6, true), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(text.contains("past byte 6 of it"), "{text}");
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// Once archive bytes behind a file are freed, a rerun can't write it
+    /// again, so the message asks for the file back instead.
+    #[test]
+    fn a_missing_file_says_whether_the_archive_still_holds_it() {
+        let out = scratch("read-back-missing");
+        let whole = reads_back(&written("gone", b"hello", 0, false), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(whole.contains("'gone' disappeared"), "{whole}");
+        assert!(whole.contains("still holds it (5 bytes)"), "{whole}");
+        assert!(whole.contains("exclude the output folder"), "{whole}");
+
+        let part = reads_back(&written("gone", b"hello", 0, true), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            part.contains("The archive still holds it, and nothing more was cut"),
+            "{part}"
+        );
+
+        let freed = reads_back(&written("gone", b"hello", 3, false), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(freed.contains("'gone' disappeared"), "{freed}");
+        assert!(
+            freed.contains("the 3 bytes at its start is already released"),
+            "{freed}"
+        );
+        assert!(freed.contains("Put the file back"), "{freed}");
+        assert!(
+            freed.contains(&out.join("gone").display().to_string()),
+            "{freed}"
+        );
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn a_file_of_another_length_does_not_read_back() {
+        let out = scratch("read-back-length");
+        fs::write(out.join("a"), b"hell").unwrap();
+        let text = reads_back(&written("a", b"hello", 0, false), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(text.contains("records 5 bytes"), "{text}");
+        assert!(text.contains("has 4"), "{text}");
+
+        // Shorter than what was freed: nothing can write those bytes again.
+        let part = out.join(format!("big{PART_SUFFIX}"));
+        fs::write(&part, b"be").unwrap();
+        let text = reads_back(&written("big", b"beforestretch", 6, true), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(text.contains("13 bytes of it were written"), "{text}");
+        assert!(text.contains("already released"), "{text}");
+
+        // Longer than that: the next run cuts it back to the point.
+        fs::write(&part, b"beforestre").unwrap();
+        let text = reads_back(&written("big", b"beforestretch", 6, true), &out)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(text.contains("extract that part again"), "{text}");
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// The link points at a file with exactly the content written, so only a
+    /// read that never follows links can refuse it.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_same_content_does_not_read_back() {
+        let out = scratch("read-back-link");
+        fs::write(out.join("real"), b"hello").unwrap();
+        std::os::unix::fs::symlink("real", out.join("link")).unwrap();
+        let err = reads_back(&written("link", b"hello", 0, false), &out)
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("no longer a file"), "{err}");
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// An archive can give a file a mode its owner can't read with. Its
+    /// length is still checked; that it can't be opened is not a failure.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_the_archive_makes_unreadable_passes_on_its_length() {
+        use std::os::unix::fs::PermissionsExt;
+        let out = scratch("read-back-unreadable");
+        fs::write(out.join("a"), b"hello").unwrap();
+        fs::set_permissions(out.join("a"), fs::Permissions::from_mode(0o200)).unwrap();
+        let mut w = written("a", b"hello", 0, false);
+        w.unreadable = true;
+        assert!(reads_back(&w, &out).is_ok());
+        w.len = 6;
+        assert!(reads_back(&w, &out).is_err());
+
+        let item = |mode| Item {
+            path: "a".into(),
+            size: 5,
+            kind: Kind::File,
+            mode,
+            mtime: None,
+        };
+        assert!(owner_cannot_read(&item(Some(0o200))));
+        assert!(!owner_cannot_read(&item(Some(0o400))));
+        assert!(!owner_cannot_read(&item(None)));
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// A file antivirus software took is not always one to put back: the
+    /// message offers allowing it to someone who trusts the archive and a
+    /// way back to someone who does not, and never says to stop scanning.
+    #[test]
+    fn a_missing_file_offers_a_way_on_and_a_way_back() {
+        let out = scratch("read-back-advice");
+        let w = written("gone", b"hello", 0, false);
+        let text = reads_back(&w, &out).err().unwrap().to_string();
+        assert!(
+            text.contains(
+                "If you trust this archive, allow the file or exclude the output folder in your \
+                 antivirus software, then run the same command again. If you do not, `hatchzip \
+                 restore` makes what is left a normal archive again"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("nothing more was cut"), "{text}");
+        for never in ["turn off", "switch off", "disable"] {
+            assert!(!text.to_lowercase().contains(never), "{text}");
+        }
+
+        // With a resume point in force `restore` refuses the archive, so it
+        // is not offered.
+        let pointed = Checking {
+            restorable: false,
+            ..checking(&out)
+        };
+        let text = w.read_back(&pointed, &mut [0; 7]).err().unwrap();
+        let text = text.to_string();
+        assert!(text.contains("If you trust this archive"), "{text}");
+        assert!(!text.contains("restore"), "{text}");
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// When the stretch past a resume point does not match, the bytes
+    /// before it decide what a rerun can do. Where the point holds their
+    /// checksum the message goes by it, and elsewhere says they were not
+    /// compared.
+    #[test]
+    fn a_stretch_that_differs_says_what_is_known_of_the_bytes_before_it() {
+        let out = scratch("read-back-head");
+        let part = out.join(format!("big{PART_SUFFIX}"));
+        let stretch = |head| Written {
+            head,
+            ..written("big", b"beforestretch", 6, true)
+        };
+        let says = |w: &Written| reads_back(w, &out).err().unwrap().to_string();
+        let before = crc32fast::hash(b"before");
+
+        // Changed past the point only.
+        fs::write(&part, b"beforestretcH").unwrap();
+        let text = says(&stretch(Some(before)));
+        assert!(text.contains("'big' does not read back"), "{text}");
+        assert!(text.contains("It differs past byte 6"), "{text}");
+        assert!(
+            text.contains("the 6 bytes before that are as they were written"),
+            "{text}"
+        );
+        assert!(text.contains("extract that part again"), "{text}");
+        let text = says(&stretch(None));
+        assert!(
+            text.contains("the 6 bytes before that were not compared"),
+            "{text}"
+        );
+        assert!(!text.contains("where it differs"), "{text}");
+
+        // Another file altogether: nothing can write its start again.
+        fs::write(&part, b"BEFOREstretcH").unwrap();
+        let text = says(&stretch(Some(before)));
+        assert!(
+            text.contains("The 6 bytes at its start differ as well"),
+            "{text}"
+        );
+        assert!(text.contains("already released"), "{text}");
+        assert!(text.contains("Put the file back as it was at"), "{text}");
+        assert!(text.contains(&part.display().to_string()), "{text}");
+        assert!(!text.contains("extract that part again"), "{text}");
+
+        // A start that differs goes unseen while the stretch matches: the
+        // read back never reads before the point. A resume does.
+        fs::write(&part, b"BEFOREstretch").unwrap();
+        assert!(reads_back(&stretch(Some(before)), &out).is_ok());
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn the_start_of_a_file_is_summed_up_to_a_length() {
+        let out = scratch("crc-of-start");
+        fs::write(out.join("a"), b"beforestretch").unwrap();
+        let mut file = File::open(out.join("a")).unwrap();
+        let mut sum =
+            |len, stop: bool| crc_of_start(&mut file, len, &mut [0; 4], &AtomicBool::new(stop));
+        assert_eq!(sum(6, false).unwrap(), crc32fast::hash(b"before"));
+        assert_eq!(sum(0, false).unwrap(), crc32fast::hash(b""));
+        // Shorter than asked: all there is, which then matches nothing.
+        assert_eq!(sum(99, false).unwrap(), crc32fast::hash(b"beforestretch"));
+        assert_eq!(sum(6, true).unwrap_err().kind(), io::ErrorKind::Interrupted);
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// A stop request ends a read back before the file is read to its end,
+    /// with the error a pause is told by, so nothing is claimed.
+    #[test]
+    fn a_stop_request_ends_a_read_back() {
+        let out = scratch("read-back-stop");
+        fs::write(out.join("a"), b"hello, archive").unwrap();
+        let stop = AtomicBool::new(true);
+        let stopped = Checking {
+            stop: &stop,
+            ..checking(&out)
+        };
+        let w = written("a", b"hello, archive", 0, false);
+        let e = w.read_back(&stopped, &mut [0; 7]).err().unwrap();
+        assert!(is_interrupt(&e), "{e:#}");
+        for together in [true, false] {
+            let e = read_back(std::slice::from_ref(&w), stopped, together)
+                .err()
+                .unwrap();
+            assert!(is_interrupt(&e), "{e:#}");
+        }
+        stop.store(false, Ordering::Relaxed);
+        assert!(w.read_back(&stopped, &mut [0; 7]).is_ok());
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// A file that is there with its length but refuses to be opened stops
+    /// the run with the system's error behind a message that says nothing
+    /// more was cut and names the way out. Only an entry whose archive mode
+    /// hides it from its owner passes without being read.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_opened_stops_the_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let out = scratch("read-back-unopened");
+        fs::write(out.join("a"), b"hello").unwrap();
+        fs::set_permissions(out.join("a"), fs::Permissions::from_mode(0o000)).unwrap();
+        if File::open(out.join("a")).is_ok() {
+            // Root opens anything, so there is nothing to refuse.
+            fs::remove_dir_all(&out).unwrap();
+            return;
+        }
+        let w = written("a", b"hello", 0, false);
+        let e = reads_back(&w, &out).err().unwrap();
+        let text = e.to_string();
+        assert!(text.contains("'a' could not be read back"), "{text}");
+        assert!(text.contains("nothing more was cut"), "{text}");
+        assert!(text.contains("to extract it again"), "{text}");
+        assert!(
+            text.contains("If it keeps happening, `hatchzip restore`"),
+            "{text}"
+        );
+        assert!(text.contains("`--keep-archive`"), "{text}");
+        let denied = e
+            .chain()
+            .filter_map(|c| c.downcast_ref::<io::Error>())
+            .any(|io| io.kind() == io::ErrorKind::PermissionDenied);
+        assert!(denied, "{e:#}");
+        assert!(!is_interrupt(&e), "{e:#}");
+        fs::remove_dir_all(&out).unwrap();
+    }
+
+    /// What each cause the platform can name is reported as. Only Windows
+    /// gives an error for a scanner's refusal or a held file; the wording is
+    /// the same wherever it is built.
+    #[test]
+    fn each_cause_of_an_unread_file_has_its_own_report() {
+        use platform::Unread;
+        let at = Path::new("out").join("a");
+        let on_disk = |from, restorable| OnDisk {
+            name: Path::new("a"),
+            at: &at,
+            from,
+            len: 9,
+            part: false,
+            restorable,
+        };
+        let says = |file: &OnDisk, cause| {
+            let e = file.report(cause, io::Error::other("the system's text"));
+            // The system's own words stay behind the report.
+            assert!(format!("{e:#}").ends_with(": the system's text"), "{e:#}");
+            e.to_string()
+        };
+        let trust = "If you trust this archive, allow the file or exclude the output folder in \
+                     your antivirus software, then run the same command again";
+
+        let text = says(&on_disk(0, true), Unread::Blocked);
+        assert!(
+            text.contains("'a' was blocked by antivirus software"),
+            "{text}"
+        );
+        assert!(
+            text.contains("The archive still holds it (9 bytes), and nothing more was cut"),
+            "{text}"
+        );
+        assert!(text.contains(trust), "{text}");
+        assert!(text.contains("If you do not, `hatchzip restore`"), "{text}");
+
+        // With freed bytes behind it the file is the only copy of them.
+        let text = says(&on_disk(4, false), Unread::Blocked);
+        assert!(text.contains("nothing more was cut"), "{text}");
+        assert!(text.contains("is the only copy of them"), "{text}");
+        assert!(text.contains(trust), "{text}");
+        assert!(!text.contains("restore"), "{text}");
+
+        let text = says(&on_disk(0, true), Unread::Held);
+        assert!(text.contains("another program has the file open"), "{text}");
+        assert!(text.contains("Nothing more was cut"), "{text}");
+        assert!(
+            text.contains("Run the same command again to extract it again"),
+            "{text}"
+        );
+        assert!(!text.contains("antivirus"), "{text}");
+        let text = says(&on_disk(4, false), Unread::Held);
+        assert!(text.contains("to go on from byte 4 of it"), "{text}");
+        assert!(!text.contains("restore"), "{text}");
+
+        let text = says(&on_disk(0, true), Unread::Other);
+        assert!(text.contains("'a' could not be read back"), "{text}");
+        assert!(text.contains("nothing more was cut"), "{text}");
+
+        // Gone between being looked at and being opened: as if never there.
+        let gone = on_disk(0, true).report(Unread::Removed, io::Error::other("gone"));
+        assert!(gone.to_string().contains("'a' disappeared"), "{gone}");
+        assert!(gone.to_string().contains(trust), "{gone}");
+    }
+
+    /// A write that a scanner refused says so and what to do, in front of
+    /// the error it came with. Any other error, and one that already says
+    /// it, passes as it is.
+    #[test]
+    fn a_write_a_scanner_refused_is_explained_once() {
+        let refused = |io: &io::Error| io.kind() == io::ErrorKind::PermissionDenied;
+        let failed = |kind| -> anyhow::Error {
+            Err::<(), _>(io::Error::from(kind))
+                .context("extracting 'game/a'")
+                .unwrap_err()
+        };
+
+        let e = blocked_if(
+            refused,
+            failed(io::ErrorKind::PermissionDenied),
+            "'game/a'",
+            true,
+        );
+        let text = e.to_string();
+        assert!(
+            text.contains("antivirus software stopped 'game/a' from being extracted"),
+            "{text}"
+        );
+        assert!(text.contains("nothing more was cut"), "{text}");
+        assert!(text.contains("If you trust this archive"), "{text}");
+        assert!(text.contains("`hatchzip restore`"), "{text}");
+        assert!(format!("{e:#}").contains("extracting 'game/a'"), "{e:#}");
+
+        let once = format!("{e:#}");
+        let again = blocked_if(refused, e, "'game/a'", true);
+        assert_eq!(format!("{again:#}"), once);
+
+        let e = blocked_if(refused, failed(io::ErrorKind::NotFound), "'game/a'", true);
+        assert_eq!(e.to_string(), "extracting 'game/a'");
+
+        // A failed read back already says it, however deep it is wrapped.
+        let at = Path::new("out").join("a");
+        let file = OnDisk {
+            name: Path::new("a"),
+            at: &at,
+            from: 0,
+            len: 9,
+            part: false,
+            restorable: true,
+        };
+        let unread = file
+            .report(
+                platform::Unread::Blocked,
+                io::ErrorKind::PermissionDenied.into(),
+            )
+            .context("extracting 'a'");
+        let e = blocked_if(refused, unread, "'a'", true);
+        assert_eq!(e.to_string(), "extracting 'a'");
+    }
+
+    /// A streamed file that was finished has its mode from the archive,
+    /// which may not let its owner write. A run that stopped before the
+    /// commit takes the file back all the same, under either name.
+    #[cfg(unix)]
+    #[test]
+    fn a_part_file_without_owner_write_is_taken_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let out = scratch("open-part-read-only");
+        let (dest, part) = (out.join("a"), part_path(&out.join("a")));
+        for at in [&part, &dest] {
+            fs::write(at, b"hello, archive").unwrap();
+            fs::set_permissions(at, fs::Permissions::from_mode(0o444)).unwrap();
+            let mut file = open_part(&dest, &part, 5).unwrap();
+            file.write_all(b"!").unwrap();
+            drop(file);
+            assert!(!dest.exists());
+            assert_eq!(fs::read(&part).unwrap(), b"hello!");
+            fs::remove_file(&part).unwrap();
+        }
+        fs::remove_dir_all(&out).unwrap();
+    }
+
     /// Committing one of two units that start at the same offset would
     /// truncate the other before it is extracted.
     #[test]
@@ -3146,6 +5773,57 @@ mod tests {
             40,
         );
         assert_eq!(job.unwrap().units.len(), 1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A listing is planned by the same replay as the job it lists, so a
+    /// caller that only read the index gets the numbers `check` prints. The
+    /// hard link is listed at 0, as a tar header stores it, and the tar
+    /// parser hands the job it at its target's size.
+    #[test]
+    fn a_listing_plans_like_the_job_it_lists() {
+        use crate::listing::{Entry, EntryKind, ListedUnit, Listing};
+        let (dir, storage) = storage("listing-plan");
+        let mut link = unit(10, "l", 9000);
+        link.items[0].kind = Kind::HardLink("c".into());
+        let units = vec![
+            unit(0, "a", 5000),
+            link,
+            unit(20, "b", 1),
+            unit(30, "c", 9000),
+        ];
+        let listed = units
+            .iter()
+            .map(|u| ListedUnit {
+                start: u.start,
+                entries: u
+                    .items
+                    .iter()
+                    .map(|i| {
+                        let (size, kind) = match &i.kind {
+                            Kind::HardLink(t) => {
+                                (0, EntryKind::HardLink(t.to_string_lossy().into_owned()))
+                            }
+                            _ => (i.size, EntryKind::File),
+                        };
+                        Entry {
+                            name: i.path.to_string_lossy().into_owned(),
+                            size,
+                            kind,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect();
+        let listing = Listing::new(64, 40, listed).unwrap();
+        let job = Job::build(storage, opened(units, 40), 64).unwrap();
+        for reclaims in [false, true] {
+            assert_eq!(
+                job.space_needed(true, reclaims),
+                listing.space_needed(reclaims),
+                "reclaims: {reclaims}"
+            );
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

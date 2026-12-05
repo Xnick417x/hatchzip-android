@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "hatchzip"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1994,6 +1994,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sevenz-rust2",
+ "sha2",
  "tar",
  "tempfile",
  "time",
@@ -2025,13 +2026,14 @@ dependencies = [
 
 [[package]]
 name = "hatchzip-core"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "aes",
  "anyhow",
  "bzip2",
  "cbc",
  "crc32fast",
+ "flate2",
  "fs4",
  "libc",
  "libz-rs-sys",
@@ -2063,7 +2065,7 @@ dependencies = [
 
 [[package]]
 name = "hatchzip-gui"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -2091,7 +2093,7 @@ dependencies = [
 
 [[package]]
 name = "hatchzip-shell"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "anyhow",
  "tempfile",

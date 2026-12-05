@@ -10,7 +10,9 @@
 //! Front ends start in [`session`]: locate an archive, open it (fresh or
 //! half-extracted), get a [`session::SpacePlan`], then hand a [`engine::Run`]
 //! the job. [`restore`] turns a half-extracted archive back into a normal
-//! one instead.
+//! one instead. [`pack`] goes the other way, a folder into a new ZIP.
+//! [`listing`] checks an archive known only from its index, before it is
+//! on disk.
 
 pub mod archive;
 mod chosen;
@@ -18,6 +20,8 @@ pub mod engine;
 mod folders;
 mod fsutil;
 pub mod journal;
+pub mod listing;
+pub mod pack;
 mod platform;
 pub mod replace;
 pub mod restore;

@@ -1,7 +1,8 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hatchzip_core::archive::{Item, Kind};
+use hatchzip_core::archive::{BlockRestarts, Item, Kind, Restarts, Unmapped};
+use hatchzip_core::journal::{Damage, DamagedEntry};
 use serde::Serialize;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -97,7 +98,130 @@ pub struct CheckArchive {
     #[serde(flatten)]
     pub archive: ArchiveMetadata,
     pub space_plan: Option<CheckSpacePlan>,
+    /// The large solid blocks of a 7z archive: empty for an archive without
+    /// one, `null` when the archive was not read or is kept, which is when
+    /// the blocks are not looked at.
+    pub solid_blocks: Option<Vec<CheckSolidBlock>>,
+    /// For a partially extracted archive, the entries an earlier run with
+    /// `--skip-damaged` went past: empty when there are none, `null` for an
+    /// archive nothing was extracted from, or one that could not be read.
+    pub damaged_entries: Option<Vec<DamagedJson>>,
     pub error: Option<String>,
+}
+
+/// An entry that was damaged in the archive and was not extracted whole.
+#[derive(Serialize)]
+pub struct DamagedJson {
+    pub path: String,
+    pub size_bytes: u64,
+    /// How many bytes decoded and were saved. Zero when nothing was.
+    pub saved_bytes: u64,
+    /// Where they were saved, relative to the destination folder: the path
+    /// plus `.damaged`. `null` when nothing was saved.
+    pub saved_path: Option<String>,
+    pub reason: Damage,
+    /// An entry is decoded a second time before it is given up on. Zero
+    /// when that covered the whole entry. Otherwise only the data from this
+    /// byte of the entry on was decoded again: what came before was
+    /// extracted from archive data that was already released.
+    pub reread_from_byte: u64,
+}
+
+impl From<&DamagedEntry> for DamagedJson {
+    fn from(d: &DamagedEntry) -> Self {
+        Self {
+            path: member_path(&d.path),
+            size_bytes: d.size,
+            saved_bytes: d.saved,
+            saved_path: (d.saved > 0)
+                .then(|| member_path(&hatchzip_core::engine::damaged_path(&d.path))),
+            reason: d.why,
+            reread_from_byte: d.reread_from,
+        }
+    }
+}
+
+/// What a solid block's data says about decoding it from the middle. It
+/// describes the archive only: a block is freed once it is fully extracted
+/// whatever this says.
+#[derive(Serialize)]
+pub struct CheckSolidBlock {
+    pub packed_size_bytes: u64,
+    pub uncompressed_size_bytes: u64,
+    pub method: String,
+    /// `null` when the block was not searched. All the block has when
+    /// `restart_points_complete` is true, and otherwise the ones in the
+    /// part that was searched: the block may have more.
+    pub restart_points: Option<u64>,
+    /// Whether the search reached the block's end. `false` when it stopped
+    /// at its time limit, `null` when the block was not searched.
+    pub restart_points_complete: Option<bool>,
+    /// How much of the block's output the search covered, counted from the
+    /// block's start. `null` when the block was not searched.
+    pub searched_uncompressed_size_bytes: Option<u64>,
+    /// `null` unless there are restart points and the search reached the
+    /// block's end: the widest gap may lie in a part that was not searched.
+    pub max_restart_spacing_bytes: Option<u64>,
+    pub no_restart_points_reason: Option<NoRestartPoints>,
+}
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum NoRestartPoints {
+    NoDictionaryResets,
+    Lzma,
+    Filter,
+    Bcj2,
+    Encrypted,
+    OtherMethod,
+    InvalidChunks,
+    TooManyChunks,
+    ReadError,
+    /// The search stopped at its time limit before it found one.
+    TimeLimit,
+}
+
+impl NoRestartPoints {
+    pub fn of(restarts: &Restarts) -> Option<Self> {
+        Some(match restarts {
+            Restarts::Mapped { points: 0, .. } => Self::NoDictionaryResets,
+            Restarts::Mapped { .. } => return None,
+            Restarts::Partial { points: 0, .. } => Self::TimeLimit,
+            Restarts::Partial { .. } => return None,
+            Restarts::Unmapped(Unmapped::Lzma) => Self::Lzma,
+            Restarts::Unmapped(Unmapped::Filter) => Self::Filter,
+            Restarts::Unmapped(Unmapped::Bcj2) => Self::Bcj2,
+            Restarts::Unmapped(Unmapped::Encrypted) => Self::Encrypted,
+            Restarts::Unmapped(Unmapped::OtherMethod) => Self::OtherMethod,
+            Restarts::Unmapped(Unmapped::Invalid) => Self::InvalidChunks,
+            Restarts::Unmapped(Unmapped::TooLong) => Self::TooManyChunks,
+            Restarts::Unmapped(Unmapped::Unreadable) => Self::ReadError,
+        })
+    }
+}
+
+impl From<&BlockRestarts> for CheckSolidBlock {
+    fn from(block: &BlockRestarts) -> Self {
+        let (points, searched, spacing) = match block.restarts {
+            Restarts::Mapped { points: 0, .. } => (Some(0), Some(block.unpacked), None),
+            Restarts::Mapped { points, widest } => {
+                (Some(points), Some(block.unpacked), Some(widest))
+            }
+            Restarts::Partial { points, output } => (Some(points), Some(output), None),
+            Restarts::Unmapped(_) => (None, None, None),
+        };
+        Self {
+            packed_size_bytes: block.packed,
+            uncompressed_size_bytes: block.unpacked,
+            method: block.method.clone(),
+            restart_points: points,
+            restart_points_complete: points
+                .map(|_| matches!(block.restarts, Restarts::Mapped { .. })),
+            searched_uncompressed_size_bytes: searched,
+            max_restart_spacing_bytes: spacing,
+            no_restart_points_reason: NoRestartPoints::of(&block.restarts),
+        }
+    }
 }
 
 #[derive(Serialize)]

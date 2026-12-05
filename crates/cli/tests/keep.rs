@@ -96,6 +96,61 @@ fn every_format_keeps_its_archive_byte_for_byte() {
     }
 }
 
+/// A kept archive is never cut, so its files are not read back: they are
+/// only checked for being there with their length. Another file of the same
+/// length passes, and the archive stays to tell them apart. One that is gone
+/// or shorter still stops the run.
+#[test]
+fn a_kept_archive_passes_a_file_replaced_by_one_of_the_same_length() {
+    let files = sample_files();
+    let name = "game/data/big.pak";
+    for one_by_one in [true, false] {
+        let tmp = TempDir::new().unwrap();
+        let archive = zip_of(tmp.path(), "game.zip", &files);
+        let before = snapshot(&archive);
+        let out = tmp.path().join("out");
+        let mut env = vec![("HATCHZIP_REPLACE_AFTER_EXTRACT", name)];
+        if one_by_one {
+            env.push(("HATCHZIP_BATCH_ENTRIES", "1"));
+        }
+
+        assert_ok(&keep(&archive, &out, &env));
+        assert_unchanged(&before);
+        assert_no_side_files(&archive);
+        let got = fs::read(out.join(name)).unwrap();
+        let mut expected = files[name].clone();
+        assert!(got != expected, "the file was not replaced");
+        let last = expected.last_mut().unwrap();
+        *last = !*last;
+        assert!(got == expected, "more than its last byte differs");
+        for (other, data) in files.iter().filter(|(n, _)| n.as_str() != name) {
+            assert!(
+                fs::read(out.join(other)).unwrap() == *data,
+                "{other} differs"
+            );
+        }
+    }
+
+    for (knob, says) in [
+        ("HATCHZIP_REMOVE_AFTER_EXTRACT", "disappeared"),
+        (
+            "HATCHZIP_TRUNCATE_AFTER_EXTRACT",
+            "changed while it was extracted",
+        ),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let archive = zip_of(tmp.path(), "game.zip", &files);
+        let before = snapshot(&archive);
+        let out = tmp.path().join("out");
+        let run = keep(&archive, &out, &[(knob, name)]);
+        let stderr = String::from_utf8_lossy(&run.stderr).replace('\\', "/");
+        assert!(!run.status.success(), "{knob}: the run should have stopped");
+        assert!(stderr.contains(name), "{knob}: {stderr}");
+        assert!(stderr.contains(says), "{knob}: {stderr}");
+        assert_unchanged(&before);
+    }
+}
+
 /// Killed at every commit point (and, for a compressed tar, at every step
 /// of a resume point), then continued by a plain `extract`, which keeps the
 /// archive because the journal says so.
@@ -478,4 +533,20 @@ fn the_space_plan_for_keeping_counts_every_file() {
     ));
     assert_tree(&out, &files);
     assert_consumed(&archive);
+}
+
+/// A `--keep-free` too large to count is refused as a value. Added to the
+/// space checks it overflowed, which made a debug build crash and a
+/// release one wrap into a plan that said the archive fit.
+#[test]
+fn an_absurd_keep_free_is_refused_as_a_value() {
+    let tmp = TempDir::new().unwrap();
+    let archive = zip_of(tmp.path(), "game.zip", &sample_files());
+    let a = archive.to_str().unwrap();
+    for absurd in ["18446744073709551615", "99999999999999999999999"] {
+        let run = hatchzip(&["check", a, "--keep-free", absurd], &[]);
+        assert!(!run.status.success(), "{absurd}");
+        let text = String::from_utf8_lossy(&run.stderr);
+        assert!(text.contains("too large"), "{absurd}: {text}");
+    }
 }

@@ -5,6 +5,95 @@ use std::path::{Component, Path};
 const FILE_SHARE_READ: u32 = 0x1;
 const FILE_SHARE_DELETE: u32 = 0x4;
 const ERROR_SHARING_VIOLATION: i32 = 32;
+const ERROR_LOCK_VIOLATION: i32 = 33;
+
+/// `%LOCALAPPDATA%\HatchZip`.
+pub fn state_dir() -> Option<std::path::PathBuf> {
+    Some(super::absolute_env("LOCALAPPDATA")?.join("HatchZip"))
+}
+
+/// Whether a read failed because another handle holds a lock on the bytes.
+/// Locks on Windows are mandatory, even between two handles of one process.
+pub fn is_locked(e: &io::Error) -> bool {
+    e.raw_os_error() == Some(ERROR_LOCK_VIOLATION)
+}
+
+const ERROR_ACCESS_DENIED: i32 = 5;
+const ERROR_VIRUS_INFECTED: i32 = 225;
+const ERROR_VIRUS_DELETED: i32 = 226;
+const ERROR_DELETE_PENDING: i32 = 303;
+const STATUS_DELETE_PENDING: i32 = 0xC000_0056_u32 as i32;
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    /// The status behind the calling thread's last failed system call,
+    /// before it was folded into a Win32 error code.
+    fn RtlGetLastNtStatus() -> i32;
+}
+
+/// Whether an open or a read failed because another program has the file
+/// open without sharing it, or holds a lock on its bytes.
+fn is_held(e: &io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+    )
+}
+
+/// `CreateFileW` reports a file that is deleted but still open somewhere as
+/// access denied, the same as a file the user may not read. The status
+/// underneath tells them apart, and `ERROR_DELETE_PENDING` is the code
+/// Windows has for it. Called right after the open failed, on its thread.
+fn noting_delete(e: io::Error) -> io::Error {
+    // SAFETY: takes nothing and returns a value kept for this thread.
+    if e.raw_os_error() == Some(ERROR_ACCESS_DENIED)
+        && unsafe { RtlGetLastNtStatus() } == STATUS_DELETE_PENDING
+    {
+        return io::Error::from_raw_os_error(ERROR_DELETE_PENDING);
+    }
+    e
+}
+
+/// Opens a file a run wrote, to read it back before its archive bytes are
+/// freed. A scanner, an indexer or a sync client that opened the new file
+/// without sharing it makes the open fail for a moment, so it is tried
+/// again for about 2 s before the failure is returned.
+pub fn read_back_open(path: &Path) -> io::Result<File> {
+    super::retry_held(is_held, std::thread::sleep, || {
+        open_read_no_follow(path).map_err(noting_delete)
+    })
+}
+
+/// One read of a file opened by [`read_back_open`], tried again the same
+/// way while another program holds a lock on the bytes. A read that failed
+/// has not moved the position.
+pub fn read_back_read(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
+    use std::io::Read;
+    super::retry_held(is_held, std::thread::sleep, || file.read(buf))
+}
+
+/// Why a file a run wrote could not be opened or read again, from the error
+/// [`read_back_open`] or [`read_back_read`] returned.
+pub fn unread_cause(e: &io::Error) -> super::Unread {
+    match e.raw_os_error() {
+        Some(ERROR_VIRUS_INFECTED | ERROR_VIRUS_DELETED) => super::Unread::Blocked,
+        Some(ERROR_DELETE_PENDING) => super::Unread::Removed,
+        _ if e.kind() == io::ErrorKind::NotFound => super::Unread::Removed,
+        _ if is_held(e) => super::Unread::Held,
+        _ => super::Unread::Other,
+    }
+}
+
+/// [`apply_mode`] sets nothing here, so no archive mode keeps a file's
+/// owner from reading it.
+pub fn mode_hides(_mode: Option<u32>) -> bool {
+    false
+}
+
+/// No archive mode is applied here, so there is none to take back.
+pub fn unlock_file(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
 
 /// Opens the archive for writing so that nobody else can write to it. A
 /// byte-range lock would be mandatory here and block our own readers, so the
@@ -47,6 +136,25 @@ pub fn open_existing_no_follow(path: &Path) -> io::Result<File> {
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)?;
     // Opened this way, a link is the link itself, which is not a file.
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "it is not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
+/// Opens an existing regular file for reading only, failing if `path` is a
+/// link, a junction or anything but a file, so a link swapped in after the
+/// folder was listed is never read through.
+pub fn open_read_no_follow(path: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
     if !file.metadata()?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -194,6 +302,19 @@ pub fn set_len_now(file: &File, len: u64) -> io::Result<()> {
     Ok(())
 }
 
+pub fn available_space(path: &Path) -> io::Result<u64> {
+    use windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER;
+
+    match fs4::available_space(path) {
+        // GetVolumePathNameW rejects subst drive roots. The resolved directory
+        // gives fs4 the backing volume and preserves its quota-aware result.
+        Err(error) if error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) => {
+            fs4::available_space(fs::canonicalize(path)?)
+        }
+        result => result,
+    }
+}
+
 /// Compares backing volume GUIDs (DOS share prefixes on network paths).
 pub fn same_filesystem(a: &Path, b: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
@@ -249,6 +370,13 @@ pub fn apply_mode(_file: &File, _mode: Option<u32>) -> io::Result<()> {
 /// stored in a small text file instead, the way Git does it.
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     fs::write(link, target.to_string_lossy().as_bytes())
+}
+
+/// Makes a real link at `link` to the folder `target`, for tests, which
+/// fails without the rights [`create_symlink`] does without.
+#[cfg(test)]
+pub fn link_folder(link: &Path, target: &Path) -> io::Result<()> {
+    std::os::windows::fs::symlink_dir(target, link)
 }
 
 const ERROR_INVALID_FUNCTION: i32 = 1;
@@ -550,6 +678,169 @@ pub fn link_count(path: &Path) -> io::Result<u64> {
     Ok(info.nNumberOfLinks.into())
 }
 
+/// A moment as local wall-clock time: year, month, day, hour, minute and
+/// second, as a ZIP entry's MS-DOS time records it.
+pub fn local_parts(t: std::time::SystemTime) -> Option<(u16, u8, u8, u8, u8, u8)> {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{
+        FileTimeToSystemTime, SystemTimeToTzSpecificLocalTimeEx,
+    };
+
+    const SECS_FROM_1601_TO_1970: i64 = 11_644_473_600;
+    let secs = crate::fsutil::epoch_secs(t)?.checked_add(SECS_FROM_1601_TO_1970)?;
+    let ticks = u64::try_from(secs).ok()?.checked_mul(10_000_000)?;
+    let ticks = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let mut utc = SYSTEMTIME::default();
+    let mut local = SYSTEMTIME::default();
+    // SAFETY: every pointer is to a local. A null zone means the active one,
+    // with the daylight saving rules of the date given.
+    unsafe {
+        if FileTimeToSystemTime(&ticks, &mut utc) == 0
+            || SystemTimeToTzSpecificLocalTimeEx(std::ptr::null(), &utc, &mut local) == 0
+        {
+            return None;
+        }
+    }
+    Some((
+        local.wYear,
+        u8::try_from(local.wMonth).ok()?,
+        u8::try_from(local.wDay).ok()?,
+        u8::try_from(local.wHour).ok()?,
+        u8::try_from(local.wMinute).ok()?,
+        u8::try_from(local.wSecond.min(59)).ok()?,
+    ))
+}
+
+/// The Unix mode a ZIP entry records for a file. Windows has none, so it
+/// is made up from the type and the read-only attribute, as Info-ZIP does.
+pub fn zip_mode(meta: &fs::Metadata) -> u32 {
+    if meta.file_type().is_symlink() {
+        0o120777
+    } else if meta.is_dir() {
+        0o40755
+    } else if meta.permissions().readonly() {
+        0o100444
+    } else {
+        0o100644
+    }
+}
+
+/// The volume a file is on, to tell a mount point inside a folder. A
+/// volume mounted in a folder is a mount-point reparse point, which
+/// [`special_file`] refuses, so nothing is needed here.
+pub fn device(_meta: &fs::Metadata) -> Option<u64> {
+    None
+}
+
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
+const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
+const IO_REPARSE_TAG_SYMLINK: u32 = 0xA000_000C;
+
+/// Why pack can't read this item faithfully, when it is something other
+/// than a plain file, folder or symbolic link. `meta` is the item's own,
+/// not followed. Rust calls every name-surrogate reparse point a link,
+/// junctions and mounted volumes included, and calls other reparse points
+/// files, though opening one without following it reaches its stub rather
+/// than its data. So everything but a real symbolic link is refused here.
+pub fn special_file(path: &Path, meta: &fs::Metadata) -> Option<&'static str> {
+    use std::os::windows::fs::MetadataExt;
+    let attrs = meta.file_attributes();
+    if attrs
+        & (FILE_ATTRIBUTE_OFFLINE
+            | FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
+        != 0
+    {
+        return Some(
+            "a cloud placeholder or offline file whose data is not on this disk; make it \
+             available offline first, or move it out of the folder",
+        );
+    }
+    if attrs & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+        return None;
+    }
+    match reparse_tag(path) {
+        Some(IO_REPARSE_TAG_SYMLINK) => None,
+        Some(IO_REPARSE_TAG_MOUNT_POINT) => {
+            Some("a junction or a mounted drive, which pack does not follow")
+        }
+        _ => Some(
+            "a reparse point that is not a symbolic link, such as a deduplicated or cloud \
+             file, which pack cannot read faithfully",
+        ),
+    }
+}
+
+/// The reparse tag of the item at `path`, which the directory entry holds.
+fn reparse_tag(path: &Path) -> Option<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW};
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: all zeros is a valid `WIN32_FIND_DATAW`.
+    let mut data: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
+    // SAFETY: `wide` is NUL-terminated and `data` is a local the call fills.
+    let find = unsafe { FindFirstFileW(wide.as_ptr(), &mut data) };
+    if find == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    // SAFETY: `find` came from `FindFirstFileW` and is closed once.
+    unsafe { FindClose(find) };
+    // `dwReserved0` is the tag when the entry is a reparse point.
+    Some(data.dwReserved0)
+}
+
+/// Renames `from` to `to`, failing with `AlreadyExists` instead of
+/// replacing a file already at `to`: `fs::rename` passes
+/// `MOVEFILE_REPLACE_EXISTING`, this does not.
+pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (f, t) = (wide(from), wide(to));
+    // SAFETY: both strings are NUL-terminated and outlive the call.
+    if unsafe { MoveFileExW(f.as_ptr(), t.as_ptr(), MOVEFILE_WRITE_THROUGH) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// A link target as a ZIP entry stores it, with `/` between components so
+/// it works on every system it is extracted on.
+pub fn zip_link_target(target: &Path) -> Option<String> {
+    target.to_str().map(|t| t.replace('\\', "/"))
+}
+
+/// Folders pack refuses to take as a source, or a source that holds one:
+/// Windows, the programs and their data, and the home folder whole.
+pub fn system_folders() -> Vec<std::path::PathBuf> {
+    let mut all: Vec<std::path::PathBuf> = [
+        "SystemRoot",
+        "windir",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "ProgramData",
+    ]
+    .into_iter()
+    .filter_map(std::env::var_os)
+    .map(std::path::PathBuf::from)
+    .collect();
+    if let Some(home) = std::env::home_dir() {
+        all.push(home.join("AppData"));
+        all.push(home);
+    }
+    all
+}
+
 /// An archive path as UnRAR's C interface takes it: a wide string here.
 #[cfg(feature = "rar")]
 pub struct RarName(Vec<unrar_ng_sys::WCHAR>);
@@ -735,6 +1026,136 @@ mod tests {
             &archive,
             &tmp.path().join("missing")
         ));
+    }
+
+    /// A file another program opened without sharing it can't be opened
+    /// until that program lets go: within the waits it is read, and one
+    /// that stays held comes back as held after about 2 s.
+    #[test]
+    fn a_file_another_program_has_open_is_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("held.bin");
+        fs::write(&path, b"data").unwrap();
+        let hold = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&path)
+                .unwrap()
+        };
+
+        let held = hold();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(held);
+        });
+        let mut file = super::read_back_open(&path).unwrap();
+        let mut buf = [0; 8];
+        assert_eq!(super::read_back_read(&mut file, &mut buf).unwrap(), 4);
+        release.join().unwrap();
+        drop(file);
+
+        let held = hold();
+        let started = Instant::now();
+        let e = super::read_back_open(&path).unwrap_err();
+        assert!(started.elapsed() >= Duration::from_millis(2000));
+        assert_eq!(e.raw_os_error(), Some(super::ERROR_SHARING_VIOLATION));
+        assert_eq!(super::unread_cause(&e), crate::platform::Unread::Held);
+        drop(held);
+        assert!(super::read_back_open(&path).is_ok());
+    }
+
+    /// The same for bytes another handle has locked, which fail the read
+    /// and not the open.
+    #[test]
+    fn locked_bytes_are_waited_for() {
+        use std::time::Duration;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("locked.bin");
+        fs::write(&path, b"data").unwrap();
+        let locker = || fs::OpenOptions::new().read(true).write(true).open(&path);
+
+        let lock = locker().unwrap();
+        lock.lock().unwrap();
+        let mut file = super::read_back_open(&path).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(lock);
+        });
+        let mut buf = [0; 8];
+        assert_eq!(super::read_back_read(&mut file, &mut buf).unwrap(), 4);
+        release.join().unwrap();
+        drop(file);
+
+        let lock = locker().unwrap();
+        lock.lock().unwrap();
+        let mut file = super::read_back_open(&path).unwrap();
+        let e = super::read_back_read(&mut file, &mut buf).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(super::ERROR_LOCK_VIOLATION));
+        assert_eq!(super::unread_cause(&e), crate::platform::Unread::Held);
+    }
+
+    /// A file deleted while another program still has it open stays listed
+    /// and refuses every open with access denied. That is told from a file
+    /// the user may not read, and once the name is gone it reads the same.
+    #[test]
+    fn a_file_being_deleted_counts_as_removed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::Storage::FileSystem::{
+            DELETE, FILE_DISPOSITION_INFO, FileDispositionInfo, SetFileInformationByHandle,
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("going.bin");
+        fs::write(&path, b"data").unwrap();
+        let open = File::open(&path).unwrap();
+        let deleter = fs::OpenOptions::new()
+            .access_mode(DELETE)
+            .open(&path)
+            .unwrap();
+        let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+        // SAFETY: the handle is open with delete access, and the buffer is
+        // the structure this information class takes.
+        let ok = unsafe {
+            SetFileInformationByHandle(
+                deleter.as_raw_handle() as HANDLE,
+                FileDispositionInfo,
+                (&raw const info).cast(),
+                size_of::<FILE_DISPOSITION_INFO>() as u32,
+            )
+        };
+        assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+        drop(deleter);
+
+        let e = super::read_back_open(&path).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(super::ERROR_DELETE_PENDING), "{e}");
+        assert_eq!(super::unread_cause(&e), crate::platform::Unread::Removed);
+
+        drop(open);
+        let e = super::read_back_open(&path).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::NotFound, "{e}");
+        assert_eq!(super::unread_cause(&e), crate::platform::Unread::Removed);
+    }
+
+    /// The codes Windows has for a scanner's refusal. Microsoft Defender
+    /// gave 225 for a read back and for a file being finished when it was
+    /// tried.
+    #[test]
+    fn a_scanner_refusal_is_told_from_other_errors() {
+        use crate::platform::Unread;
+        let cause = |code| super::unread_cause(&std::io::Error::from_raw_os_error(code));
+        assert_eq!(cause(super::ERROR_VIRUS_INFECTED), Unread::Blocked);
+        assert_eq!(cause(super::ERROR_VIRUS_DELETED), Unread::Blocked);
+        assert_eq!(cause(super::ERROR_DELETE_PENDING), Unread::Removed);
+        assert_eq!(cause(2), Unread::Removed);
+        assert_eq!(cause(3), Unread::Removed);
+        assert_eq!(cause(super::ERROR_SHARING_VIOLATION), Unread::Held);
+        assert_eq!(cause(super::ERROR_LOCK_VIOLATION), Unread::Held);
+        assert_eq!(cause(super::ERROR_ACCESS_DENIED), Unread::Other);
+        assert!(!super::mode_hides(Some(0o200)));
     }
 
     #[test]

@@ -14,8 +14,8 @@ use anyhow::{Context, Result, anyhow, bail};
 
 use super::storage::{self, Part, Reader, Storage, Tail};
 use super::{
-    Codec, Damaged, Format, Item, Kind, Opened, PasswordNeeded, Sink, Stream, Unit, Unsupported,
-    Worker, WrongPassword, safe_path,
+    Codec, Damaged, Format, Item, Kind, Opened, PasswordNeeded, Proof, Sink, Stream, Unit,
+    Unsupported, Worker, WrongPassword, safe_path,
 };
 use crate::fsutil;
 
@@ -92,6 +92,34 @@ fn listing<R: Read + Seek>(
     tail_start: u64,
     password: Option<&str>,
 ) -> Result<Opened> {
+    let units = units(&mut zip)?;
+    Ok(Opened {
+        name,
+        format: Box::new(Zip {
+            storage: storage.clone(),
+            meta: zip.metadata(),
+            passwords: password.map(zip_password_bytes),
+            known: OnceLock::new(),
+        }),
+        units,
+        tail_start,
+    })
+}
+
+/// What extraction would make of a ZIP pack just wrote, read with the same
+/// rules as [`open`]: overlapping entries refused, and every entry under
+/// the path and kind extraction gives it. Pack compares this with what it
+/// meant to write, so a name the writer and the reader see differently
+/// fails the pack instead of the extraction.
+pub(crate) fn read_back<R: Read + Seek>(mut make: impl FnMut() -> R) -> Result<Vec<Unit>> {
+    let mut zip = open_archive(&mut make)?;
+    if zip.has_overlapping_entries()? {
+        bail!("entries in the archive overlap");
+    }
+    units(&mut zip)
+}
+
+fn units<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Unit>> {
     // The extended timestamp field (written by Info-ZIP zip) and the NTFS
     // field (written by 7-Zip and Windows tools) hold the modification time
     // in UTC; the DOS time beside them has no zone. An entry already
@@ -164,18 +192,7 @@ fn listing<R: Read + Seek>(
             encrypted: e.encrypted(),
         });
     }
-
-    Ok(Opened {
-        name,
-        format: Box::new(Zip {
-            storage: storage.clone(),
-            meta,
-            passwords: password.map(zip_password_bytes),
-            known: OnceLock::new(),
-        }),
-        units,
-        tail_start,
-    })
+    Ok(units)
 }
 
 /// zip 9.5 reads every name with Windows rules on every system, so a later
@@ -229,6 +246,24 @@ impl Format for Zip {
         if let Some(right) = right_password(&mut zip, unit.key, passwords, unit.size() <= limit) {
             let _ = self.known.set(right);
         }
+    }
+
+    /// Stored and deflated data fail to decode only when damaged. The other
+    /// methods have variants a decoder can refuse, such as a zstd window
+    /// larger than it allows, which reads like damage but is not. This is
+    /// about the data alone: a local header that does not read as one fails
+    /// before any data is decoded, and is never taken for damaged data.
+    fn damage_proof(&self, unit: &Unit) -> Option<Proof> {
+        let vouched = !unit.encrypted
+            && self.meta.entry(unit.key).is_ok_and(|e| {
+                !e.encrypted()
+                    && matches!(
+                        e.compression(),
+                        CompressionMethod::Stored | CompressionMethod::Deflated
+                    )
+            });
+        // Inflate asks for more input only when the stream is not over.
+        vouched.then_some(Proof { end: true })
     }
 
     fn stream(&self, unit: &Unit) -> Result<Option<Stream>> {

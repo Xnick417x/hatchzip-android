@@ -10,6 +10,7 @@ pub const EXIT_FAILURE: u8 = 1;
 pub const EXIT_NO_SPACE: u8 = 3;
 pub const EXIT_DAMAGED: u8 = 4;
 pub const EXIT_PASSWORD: u8 = 5;
+pub const EXIT_SKIPPED: u8 = 6;
 pub const EXIT_PAUSED: u8 = 130;
 
 const ABOUT: &str = "Extract large archives in place, removing the archive progressively.";
@@ -65,8 +66,12 @@ Examples:
   hatchzip extract game.zip --only docs --only bin/tool.exe
                                        Extract only those entries, keeping game.zip
   hatchzip extract big.zip --verify-first --keep-free 10GB
+  hatchzip extract old.zip --skip-damaged
+                                       Save what decodes of damaged entries as NAME.damaged
   hatchzip test game.7z                Verify every entry without writing files
   hatchzip restore game.zip            Restore a partially extracted archive
+  hatchzip pack old-site -o old-site.zip
+                                       Pack a folder into a new ZIP; the folder is kept
 
 To resume an interrupted extraction, run the same command again. Progress is \
 stored in files next to the archive (<archive>.hatchzip, <archive>.hatchzip-tail \
@@ -87,6 +92,8 @@ Exit status:
   3    insufficient disk space; the archive was not modified
   4    the archive is damaged; no files were removed
   5    the archive is password protected and no correct password was provided
+  6    the extraction completed, but with --skip-damaged it went past damaged entries,
+       which are listed and were not extracted whole
   130  paused with Ctrl+C; run the same command to resume
 With several archives, the status is that of the first archive that did not succeed.
 
@@ -140,7 +147,33 @@ pub enum Command {
             them, are extracted, with paths as list shows them. The archive is kept, as with \
             --keep-archive, which --only implies: the entries left out remain in it. A hard \
             link given brings its target along. An interrupted extraction resumes with the \
-            same entries."
+            same entries.\n\n\
+            An entry whose data does not decode stops the extraction where it is. With \
+            --skip-damaged it does not: what decoded of the entry is saved under its name plus \
+            .damaged, never under its own name, the extraction continues, and the end of the \
+            run lists every such entry with how many bytes were saved, leaves the list in the \
+            output folder as hatchzip-damaged-entries.txt, and exits with status 6. A solid \
+            7z block goes on past a file that decodes to its end and only fails its checksum, \
+            so every other file of the block is still extracted. Where the block's decoder \
+            itself fails, nothing after that point can be decoded: the files after it in the \
+            same block are lost with nothing saved. This cannot be undone: the data of such \
+            entries is removed from the archive like every other entry's, so no other program \
+            can try to read it again, and restore cannot bring it back. It is never the \
+            default, it is asked about with the confirmation, and an interrupted extraction \
+            goes past damage only when --skip-damaged is given again. With --keep-archive \
+            nothing is removed, so nothing is lost by it.\n\n\
+            Before an entry is given up on, it is decoded a second time and has to fail at the \
+            same byte in the same way. That rules out a fault that does not repeat on a second \
+            read. It does not rule out one that does: the second pass reads through the \
+            operating system's cache, so a misread kept there is read again, and a failing \
+            drive can return the same wrong bytes every time.\n\n\
+            It covers ZIP entries that are stored or deflated, and 7z blocks that are stored \
+            or in LZMA, LZMA2, bzip2, Deflate or PPMd, with or without a BCJ or Delta filter. \
+            Other methods are never taken for damaged, and stop the extraction as without it. \
+            A tar has no checksums to find damage with. A compressed tar, a RAR archive and an \
+            encrypted archive refuse it, and it cannot be combined with --replace or \
+            --skip-existing. Damage to the archive's index or headers is refused before \
+            anything is extracted, as without it."
     )]
     Extract {
         #[command(flatten)]
@@ -166,6 +199,11 @@ pub enum Command {
         /// shows it. Repeat for several. Implies --keep-archive
         #[arg(long, value_name = "PATH", conflicts_with = "nested")]
         only: Vec<PathBuf>,
+        /// Go past damaged entries instead of stopping: save what decodes of
+        /// each as NAME.damaged and continue. Their bytes are removed from the
+        /// archive like the rest, so no other program can try them again
+        #[arg(long, conflicts_with_all = ["replace", "skip_existing"])]
+        skip_damaged: bool,
     },
     /// Show the space plan for an archive without modifying it
     #[command(visible_alias = "c")]
@@ -222,6 +260,55 @@ pub enum Command {
         /// not the default one
         #[arg(short, long, value_name = "DIR")]
         output: Option<PathBuf>,
+    },
+    /// Pack a folder into a new ZIP archive, keeping the folder (--keep-source)
+    #[command(
+        long_about = "Pack a folder into a new ZIP archive. The folder is kept unchanged, so \
+            free space is required for the whole archive; one archive on the same disk as its \
+            files is not a backup.\n\n\
+            This release only makes archives that keep the source, and --keep-source is \
+            required: removing each file once it is safely in the archive is planned, and \
+            plain `pack` is kept free for it.\n\n\
+            Every file, folder and symbolic link inside the folder becomes an entry, with its \
+            path relative to the folder, its modification time and its Unix permissions. Files \
+            are compressed with deflate, or stored with --store; a file deflate would make \
+            larger is stored. ZIP64 is used where a file, the archive or the number of entries \
+            needs it. Before the archive gets its name it is read back with HatchZip's own \
+            reader, so it extracts in place like any other ZIP; 7-Zip, unzip and bsdtar open \
+            it too.\n\n\
+            The archive is written under its name plus .hatchzip-pack-part, flushed to disk, \
+            its index read back, and only then renamed, so an interrupted run never leaves a \
+            partial archive under the name given; the next run removes the leftover. An \
+            existing file is never overwritten.\n\n\
+            Refused before anything is written: an archive inside the folder, a drive's root, \
+            a mount point, system folders and the home folder taken whole, or a folder holding \
+            one of them, another drive mounted inside the folder, devices, pipes and sockets, \
+            junctions and other reparse points, cloud placeholders, names that are not valid \
+            Unicode, names with a backslash or a colon, names extraction would refuse on this \
+            system, and HatchZip's own progress files. A symbolic link is stored as a link, \
+            never followed; links whose targets are outside the folder are stored too and \
+            listed. Hard links are packed as separate files.\n\n\
+            --check prints what would be packed and the most space the archive can take, and \
+            writes nothing."
+    )]
+    Pack {
+        /// The folder to pack
+        folder: PathBuf,
+        /// The archive to create [default: the folder's name plus .zip, next to it]
+        #[arg(short, long, value_name = "ARCHIVE")]
+        output: Option<PathBuf>,
+        /// Deflate level, from 1 (fastest) to 9 (smallest) [default: 6]
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..=9))]
+        level: Option<u32>,
+        /// Store the files without compressing them
+        #[arg(long, conflicts_with = "level")]
+        store: bool,
+        /// Show what would be packed and the space required, without writing anything
+        #[arg(long)]
+        check: bool,
+        /// Keep the folder's files. Required: this release never removes them
+        #[arg(long)]
+        keep_source: bool,
     },
     /// Print a shell completion script
     #[command(long_about = "Print a shell completion script.\n\n\
@@ -311,7 +398,13 @@ pub fn parse_size(s: &str) -> Result<u64, String> {
         "T" | "TB" => 1e12,
         _ => return Err(format!("unknown unit in '{s}'. Use B, KB, MB, GB or TB")),
     };
-    Ok((num * mult) as u64)
+    let bytes = num * mult;
+    // Saturating to u64::MAX would overflow every space check that adds
+    // the value, so a size that does not fit one is refused here.
+    if bytes >= u64::MAX as f64 {
+        return Err(format!("'{s}' is too large a size"));
+    }
+    Ok(bytes as u64)
 }
 
 #[cfg(test)]
@@ -333,5 +426,10 @@ mod tests {
         assert_eq!(parse_size("1.5 TB"), Ok(1_500_000_000_000));
         assert!(parse_size("ten").is_err());
         assert!(parse_size("5PB").is_err());
+        // A value that saturates would overflow every space check that
+        // adds it, so it is refused here instead.
+        for absurd in ["18446744073709551615", "99999999999999999999999", "19EB"] {
+            assert!(parse_size(absurd).is_err(), "{absurd}");
+        }
     }
 }

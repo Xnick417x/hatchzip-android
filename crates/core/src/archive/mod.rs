@@ -2,6 +2,7 @@
 //! units, byte ranges that can be truncated away once every file in them is
 //! safely on disk, and a way to decode one unit.
 
+pub mod lzma2;
 #[cfg(feature = "rar")]
 mod rar;
 pub mod resumable;
@@ -15,8 +16,10 @@ pub mod tarzst;
 mod xz;
 mod zip;
 
+pub(crate) use zip::read_back as read_back_zip;
+
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -126,6 +129,144 @@ impl std::fmt::Display for Damaged {
 
 impl std::error::Error for Damaged {}
 
+/// An entry's data does not decode, or decodes to something other than what
+/// the archive records for it. Unlike [`Damaged`], this is found while the
+/// entry is extracted, when part of the archive may already be gone. Only a
+/// unit its format vouches for ([`Format::damage_proof`]) gets this error,
+/// and a run allowed to ([`crate::session::skip_damaged`]) saves what decoded
+/// and goes on. It prints as the error it holds.
+#[derive(Debug)]
+pub struct DamagedData {
+    pub error: anyhow::Error,
+    pub fault: Fault,
+}
+
+impl DamagedData {
+    /// The decoder could not go on, or what came out is not as long as the
+    /// archive records.
+    pub(crate) fn because(why: &'static str) -> anyhow::Error {
+        Self::of(anyhow::anyhow!(why), Fault::Decode)
+    }
+
+    /// Everything decoded, to something other than the checksum says.
+    pub(crate) fn checksum(why: &'static str) -> anyhow::Error {
+        Self::of(anyhow::anyhow!(why), Fault::Checksum)
+    }
+
+    pub(crate) fn of(error: anyhow::Error, fault: Fault) -> anyhow::Error {
+        Self { error, fault }.into()
+    }
+}
+
+impl std::fmt::Display for DamagedData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.error)
+    }
+}
+
+impl std::error::Error for DamagedData {}
+
+/// How an entry's data turned out to be damaged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// The decoder read the entry to its end without a fault, and only the
+    /// checksum of what came out is wrong. The decoder is as it would be
+    /// after any other entry, so in a solid block the entries after this one
+    /// still decode.
+    Checksum,
+    /// The same, said by a decoder that checks a whole unit of one entry
+    /// itself and reads no further once it has: there is nothing after the
+    /// entry to go on to.
+    UnitChecksum,
+    /// The decoder could not go on, or stopped at another length than the
+    /// archive records. Nothing after that point in the same stream can be
+    /// decoded.
+    Decode,
+}
+
+impl Fault {
+    /// Whether the unit's decoder can hand out the entries after this one.
+    pub fn goes_on(self) -> bool {
+        self == Self::Checksum
+    }
+}
+
+/// What a failure to decode a unit's data proves: see
+/// [`Format::damage_proof`] and [`read_fault`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Proof {
+    /// Compressed data that ends before its decoder is done is damage too.
+    /// Not where a decoder answers a failed allocation the same way, as the
+    /// bzip2 crate does.
+    pub end: bool,
+}
+
+/// A 7z entry in a block of several decoded to its end, to something other
+/// than the CRC-32 the archive records for it. HatchZip takes this checksum
+/// itself, so that the block's decoder is untouched by a mismatch: see
+/// `sevenz::Checked`.
+#[derive(Debug)]
+pub struct WrongChecksum;
+
+impl std::fmt::Display for WrongChecksum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("its data does not match its checksum (CRC mismatch)")
+    }
+}
+
+impl std::error::Error for WrongChecksum {}
+
+/// What the zip crate says when an entry it read to the end fails its CRC-32.
+const ZIP_CHECKSUM: &str = "Invalid checksum";
+/// What lzma-rust2 says about a match that reaches back before the data.
+const LZMA_DISTANCE: &str = "dist overflow";
+
+/// Whether `e`, a failed read of an entry's data in a unit with `proof`,
+/// says the data is damaged, and how. Only what the decoders in this build
+/// report for data they cannot decode counts. Anything else stops the run
+/// as the error it is, with nothing cut: the system's own failures, which
+/// carry its error number, and a decoder that could not get memory, which
+/// lzma-rust2 reports from a read as [`io::ErrorKind::OutOfMemory`] since it
+/// grows its dictionary while decoding.
+///
+/// - `InvalidData`: lzma-rust2, PPMd and sevenz-rust2 on data that does not
+///   decode, the zip crate on a CRC-32 that does not match.
+/// - `InvalidInput`: lzma-rust2 on an LZMA2 chunk header that is none,
+///   flate2 on a deflate stream that does not decode, and the bzip2 crate
+///   around its own error, of which only the two data errors count. flate2
+///   reports every failure of inflate alike, but zlib-rs, the backend this
+///   build is pinned to, takes all the memory it needs when the stream is
+///   set up, so while reading it fails on the data alone.
+/// - `UnexpectedEof`: compressed data that ends early, where
+///   [`Proof::end`] says a decoder means nothing else by it.
+pub fn read_fault(e: &io::Error, proof: Proof) -> Option<Fault> {
+    use io::ErrorKind as Kind;
+    if e.raw_os_error().is_some() {
+        return None;
+    }
+    let inner = e.get_ref();
+    if inner.is_some_and(|i| i.is::<WrongChecksum>()) {
+        return Some(Fault::Checksum);
+    }
+    if let Some(bz) = inner.and_then(|i| i.downcast_ref::<bzip2::Error>()) {
+        return matches!(bz, bzip2::Error::Data | bzip2::Error::DataMagic).then_some(Fault::Decode);
+    }
+    if let Some(sz) = inner.and_then(|i| i.downcast_ref::<sevenz_rust2::Error>()) {
+        // What sevenz-rust2 says once a block of one file is out whole, the
+        // only blocks whose check is left to it. Its reader fails every
+        // read after that.
+        return matches!(sz, sevenz_rust2::Error::ChecksumVerificationFailed)
+            .then_some(Fault::UnitChecksum);
+    }
+    match e.kind() {
+        Kind::InvalidData if e.to_string() == ZIP_CHECKSUM => Some(Fault::Checksum),
+        Kind::InvalidData | Kind::InvalidInput => Some(Fault::Decode),
+        Kind::UnexpectedEof if proof.end => Some(Fault::Decode),
+        Kind::Other if e.to_string() == LZMA_DISTANCE => Some(Fault::Decode),
+        _ => None,
+    }
+}
+
 /// The archive is valid but uses something this build does not extract: an
 /// unknown or unprovided check, an unknown filter, several xz streams, or a
 /// dictionary too large to hold. Front ends report it as unsupported, never
@@ -217,6 +358,25 @@ pub trait Format: Send + Sync {
         None
     }
 
+    /// For a unit that is a solid block: whether its compressed data has
+    /// places decoding could restart at, for `check` to report. Read only,
+    /// and nothing the extraction depends on: a block is still freed only
+    /// once all of it is out. Finding them reads the block's packed data
+    /// from its start, so the budget is what keeps this short.
+    fn restarts(&self, _unit: &Unit, _budget: &mut lzma2::Budget) -> Option<BlockRestarts> {
+        None
+    }
+
+    /// Whether a failure to decode `unit`'s data can mean the data is
+    /// damaged and nothing else, and which failures ([`read_fault`]). A
+    /// method this build may not fully support, or data that is decrypted on
+    /// the way, fails the same way for other reasons, and another program
+    /// could still read such an entry: it must never be taken for damage and
+    /// cut from the archive.
+    fn damage_proof(&self, _unit: &Unit) -> Option<Proof> {
+        None
+    }
+
     fn password_check(&self) -> PasswordCheck {
         PasswordCheck::Sample
     }
@@ -231,6 +391,64 @@ pub trait Format: Send + Sync {
     fn prove_password(&self) -> Result<()> {
         Ok(())
     }
+}
+
+/// What `check` reports about one solid block: see [`Format::restarts`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockRestarts {
+    /// The bytes the block takes in the archive.
+    pub packed: u64,
+    /// The size of the files it holds.
+    pub unpacked: u64,
+    /// Its coders in the order 7-Zip lists them, such as `BCJ_X86 LZMA2`.
+    pub method: String,
+    pub restarts: Restarts,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restarts {
+    /// The block is one LZMA2 stream and its chunk headers were followed.
+    Mapped {
+        /// Chunks after the block's start that reset the dictionary, so a
+        /// fresh decoder could start at them. Zero when the stream was
+        /// written as one piece.
+        points: u64,
+        /// The most output between two neighbouring places decoding can
+        /// start at, the block's start and end included.
+        widest: u64,
+    },
+    /// The walk was ended before the block's end ([`lzma2::Budget::until`]),
+    /// so only the block's beginning is known. No spacing is given: the
+    /// widest gap may lie in the part that was not seen.
+    Partial {
+        /// Restart points among the chunks that were followed. The block
+        /// has these and may have more.
+        points: u64,
+        /// How much of the block's output those chunks hold, counted from
+        /// its start. Zero when the walk was ended before it read anything.
+        output: u64,
+    },
+    Unmapped(Unmapped),
+}
+
+/// Why a block's restart points were not looked for, or could not be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unmapped {
+    /// LZMA, the method before LZMA2, has no chunks: it restarts nowhere.
+    Lzma,
+    /// A filter (BCJ, ARM64, Delta) sits in front of the LZMA2 data.
+    Filter,
+    /// BCJ2 reads four packed streams at once.
+    Bcj2,
+    Encrypted,
+    /// Any other method, such as PPMd or Bzip2.
+    OtherMethod,
+    /// The chunk headers do not form the stream the block declares.
+    Invalid,
+    /// The archive could not be read where the block lies.
+    Unreadable,
+    /// More chunks or points than [`lzma2::Budget`] allows.
+    TooLong,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,6 +473,13 @@ pub struct Stream {
 pub trait Worker {
     /// Decodes `unit`, handing each item to `sink` in order.
     fn extract(&mut self, unit: &Unit, sink: &mut dyn Sink) -> Result<()>;
+
+    /// Whether this worker decodes `unit` ahead of the entry it hands over,
+    /// on other threads, so that a failure there shows up in whichever
+    /// entry is being read when it is found, at no particular byte of it.
+    fn decodes_ahead(&self, _unit: &Unit) -> bool {
+        false
+    }
 }
 
 pub trait Sink {
@@ -349,7 +574,7 @@ fn scan(solid: &dyn SolidStream, from: Option<&Resume>) -> Result<(Vec<Item>, Pr
     }
     p.gap = p.gap.max(out - last);
     p.files = out;
-    tar::size_links(&mut items);
+    size_links(&mut items);
     p.links = items
         .iter()
         .filter(|i| i.kind != Kind::File)
@@ -563,21 +788,20 @@ fn bzip2_holds_tar(storage: &Storage) -> Result<bool> {
 /// this crate can open has.
 fn zip_has_an_index(path: &Path) -> bool {
     const MAX: u64 = 22 + 0xFFFF;
-    let Ok(mut file) = fs::File::open(path) else {
+    let Ok(storage) = Storage::open(path, false) else {
         return false;
     };
-    let Ok(len) = file.metadata().map(|m| m.len()) else {
-        return false;
-    };
+    let len = storage.original_len();
     if len < 22 {
         return false;
     }
     let start = len.saturating_sub(MAX);
-    if file.seek(SeekFrom::Start(start)).is_err() {
+    let mut r = storage.reader(None);
+    if r.seek(SeekFrom::Start(start)).is_err() {
         return false;
     }
     let mut tail = Vec::with_capacity((len - start) as usize);
-    if file.take(len - start).read_to_end(&mut tail).is_err() {
+    if r.take(len - start).read_to_end(&mut tail).is_err() {
         return false;
     }
     let has = |magic: &[u8]| tail.windows(magic.len()).any(|w| w == magic);
@@ -641,7 +865,12 @@ pub fn nested_kind(path: &Path) -> Option<&'static str> {
     if storage::is_split_zip(path) {
         return starts_like_split_zip(path).then_some(SPLIT_ZIP);
     }
-    let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+    let base = match storage::split_suffix(path) {
+        Some((base, _, 1)) => std::borrow::Cow::Owned(base),
+        Some(_) => return None,
+        None => std::borrow::Cow::Borrowed(path),
+    };
+    let name = base.file_name()?.to_string_lossy().to_ascii_lowercase();
     let expected = if name.ends_with(".zip") {
         "zip"
     } else if name.ends_with(".7z") {
@@ -699,6 +928,25 @@ fn read_up_to(r: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
     Ok(n)
 }
 
+/// Gives every hard link the size of the file it points to. Links are
+/// copied where the filesystem can't hard link, so the space check counts
+/// them at that size, and the file may come after the link in the archive,
+/// so this waits for the whole listing. Shared by tar, compressed tar and
+/// [`crate::listing`], so all three count links alike.
+pub(crate) fn size_links<'a>(items: impl IntoIterator<Item = &'a mut Item>) {
+    let mut items: Vec<&mut Item> = items.into_iter().collect();
+    let files: std::collections::HashMap<PathBuf, u64> = items
+        .iter()
+        .filter(|i| i.kind == Kind::File)
+        .map(|i| (i.path.clone(), i.size))
+        .collect();
+    for item in &mut items {
+        if let Kind::HardLink(target) = &item.kind {
+            item.size = files.get(target).copied().unwrap_or(0);
+        }
+    }
+}
+
 /// Turns an archive member name into a relative path that can't leave the
 /// output folder. Leading slashes are dropped, as tar does; `..`, NUL bytes
 /// and drive letters are refused.
@@ -739,6 +987,162 @@ const S_IFLNK: u32 = 0o120000;
 
 fn is_symlink_mode(mode: Option<u32>) -> bool {
     mode.is_some_and(|m| m & S_IFMT == S_IFLNK)
+}
+
+#[cfg(test)]
+mod fault_tests {
+    use std::io::{self, ErrorKind, Read, Write};
+
+    use super::{Fault, Proof, WrongChecksum, read_fault};
+
+    const ENDS: Proof = Proof { end: true };
+    const NO_END: Proof = Proof { end: false };
+
+    /// Each kind of failed read, as the decoders in this build report it:
+    /// only data that cannot be decoded is damage.
+    #[test]
+    fn only_a_decoder_failing_on_its_data_is_damage() {
+        let of = |kind: ErrorKind, what: &str| io::Error::new(kind, what.to_string());
+        for (e, expected) in [
+            (of(ErrorKind::InvalidData, "corrupt"), Some(Fault::Decode)),
+            (of(ErrorKind::InvalidInput, "corrupt"), Some(Fault::Decode)),
+            (
+                of(ErrorKind::UnexpectedEof, "early end"),
+                Some(Fault::Decode),
+            ),
+            (
+                of(ErrorKind::InvalidData, "Invalid checksum"),
+                Some(Fault::Checksum),
+            ),
+            (of(ErrorKind::Other, "dist overflow"), Some(Fault::Decode)),
+            (
+                io::Error::new(ErrorKind::InvalidData, WrongChecksum),
+                Some(Fault::Checksum),
+            ),
+            (
+                io::Error::other(sevenz_rust2::Error::ChecksumVerificationFailed),
+                Some(Fault::UnitChecksum),
+            ),
+            (
+                io::Error::new(ErrorKind::InvalidInput, bzip2::Error::Data),
+                Some(Fault::Decode),
+            ),
+            (
+                io::Error::new(ErrorKind::InvalidInput, bzip2::Error::DataMagic),
+                Some(Fault::Decode),
+            ),
+            // A decoder that could not get memory, as lzma-rust2 reports it
+            // from a read, and everything else that is not about the data.
+            (of(ErrorKind::OutOfMemory, "dictionary allocation"), None),
+            (of(ErrorKind::Other, "anything else"), None),
+            (of(ErrorKind::Unsupported, "not built in"), None),
+            (of(ErrorKind::Interrupted, "stopped"), None),
+            (
+                of(ErrorKind::BrokenPipe, "worker threads have shut down"),
+                None,
+            ),
+            (of(ErrorKind::PermissionDenied, "refused"), None),
+            (of(ErrorKind::TimedOut, "slow"), None),
+            (
+                io::Error::new(ErrorKind::InvalidInput, bzip2::Error::Param),
+                None,
+            ),
+            (
+                io::Error::new(ErrorKind::InvalidInput, bzip2::Error::Sequence),
+                None,
+            ),
+            (
+                io::Error::other(sevenz_rust2::Error::Other("anything".into())),
+                None,
+            ),
+            (
+                io::Error::other(sevenz_rust2::Error::PasswordRequired),
+                None,
+            ),
+        ] {
+            assert_eq!(read_fault(&e, ENDS), expected, "{e:?}");
+        }
+        // Where a decoder may say its input ended when it ran out of memory,
+        // an early end proves nothing. The other kinds stay what they are.
+        let early = of(ErrorKind::UnexpectedEof, "early end");
+        assert_eq!(read_fault(&early, NO_END), None);
+        let corrupt = of(ErrorKind::InvalidData, "corrupt");
+        assert_eq!(read_fault(&corrupt, NO_END), Some(Fault::Decode));
+    }
+
+    /// A read the system failed is never damage, whatever kind its error
+    /// number maps to: every one carries the number.
+    #[test]
+    fn a_read_the_system_failed_is_never_damage() {
+        for code in 1..200 {
+            let e = io::Error::from_raw_os_error(code);
+            assert_eq!(read_fault(&e, ENDS), None, "{e:?}");
+        }
+    }
+
+    /// Only a checksum failure leaves a block's decoder able to go on.
+    #[test]
+    fn only_a_checksum_failure_lets_a_block_go_on() {
+        assert!(Fault::Checksum.goes_on());
+        assert!(!Fault::UnitChecksum.goes_on());
+        assert!(!Fault::Decode.goes_on());
+    }
+
+    fn read_all(mut data: impl Read) -> io::Error {
+        let mut out = Vec::new();
+        data.read_to_end(&mut out).expect_err("the data is damaged")
+    }
+
+    /// What the decoders themselves return for data that does not decode
+    /// is what `read_fault` knows them by. A new version of one that words
+    /// it differently fails here, not by taking damage for something else.
+    #[test]
+    fn the_decoders_report_damaged_data_as_expected() {
+        // An LZMA2 control byte that is none, on one thread and on several.
+        let no_chunk = [0x03u8, 0, 0, 0, 0, 0, 0, 0];
+        let e = read_all(lzma_rust2::Lzma2Reader::new(&no_chunk[..], 4096, None));
+        assert_eq!(read_fault(&e, ENDS), Some(Fault::Decode), "{e:?}");
+        let e = read_all(lzma_rust2::Lzma2ReaderMt::new(
+            io::Cursor::new(no_chunk.to_vec()),
+            4096,
+            None,
+            2,
+        ));
+        assert_eq!(read_fault(&e, ENDS), Some(Fault::Decode), "{e:?}");
+
+        // A deflate block of a type that does not exist.
+        let e = read_all(flate2::read::DeflateDecoder::new(&[0x07u8, 0, 0, 0][..]));
+        assert_eq!(read_fault(&e, ENDS), Some(Fault::Decode), "{e:?}");
+
+        // Bytes that are no bzip2 stream, and a stream damaged inside.
+        let e = read_all(bzip2::read::BzDecoder::new(&[0x55u8; 64][..]));
+        assert_eq!(read_fault(&e, NO_END), Some(Fault::Decode), "{e:?}");
+        let mut packed = Vec::new();
+        let mut w = bzip2::write::BzEncoder::new(&mut packed, bzip2::Compression::fast());
+        w.write_all(&b"some text to compress ".repeat(200)).unwrap();
+        w.finish().unwrap();
+        let middle = packed.len() / 2;
+        packed[middle] ^= 0xFF;
+        let e = read_all(bzip2::read::BzDecoder::new(&packed[..]));
+        assert_eq!(read_fault(&e, NO_END), Some(Fault::Decode), "{e:?}");
+
+        // A stored ZIP entry with one byte changed: every byte comes out,
+        // then the zip crate's check fails.
+        let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("a.bin", stored).unwrap();
+        zip.write_all(&[7u8; 1000]).unwrap();
+        let mut bytes = zip.finish().unwrap().into_inner();
+        let at = bytes.windows(8).position(|w| w == [7u8; 8]).unwrap();
+        bytes[at + 500] ^= 0x01;
+        let mut archive = zip::ZipArchive::new(io::Cursor::new(bytes)).unwrap();
+        let mut entry = archive.by_index(0).unwrap();
+        let mut out = Vec::new();
+        let e = entry.read_to_end(&mut out).expect_err("the checksum fails");
+        assert_eq!(out.len(), 1000);
+        assert_eq!(read_fault(&e, ENDS), Some(Fault::Checksum), "{e:?}");
+    }
 }
 
 #[cfg(test)]

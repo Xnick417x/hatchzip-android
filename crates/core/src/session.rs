@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 
+use crate::archive::Unit;
 use crate::archive::storage::{self, Reads, Storage};
 use crate::engine::Job;
 use crate::fsutil;
@@ -93,14 +94,6 @@ pub fn volumes_written(primary: &Path, written: &HashSet<PathBuf>) -> bool {
             Some(last) if last.exists() => volumes.push(last),
             _ => return false,
         }
-        let beyond_a_gap = written.iter().any(|w| {
-            w.parent() == primary.parent()
-                && !volumes.contains(w)
-                && storage::first_volume(w) == primary
-        });
-        if beyond_a_gap {
-            return false;
-        }
     } else {
         for index in 0.. {
             let Some(volume) = storage::volume_path(primary, index) else {
@@ -111,6 +104,14 @@ pub fn volumes_written(primary: &Path, written: &HashSet<PathBuf>) -> bool {
             }
             volumes.push(volume);
         }
+    }
+    let beyond_a_gap = written.iter().any(|w| {
+        w.parent() == primary.parent()
+            && !volumes.contains(w)
+            && storage::first_volume(w) == primary
+    });
+    if beyond_a_gap {
+        return false;
     }
     volumes
         .iter()
@@ -231,20 +232,18 @@ pub fn open(
                     paths.journal.display()
                 );
             }
-            // The archive is only gone by design once its final commit is
-            // journaled. A journal from before `done` existed is finished
-            // when it committed down to the start of the archive. Anything
-            // else means the archive was moved or deleted halfway, and
-            // cleaning up would delete the saved tail, the only way left to
-            // the files not extracted yet.
-            if !journal.done && journal.committed_len > 0 {
+            // The first part is only ever shortened, and deleted with the
+            // rest once everything is out, so a run that never journaled
+            // its last commit did not delete it: the person took it, and
+            // the entries still in it can be extracted once it is back.
+            // Finishing here instead would delete the saved index those
+            // entries need and call the extraction complete.
+            if !journal.done {
                 bail!(
-                    "{} is missing, but not all of it is extracted yet. If it was moved, move \
-                     it back to resume. If every file is already out, delete {} and {} to \
-                     discard the progress. Nothing was modified",
+                    "{} was moved or deleted before the extraction finished. Put it back to \
+                     resume, or delete {} to discard the progress",
                     journal.parts[0].0.display(),
-                    paths.journal.display(),
-                    paths.tail.display()
+                    paths.journal.display()
                 );
             }
             return Ok(State::Orphan(journal));
@@ -284,7 +283,7 @@ pub fn open(
             output
         }
     };
-    check_path_lengths(&job, &output)?;
+    check_path_lengths(&job.units, &output)?;
     if writable {
         check_no_links_on_the_way(&job, &output)?;
         check_collisions(&job, &output)?;
@@ -388,7 +387,7 @@ pub fn check_output(journal: &Journal, primary: &Path, given: &Output) -> Result
 /// A link at the default output folder, next to the archive, would send the
 /// extraction wherever it points. A folder the person names is theirs to
 /// choose.
-fn refuse_linked_default(output: &Path) -> Result<()> {
+pub(crate) fn refuse_linked_default(output: &Path) -> Result<()> {
     if fs::symlink_metadata(output).is_ok_and(|m| m.is_symlink()) {
         bail!(
             "{} is a link, so files extracted there would land somewhere else. Remove the link, \
@@ -404,8 +403,12 @@ fn refuse_linked_default(output: &Path) -> Result<()> {
 /// those files was put there by someone else, and following it would leave
 /// the output folder.
 pub(crate) fn check_no_links_on_the_way(job: &Job, out: &Path) -> Result<()> {
+    no_links_on_the_way(&job.units, out)
+}
+
+pub(crate) fn no_links_on_the_way(units: &[Unit], out: &Path) -> Result<()> {
     let mut checked = std::collections::HashSet::new();
-    for item in job.units.iter().flat_map(|u| &u.items) {
+    for item in units.iter().flat_map(|u| &u.items) {
         for parent in item
             .path
             .ancestors()
@@ -429,8 +432,8 @@ pub(crate) fn check_no_links_on_the_way(job: &Job, out: &Path) -> Result<()> {
 
 /// A path the system can't create would only fail halfway through a run,
 /// after part of the archive is gone; macOS stops at 1024 bytes.
-fn check_path_lengths(job: &Job, out: &Path) -> Result<()> {
-    for item in job.units.iter().flat_map(|u| &u.items) {
+pub(crate) fn check_path_lengths(units: &[Unit], out: &Path) -> Result<()> {
+    for item in units.iter().flat_map(|u| &u.items) {
         if crate::platform::path_len(&out.join(&item.path)) > crate::platform::MAX_PATH_LEN {
             bail!(
                 "'{}' cannot be created in {}: the full path would be longer than this system \
@@ -678,7 +681,7 @@ pub fn single_root(job: &Job) -> bool {
 /// checking it as [`open`] checks the one it was given.
 pub fn retarget(job: &Job, out: &Path) -> Result<PathBuf> {
     let out = std::path::absolute(out)?;
-    check_path_lengths(job, &out)?;
+    check_path_lengths(&job.units, &out)?;
     check_no_links_on_the_way(job, &out)?;
     check_collisions(job, &out)?;
     job.check_case(&out)?;
@@ -807,11 +810,11 @@ pub struct SpacePlan {
 impl SpacePlan {
     /// Whether an extraction that keeps the archive would fit too.
     pub fn normal_fits(&self) -> bool {
-        self.free >= self.normal_needs + self.keep_free
+        self.free >= self.normal_needs.saturating_add(self.keep_free)
     }
 
     pub fn in_place_fits(&self) -> bool {
-        self.free >= self.in_place_needs + self.keep_free
+        self.free >= self.in_place_needs.saturating_add(self.keep_free)
     }
 }
 
@@ -819,7 +822,7 @@ impl SpacePlan {
 /// link at its path, or where one of its folders would go. Called before
 /// anything is written, so a run cannot leave a journal that only promises a
 /// resume that would fail the same way.
-fn check_destination(out: &Path, resuming: bool) -> Result<()> {
+pub(crate) fn check_destination(out: &Path, resuming: bool) -> Result<()> {
     let untouched = if resuming {
         ""
     } else {
@@ -890,7 +893,9 @@ pub fn plan(
     } else {
         (in_place_needs, in_place_end)
     };
-    let fits = free >= needed + keep_free;
+    // Saturating: a reserve of u64::MAX, which a library caller could
+    // still pass, means nothing fits rather than everything.
+    let fits = free >= needed.saturating_add(keep_free);
     Ok(SpacePlan {
         free,
         needed,
@@ -999,6 +1004,62 @@ pub fn begin(
         only: job.selection().map(<[PathBuf]>::to_vec),
     };
     Journal::create(paths, &job.storage, plan)
+}
+
+/// Refuses, before anything changes, an extraction that may not save its
+/// damaged entries and go on (see [`skip_damaged`]): an archive that never
+/// has one to save or where damage can't be told from something else
+/// ([`Job::skip_refusal`]), a run that replaces existing files (`replacing`),
+/// and a name a damaged entry would be saved under that is taken, in the
+/// archive or in `out`.
+pub fn check_skip_damaged(job: &Job, out: &Path, replacing: bool) -> Result<()> {
+    if let Some(why) = job.skip_refusal() {
+        bail!("damaged entries cannot be saved in this extraction: {why}. Nothing was modified");
+    }
+    if replacing {
+        // The file an entry replaces is deleted once the run completes. If
+        // the entry came out damaged, nothing whole would take its place.
+        bail!(
+            "damaged entries cannot be saved in an extraction that replaces existing files: a \
+             replaced file would be deleted with only a damaged one in its place. Extract to an \
+             empty folder instead. Nothing was modified"
+        );
+    }
+    job.check_damaged_names(out)
+}
+
+/// Lets this run save damaged entries and go on, where it would otherwise
+/// stop at one: an entry whose data does not decode, or decodes to
+/// something else than the archive records, is saved as far as it decoded
+/// under its name plus `.damaged`, never under its own name, and the run
+/// continues. A solid block goes on past an entry that only fails its
+/// checksum; where its decoder fails, the entries after that one cannot be
+/// decoded and are lost with nothing saved ([`Job::has_solid_units`] tells
+/// a front end to say so before it asks). The run's
+/// [`crate::engine::Finished`] lists every one, and a list is left in the
+/// output folder.
+///
+/// An entry is given up on only once its unit failed the same way twice:
+/// see [`crate::engine::Run`]. That shows the failure repeats, not where it
+/// comes from: a wrong read that the system cached repeats as well.
+///
+/// With in-place extraction the damaged entry's archive bytes are cut like
+/// any other's once its batch commits, so no other program can try them
+/// again. That is the person's choice to make, for this run: a front end
+/// calls this only when they asked for it, once the journal exists, and a
+/// resume that is not asked again stops at damage as before.
+///
+/// The journal records it, since from here on a `.damaged` file at the path
+/// of an entry left to do is the extraction's own, and older builds, which
+/// would report such a run as complete without its damaged entries, must
+/// refuse it.
+pub fn skip_damaged(job: &mut Job, journal: &mut Journal, paths: &Paths) -> Result<()> {
+    if !journal.skip_damaged {
+        check_skip_damaged(job, &journal.output, journal.replace.is_some())?;
+        journal.allow_damaged(paths)?;
+    }
+    job.allow_skip();
+    Ok(())
 }
 
 /// Checks the archive's volumes against an `.sfv` file next to it, if present.
@@ -1218,7 +1279,7 @@ mod tests {
         let err = open(&primary, &paths, Output::Default, None, true, None, &reads)
             .err()
             .expect("a missing archive with entries left is refused");
-        assert!(format!("{err:#}").contains("move it back"), "{err:#}");
+        assert!(format!("{err:#}").contains("Put it back"), "{err:#}");
         assert!(paths.journal.exists() && paths.tail.exists());
 
         // Restoring the file resumes cleanly.
@@ -1228,6 +1289,79 @@ mod tests {
             State::Resume(..)
         ));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A volume that goes missing while a run is under way reads as zeros,
+    /// which fail a checksum exactly as damage does. A run allowed to go past
+    /// damage must not take that for damage and cut the archive on it: it
+    /// stops, with nothing saved as damaged and nothing recorded.
+    #[test]
+    fn a_volume_that_vanishes_is_never_taken_for_damage() {
+        // The same with and without a run that goes past damage: a failed
+        // read, which no front end answers by suggesting to go past it.
+        for skips in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let whole = sample_zip(dir.path());
+            let bytes = fs::read(&whole).unwrap();
+            fs::remove_file(&whole).unwrap();
+            let cut = bytes.len() / 2;
+            let first = dir.path().join("plan.zip.001");
+            let second = dir.path().join("plan.zip.002");
+            fs::write(&first, &bytes[..cut]).unwrap();
+            fs::write(&second, &bytes[cut..]).unwrap();
+
+            let (primary, paths) = locate(&first).unwrap();
+            let reads = Arc::default();
+            let State::Fresh(mut job, out) =
+                open(&primary, &paths, Output::Default, None, true, None, &reads).unwrap()
+            else {
+                panic!("a new archive opens fresh");
+            };
+            // Kept, so the index stays readable from the saved tail and only
+            // entry data is read from the volume that goes.
+            let mut journal = begin(&job, &paths, out.clone(), true, None).unwrap();
+            if skips {
+                skip_damaged(&mut job, &mut journal, &paths).unwrap();
+            }
+            assert_eq!(job.skips_damaged(), skips);
+            assert_eq!(journal.skip_damaged, skips);
+            fs::remove_file(&second).unwrap();
+
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            let run = crate::engine::Run {
+                job,
+                journal,
+                paths,
+                stop: &stop,
+                progress: crate::engine::Progress {
+                    on_bytes: Box::new(|_| {}),
+                    on_commit: Box::new(|_| {}),
+                },
+                keep_free: 0,
+            };
+            let err = match run.execute() {
+                Ok(_) => panic!("the run must stop"),
+                Err(e) => e,
+            };
+            assert!(!crate::engine::is_damage(&err), "{err:#}");
+            let err = format!("{err:#}");
+            assert!(
+                err.contains("could not be read while this entry was decoded"),
+                "{err}"
+            );
+            let (primary, paths) = locate(&first).unwrap();
+            let (journal, _) = Journal::load(&paths).unwrap();
+            assert!(journal.damaged.is_empty());
+            assert_eq!(fs::read(&primary).unwrap(), &bytes[..cut]);
+            let mut left = Vec::new();
+            for entry in fs::read_dir(out.join("data")).into_iter().flatten() {
+                left.push(entry.unwrap().file_name().to_string_lossy().into_owned());
+            }
+            assert!(
+                !left.iter().any(|n| n.ends_with(".damaged")),
+                "nothing is saved as damaged: {left:?}"
+            );
+        }
     }
 
     /// Once an extraction that keeps the archive has begun, nothing can
