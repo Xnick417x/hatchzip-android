@@ -158,7 +158,7 @@ class LocalFtpService : Service() {
 
     private fun openNetworkIntent(): PendingIntent? {
         val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return null
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         launch.putExtra(EXTRA_OPEN_NETWORK, true)
         return PendingIntent.getActivity(
             this,

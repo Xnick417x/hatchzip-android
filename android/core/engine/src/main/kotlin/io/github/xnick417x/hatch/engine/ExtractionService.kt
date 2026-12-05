@@ -295,7 +295,7 @@ class ExtractionService : Service() {
 
         fun openAppIntent(context: Context, taskId: Long?): PendingIntent? {
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             launch.putExtra(EXTRA_OPEN_TASKS, true)
             if (taskId != null) launch.putExtra(EXTRA_TASK, taskId)
             return PendingIntent.getActivity(

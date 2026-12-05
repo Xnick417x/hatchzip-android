@@ -4,6 +4,8 @@
 
     <!-- Used only for user-configured FTP/SFTP servers and the optional local Wi-Fi FTP server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Whether HatchZip is already the default for what another app opened is asked of
@@ -111,9 +113,144 @@
         android:theme="@style/Theme.HatchZip"
         tools:targetApi="36">
 
+        <!-- Hatch's text editor and large-file viewer: opened from everywhere in Hatch, and offered to other apps for text. -->
+        <activity
+            android:name="io.github.xnick417x.hatch.feature.browser.TextViewerActivity"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:exported="true"
+            android:label="@string/text_viewer_label"
+            android:theme="@style/Theme.HatchZip"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/x-sh" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-msdos-program" />
+                <data android:mimeType="application/x-bat" />
+                <data android:mimeType="application/bat" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/yaml" />
+                <data android:mimeType="application/toml" />
+                <data android:mimeType="application/x-python" />
+            </intent-filter>
+        </activity>
+
+        <!-- Hatch's audio player: plays in the background, opened from everywhere in Hatch, and offered to other apps for audio. -->
+        <activity
+            android:name="io.github.xnick417x.hatch.feature.browser.AudioPlayerActivity"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:exported="true"
+            android:label="@string/audio_player_label"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.HatchZip"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="io.github.xnick417x.hatch.feature.browser.HatchAudioService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- One-tap "Extract to ./<Archive name>/" in Android's Open with list, for the same archives Hatch opens. -->
+        <activity
+            android:name="io.github.xnick417x.hatch.app.QuickExtractActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="@string/quick_extract_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/rar" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/x-rar" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:mimeType="application/x-compressed-tar" />
+                <data android:mimeType="application/x-xz" />
+                <data android:mimeType="application/x-xz-compressed-tar" />
+                <data android:mimeType="application/x-bzip2" />
+                <data android:mimeType="application/x-bzip-compressed-tar" />
+                <data android:mimeType="application/zstd" />
+                <data android:mimeType="application/x-zstd-compressed-tar" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/rar" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-xz" />
+            </intent-filter>
+        </activity>
+
+        <!-- Hatch's photo and video viewer: opened from everywhere in Hatch, and offered to other apps for images and videos. -->
+        <activity
+            android:name="io.github.xnick417x.hatch.feature.browser.MediaViewerActivity"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
+            android:exported="true"
+            android:label="@string/media_viewer_label"
+            android:theme="@style/Theme.HatchZip"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Offered to Android as a PDF viewer, so it appears in the system's choice of apps for PDFs. -->
         <activity
             android:name="io.github.xnick417x.hatch.app.PdfViewerActivity"
+            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
             android:exported="true"
             android:label="@string/pdf_viewer_label"
             android:theme="@style/Theme.HatchZip"
@@ -136,7 +273,7 @@
             android:name="io.github.xnick417x.hatch.app.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:resizeableActivity="true"
             android:theme="@style/Theme.HatchZip.Starting"
             android:windowSoftInputMode="adjustResize">
@@ -157,6 +294,7 @@
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/x-7z-compressed" />
                 <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/rar" />
                 <data android:mimeType="application/x-rar-compressed" />
                 <data android:mimeType="application/x-rar" />
                 <data android:mimeType="application/x-tar" />
@@ -269,6 +407,7 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-7z-compressed" />
                 <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/rar" />
                 <data android:mimeType="application/x-rar-compressed" />
                 <data android:mimeType="application/x-tar" />
                 <data android:mimeType="application/gzip" />

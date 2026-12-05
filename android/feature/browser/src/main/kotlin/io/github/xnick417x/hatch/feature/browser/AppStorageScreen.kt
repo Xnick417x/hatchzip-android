@@ -123,18 +123,15 @@ import io.github.xnick417x.hatch.files.SortField
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
 import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
-import io.github.xnick417x.hatch.ui.components.EditorLoaded
-import io.github.xnick417x.hatch.ui.components.EditorSource
 import io.github.xnick417x.hatch.ui.components.EmptyState
-import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEditorDialog
 import io.github.xnick417x.hatch.ui.components.FileGridCell
 import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.FileRow
 import io.github.xnick417x.hatch.ui.components.FolderPickerDialog
 import io.github.xnick417x.hatch.ui.components.LazyGridFastScrollbar
 import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
-import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
 import io.github.xnick417x.hatch.ui.components.NameDialog
+import io.github.xnick417x.hatch.ui.components.QuickThumbnail
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.apkIconViaCopy
 import io.github.xnick417x.hatch.ui.components.rememberFormats
@@ -245,7 +242,6 @@ internal fun AppStoragePane(
     var transferTargets by remember { mutableStateOf<Pair<List<SafItem>, Boolean>?>(null) }
     var pendingMoveTargets by remember { mutableStateOf<List<SafItem>?>(null) }
     var propertiesTargets by remember { mutableStateOf<List<SafItem>>(emptyList()) }
-    var editorTarget by remember { mutableStateOf<Pair<SafItem, Boolean>?>(null) }
     var folderCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var folderSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     // The shared sort order. Folder sizes and counts come in as they are measured; while sorting by them, the list is sorted again as they do, and unmeasured folders go last.
@@ -1101,10 +1097,20 @@ internal fun AppStoragePane(
                                 toggleSelect(item.documentId)
                             } else if (item.isDirectory) {
                                 stack = stack + (item.documentId to item.name)
-                            } else if (isHtmlFile(item.name)) {
-                                editorTarget = item to true
-                            } else if (isEditableTextFile(item.name)) {
-                                editorTarget = item to false
+                            } else if (isHtmlFile(item.name) || isEditableTextFile(item.name)) {
+                                FileViewers.openDocumentText(context, item.uri.toUri(), isHtmlFile(item.name))
+                                BookmarkReturn.fileClosed()
+                            } else if (item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO) {
+                                // The folder's photos and videos (or its songs) swipe in the viewer, read through their document links.
+                                val kinds = if (item.kind == FileKind.AUDIO) setOf(FileKind.AUDIO) else setOf(FileKind.IMAGE, FileKind.VIDEO)
+                                val folderMedia = items.filter { !it.isDirectory && it.kind in kinds }
+                                MediaViewerLauncher.open(
+                                    context,
+                                    folderMedia.map { MediaEntry(it.uri, it.name, it.kind, it.size, it.lastModified) },
+                                    folderMedia.indexOfFirst { it.documentId == item.documentId }.coerceAtLeast(0),
+                                    canDelete = false,
+                                )
+                                BookmarkReturn.fileClosed()
                             } else {
                                 runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
                                     .onSuccess { BookmarkReturn.fileClosed() }
@@ -1200,8 +1206,8 @@ internal fun AppStoragePane(
                                                 SafRowMenu(
                                                     item = item,
                                                     directDualPane = directDualPane,
-                                                    onViewHtml = { editorTarget = item to true },
-                                                    onEditText = { editorTarget = item to false },
+                                                    onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
+                                                    onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
                                                     onOpenWith = {
                                                         runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
                                                             .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
@@ -1262,8 +1268,8 @@ internal fun AppStoragePane(
                                                 SafRowMenu(
                                                     item = item,
                                                     directDualPane = directDualPane,
-                                                    onViewHtml = { editorTarget = item to true },
-                                                    onEditText = { editorTarget = item to false },
+                                                    onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
+                                                    onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
                                                     onOpenWith = {
                                                         runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
                                                             .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
@@ -1371,50 +1377,6 @@ internal fun AppStoragePane(
         )
     }
 
-    editorTarget?.let { (target, htmlMode) ->
-        val source = remember(target.uri, target.canWrite) {
-            EditorSource.Custom(
-                key = target.uri,
-                displayName = target.name,
-                load = {
-                    repo.readText(target.uri, MAX_EDITOR_BYTES).fold(
-                        onSuccess = { (content, total, truncated) ->
-                            EditorLoaded(
-                                content = content,
-                                totalBytes = total,
-                                truncated = truncated,
-                                writable = target.canWrite && !truncated,
-                            )
-                        },
-                        onFailure = { err ->
-                            EditorLoaded("", 0L, false, false, err.message ?: "Could not read file.")
-                        },
-                    )
-                },
-                save = if (target.canWrite) {
-                    { text -> repo.writeText(treeUri, target.uri, text) }
-                } else {
-                    null
-                },
-            )
-        }
-        SharedFileEditorDialog(
-            source = source,
-            initialHtmlPreview = htmlMode,
-            onOpenWith = {
-                runCatching { context.startActivity(repo.openIntent(target.uri, target.mimeType)) }
-                    .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
-            },
-            onShare = {
-                runCatching { context.startActivity(repo.shareIntent(target.uri, target.mimeType)) }
-            },
-            onSaved = { reloadKey++ },
-            onDismiss = {
-                editorTarget = null
-                BookmarkReturn.fileClosed()
-            },
-        )
-    }
 
     if (deleteTargets.isNotEmpty()) {
         val targets = deleteTargets
@@ -1894,18 +1856,7 @@ private fun SafThumb(item: SafItem, size: androidx.compose.ui.unit.Dp, selected:
         FileIcon(item.kind, size = size, selected = selected)
         return
     }
-    val context = LocalContext.current
-    coil3.compose.SubcomposeAsyncImage(
-        model = coil3.request.ImageRequest.Builder(context)
-            .data(item.uri.toUri())
-            .size(256)
-            .build(),
-        contentDescription = null,
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-        modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
-        loading = { FileIcon(item.kind, size = size) },
-        error = { FileIcon(item.kind, size = size) },
-    )
+    QuickThumbnail(remember(item.uri) { item.uri.toUri() }, item.kind, size = size)
 }
 
 private const val MAX_SAF_APK_ICON_BYTES = 300L * 1024 * 1024

@@ -52,7 +52,7 @@ import io.github.xnick417x.hatch.ui.components.rememberFormats
 @Composable
 fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifier = Modifier) {
     val info = state.info ?: return
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (info.state) {
             ArchiveState.FRESH -> FreshPanel(state, info, actions)
             ArchiveState.RESUME -> ResumePanel(state, info, actions)
@@ -70,7 +70,7 @@ private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, act
         if (opts.hereAvailable) {
             ChoiceRow(
                 title = stringResource(R.string.archive_dest_here),
-                detail = (opts.hereResult ?: opts.hereOutput).let { stringResource(R.string.archive_dest_here_result, pretty(it)) },
+                detail = stringResource(R.string.archive_dest_here_loose, pretty(opts.hereOutput)),
                 selected = opts.destination == Destination.HERE,
                 onClick = { a.setDestination(Destination.HERE) },
             )
@@ -99,34 +99,48 @@ private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, act
         )
     }
 
-    PanelTitle(stringResource(R.string.archive_options))
-    SwitchRow(
-        title = stringResource(R.string.archive_keep),
-        detail = when {
-            opts.keepForced -> stringResource(R.string.archive_keep_forced, info.inPlaceRefusal.orEmpty())
-            opts.keepArchive -> stringResource(R.string.archive_keep_on)
-            else -> stringResource(R.string.archive_keep_off)
-        },
-        checked = opts.keepArchive,
-        enabled = !opts.keepForced,
-        onChange = a.setKeepArchive,
-    )
-    SwitchRow(
-        title = stringResource(R.string.archive_verify),
-        detail = stringResource(R.string.archive_verify_body),
-        checked = opts.verifyFirst,
-        onChange = a.setVerifyFirst,
-    )
+    // The switches sit right under the destinations, with one-line titles where the title says it all, so the panel fits a phone screen.
+    Column {
+        SwitchRow(
+            title = stringResource(R.string.archive_keep),
+            detail = when {
+                opts.keepForced -> stringResource(R.string.archive_keep_forced, info.inPlaceRefusal.orEmpty())
+                opts.keepArchive -> stringResource(R.string.archive_keep_on)
+                else -> stringResource(R.string.archive_keep_off)
+            },
+            checked = opts.keepArchive,
+            enabled = !opts.keepForced,
+            onChange = a.setKeepArchive,
+        )
+        SwitchRow(
+            title = stringResource(R.string.archive_verify),
+            detail = stringResource(R.string.archive_verify_body),
+            checked = opts.verifyFirst,
+            onChange = a.setVerifyFirst,
+        )
+        SwitchRow(
+            title = stringResource(R.string.archive_open_when_done),
+            checked = opts.openWhenDone,
+            onChange = a.setOpenWhenDone,
+        )
+    }
 
     VerdictCard(state.plan, state.verdict, onRetry = a.retryPlan, onOffer = a.acceptOffer)
     if (!state.hasAccess) AllFilesAccessCard()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwitchRow(
+            title = stringResource(R.string.archive_remember),
+            detail = stringResource(R.string.archive_remember_body),
+            // Orange once on: from then on Extract starts without this panel.
+            detailColor = if (opts.remember) Color(0xFFF57C00) else null,
+            checked = opts.remember,
+            onChange = a.setRemember,
+        )
+        // Test sits above, so Extract is the last, main button.
+        TestButton(state.testResult, enabled = state.testBlock == null, onTest = a.test)
         Button(onClick = a.start, enabled = state.startBlock == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.archive_extract))
-        }
-        OutlinedButton(onClick = a.test, enabled = state.testBlock == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.archive_test))
         }
         BlockReason(state.startBlock)
     }
@@ -335,24 +349,65 @@ private fun ChoiceRow(
 @Composable
 private fun SwitchRow(
     title: String,
-    detail: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    detail: String? = null,
+    detailColor: Color? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 48.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = detailColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+// Test, which turns green once the archive passed (nothing more to check) and shows why when it failed.
+@Composable
+private fun TestButton(result: TestResult?, enabled: Boolean, onTest: () -> Unit) {
+    val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    when (result) {
+        TestResult.Passed -> {
+            val green = Color(0xFF2E7D32)
+            Button(
+                onClick = {},
+                enabled = false,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(disabledContainerColor = green, disabledContentColor = Color.White),
+                modifier = wide,
+            ) {
+                Icon(Icons.Outlined.CheckCircle, contentDescription = null)
+                Text(stringResource(R.string.archive_test_passed), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        is TestResult.Failed -> {
+            OutlinedButton(
+                onClick = onTest,
+                enabled = enabled,
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                modifier = wide,
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null)
+                Text(stringResource(R.string.archive_test_failed), modifier = Modifier.padding(start = 8.dp))
+            }
+            Text(
+                result.message ?: stringResource(R.string.archive_test_failed_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        null -> OutlinedButton(onClick = onTest, enabled = enabled, modifier = wide) {
+            Text(stringResource(R.string.archive_test))
+        }
     }
 }
 

@@ -195,6 +195,14 @@ internal fun RemoteBrowserPane(
     val localSnackbar = remember { SnackbarHostState() }
     val snackbar = externalSnackbar ?: localSnackbar
     val scope = rememberCoroutineScope()
+    // Server work runs app-wide, so leaving this screen doesn't cancel a download or upload halfway.
+    val transferScope = NetworkJobs.scope
+    // Whether this screen is still showing; a download that finishes after it was left is only kept in the cache, not opened.
+    val onScreen = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(Unit) {
+        onScreen.set(true)
+        onDispose { onScreen.set(false) }
+    }
     val formats = rememberFormats()
 
     var currentPath by remember(serverId) {
@@ -276,7 +284,7 @@ internal fun RemoteBrowserPane(
     val performTransfer: (RemoteFileItem, StorageDestination, Boolean, () -> Unit) -> Unit = { target, dest, move, onDone ->
         val srv = server
         if (srv != null) {
-            scope.launch {
+            transferScope.launch {
                 busy = true
                 val res = when (dest) {
                     is StorageDestination.Local -> files.network.downloadToLocal(srv, listOf(target), dest.path, move)
@@ -759,7 +767,7 @@ internal fun RemoteBrowserPane(
                     ExtendedFloatingActionButton(
                         onClick = {
                             val move = activeClip.mode == ClipMode.CUT
-                            scope.launch {
+                            transferScope.launch {
                                 busy = true
                                 val res = when (val src = activeClip.source) {
                                     is ClipSource.Local -> files.network.uploadLocalPaths(srv, activePath, src.paths, move)
@@ -884,13 +892,24 @@ internal fun RemoteBrowserPane(
                                 } else {
                                     val srv = server
                                     if (srv != null) {
-                                        scope.launch {
+                                        transferScope.launch {
                                             busy = true
                                             files.network.downloadToCache(srv, item, context.cacheDir).fold(
-                                                onSuccess = { downloaded ->
+                                                onSuccess = onSuccess@{ downloaded ->
+                                                    if (!onScreen.get()) return@onSuccess
                                                     when {
                                                         isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
                                                         isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
+                                                        // Downloaded photos, videos and songs open in Hatch's viewer and player, like files on the phone.
+                                                        item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO -> {
+                                                            MediaViewerLauncher.open(
+                                                                context,
+                                                                listOf(MediaEntry(downloaded.path, item.name, item.kind, downloaded.length(), item.lastModified)),
+                                                                0,
+                                                                canDelete = false,
+                                                            )
+                                                            BookmarkReturn.fileClosed()
+                                                        }
                                                         !files.opener.openWith(downloaded.path, mimeTypeOf(item.name)) -> {
                                                             BookmarkReturn.disarm()
                                                             snackbar.showFastSnackbar(msgNoApp)
@@ -920,7 +939,7 @@ internal fun RemoteBrowserPane(
                             val downloadAndAct: (RemoteFileItem, (File) -> Unit) -> Unit = { item, action ->
                                 val srv = server
                                 if (srv != null) {
-                                    scope.launch {
+                                    transferScope.launch {
                                         busy = true
                                         files.network.downloadToCache(srv, item, context.cacheDir).fold(
                                             onSuccess = { downloaded -> action(downloaded) },
@@ -1161,7 +1180,7 @@ internal fun RemoteBrowserPane(
             confirm = stringResource(R.string.browser_create),
             onConfirm = { name ->
                 showNewFolder = false
-                scope.launch {
+                transferScope.launch {
                     busy = true
                     files.network.createFolder(server, activePath, name).fold(
                         onSuccess = { reloadKey++ },
@@ -1187,7 +1206,7 @@ internal fun RemoteBrowserPane(
             confirm = stringResource(R.string.browser_rename),
             onConfirm = { newName ->
                 renameTarget = null
-                scope.launch {
+                transferScope.launch {
                     busy = true
                     files.network.rename(srv, target.path, newName).fold(
                         onSuccess = { reloadKey++ },
@@ -1212,7 +1231,7 @@ internal fun RemoteBrowserPane(
             confirm = stringResource(R.string.browser_delete_confirm),
             onConfirm = {
                 deleteTarget = null
-                scope.launch {
+                transferScope.launch {
                     busy = true
                     files.network.delete(srv, listOf(target)).fold(
                         onSuccess = { reloadKey++ },
@@ -1623,4 +1642,9 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
             modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
         )
     }
+}
+
+// Server downloads and uploads run here rather than in the screen, so leaving the screen doesn't cancel them halfway.
+internal object NetworkJobs {
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 }

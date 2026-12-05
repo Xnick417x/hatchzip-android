@@ -601,55 +601,6 @@ class AndroidAppStorageRepository(
         }
     }
 
-    suspend fun readText(uriStr: String, maxBytes: Int): Result<Triple<String, Long, Boolean>> = withContext(io) {
-        runCatching {
-            val uri = uriStr.toUri()
-            var totalBytes = -1L
-            runCatching {
-                app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
-                    if (c.moveToFirst() && !c.isNull(0)) totalBytes = c.getLong(0)
-                }
-            }
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(16 * 1024)
-            var truncated = false
-            app.contentResolver.openInputStream(uri)?.use { input ->
-                var remaining = maxBytes + 1
-                while (remaining > 0) {
-                    val n = input.read(buf, 0, minOf(buf.size, remaining))
-                    if (n <= 0) break
-                    if (out.size() + n > maxBytes) {
-                        val take = maxBytes - out.size()
-                        if (take > 0) out.write(buf, 0, take)
-                        truncated = true
-                        break
-                    }
-                    out.write(buf, 0, n)
-                    remaining -= n
-                }
-            } ?: throw IOException("Could not open file.")
-            val bytes = out.toByteArray()
-            val reportedTotal = if (totalBytes >= bytes.size) totalBytes else bytes.size.toLong()
-            Triple(String(bytes, Charsets.UTF_8), reportedTotal, truncated)
-        }
-    }
-
-    suspend fun writeText(treeUri: String, uriStr: String, content: String): Result<Unit> = withContext(io) {
-        runCatching {
-            val uri = uriStr.toUri()
-            val bytes = content.toByteArray(Charsets.UTF_8)
-            val stream = runCatching { app.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
-                ?: runCatching { app.contentResolver.openOutputStream(uri, "w") }.getOrNull()
-                ?: app.contentResolver.openOutputStream(uri)
-                ?: throw IOException("Could not open file for writing.")
-            stream.use { output ->
-                output.write(bytes)
-                output.flush()
-            }
-            invalidateUsage(treeUri)
-        }
-    }
-
     suspend fun delete(treeUri: String, documentId: String): Result<Unit> = withContext(io) {
         runCatching {
             val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), documentId)

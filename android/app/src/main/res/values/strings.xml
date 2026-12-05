@@ -33,4 +33,11 @@
     <string name="pdf_password">Password</string>
     <string name="pdf_password_wrong">That password didn\'t open it.</string>
     <string name="pdf_open">Open</string>
+    <string name="media_viewer_label">Hatch Photo &amp; Video Viewer</string>
+    <string name="text_viewer_label">Hatch Text Viewer</string>
+    <string name="audio_player_label">Hatch Audio Player</string>
+    <string name="quick_extract_label">Extract to ./&lt;Archive name&gt;/</string>
+    <string name="quick_extract_started">Extracting to %1$s. Progress is in the notification.</string>
+    <string name="quick_extract_engine_missing">Hatch\'s extraction engine isn\'t available on this device.</string>
+    <string name="quick_extract_needs_access">Hatch needs All files access to extract. Opening Hatch to set it up.</string>
 </resources>

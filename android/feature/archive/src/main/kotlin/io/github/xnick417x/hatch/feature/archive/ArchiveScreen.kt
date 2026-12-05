@@ -118,6 +118,7 @@ fun ArchiveScreen(
 
     val close by rememberUpdatedState(onClose)
     val openTask by rememberUpdatedState(onOpenTask)
+    val openFolder by rememberUpdatedState(onOpenFolder)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noAppMsg = stringResource(R.string.archive_entry_no_app)
@@ -130,6 +131,7 @@ fun ArchiveScreen(
             when (effect) {
                 ArchiveEffect.Close -> close()
                 is ArchiveEffect.OpenTask -> openTask(effect.id)
+                is ArchiveEffect.OpenFolder -> openFolder(effect.path)
                 is ArchiveEffect.OpenFile -> {
                     val html = isHtmlFile(effect.name)
                     if (effect.openAsText || html || isEditableTextFile(effect.name)) {
@@ -159,13 +161,17 @@ fun ArchiveScreen(
             openEntry = { entry -> vm.openEntry(entry, app.cacheDir) },
             openEntryAsText = { entry -> vm.openEntry(entry, app.cacheDir, openAsText = true) },
             extractEntry = { entry -> entryToExtract = entry },
+            extractEntryHere = vm::extractEntryHere,
             setDestination = vm::setDestination,
             chooseFolder = vm::chooseFolder,
             setKeepArchive = vm::setKeepArchive,
             setVerifyFirst = vm::setVerifyFirst,
+            setRemember = vm::setRemember,
+            setOpenWhenDone = vm::setOpenWhenDone,
             acceptOffer = vm::acceptOffer,
             retryPlan = vm::retryPlan,
             start = vm::start,
+            extractRemembered = vm::extractRemembered,
             test = vm::test,
             restore = vm::restore,
             pauseTask = vm::pauseTask,
@@ -244,13 +250,18 @@ class ArchiveActions(
     val openEntry: (ArchiveEntry) -> Unit = {},
     val openEntryAsText: (ArchiveEntry) -> Unit = {},
     val extractEntry: (ArchiveEntry) -> Unit = {},
+    val extractEntryHere: (ArchiveEntry) -> Unit = {},
     val setDestination: (Destination) -> Unit = {},
     val chooseFolder: (String) -> Unit = {},
     val setKeepArchive: (Boolean) -> Unit = {},
     val setVerifyFirst: (Boolean) -> Unit = {},
+    val setRemember: (Boolean) -> Unit = {},
+    val setOpenWhenDone: (Boolean) -> Unit = {},
     val acceptOffer: (ModeOffer) -> Unit = {},
     val retryPlan: () -> Unit = {},
     val start: () -> Unit = {},
+    // Extracts with the remembered choices; false when the panel should open instead.
+    val extractRemembered: () -> Boolean = { false },
     val test: () -> Unit = {},
     val restore: () -> Unit = {},
     val pauseTask: () -> Unit = {},
@@ -300,7 +311,7 @@ fun ArchiveContent(
                 )
             },
             bottomBar = {
-                if (showSummary) SummaryBar(state = state, onOpen = { sheetOpen = true })
+                if (showSummary) SummaryBar(state = state, onOpen = { if (!actions.extractRemembered()) sheetOpen = true })
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { inner ->

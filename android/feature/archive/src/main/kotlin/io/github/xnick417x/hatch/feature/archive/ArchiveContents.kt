@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -158,6 +159,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.folderItems(state: Ar
                     onViewAsText = if (!entry.dir && !entry.link) ({ actions.openEntryAsText(entry) }) else null,
                     onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
                     onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
+                    onExtractHere = if (!entry.link) ({ actions.extractEntryHere(entry) }) else null,
                 )
             }
         }
@@ -200,6 +202,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchItems(search: S
                     onViewAsText = if (!entry.dir && !entry.link) ({ actions.openEntryAsText(entry) }) else null,
                     onOpenEntry = if (!entry.dir && !entry.link) ({ actions.openEntry(entry) }) else null,
                     onExtractEntry = if (!entry.link) ({ actions.extractEntry(entry) }) else null,
+                    onExtractHere = if (!entry.link) ({ actions.extractEntryHere(entry) }) else null,
                 )
             }
         }
@@ -215,6 +218,8 @@ private fun EntryRow(
     onViewAsText: (() -> Unit)? = null,
     onOpenEntry: (() -> Unit)? = null,
     onExtractEntry: (() -> Unit)? = null,
+    // Extract straight into the folder that holds the archive.
+    onExtractHere: (() -> Unit)? = null,
 ) {
     val formats = rememberFormats()
     var menu by remember { mutableStateOf(false) }
@@ -274,6 +279,16 @@ private fun EntryRow(
                                     onClick = {
                                         menu = false
                                         onOpenEntry()
+                                    },
+                                )
+                            }
+                            if (onExtractHere != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.archive_entry_extract)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Unarchive, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        onExtractHere()
                                     },
                                 )
                             }

@@ -605,8 +605,17 @@ class NetworkRepository {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(!item.isDirectory) { "Cannot open a remote folder as a file." }
-                val dir = File(cacheDir, "network_preview").apply { mkdirs() }
+                // Kept per server file, so opening it again needs no download until it changes on the server.
+                val root = File(cacheDir, "network_files")
+                val key = java.security.MessageDigest.getInstance("SHA-1")
+                    .digest("${server.id}|${item.path}|${item.size}|${item.lastModified}".toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                val dir = File(root, key).apply { mkdirs() }
                 val out = File(dir, item.name)
+                if (out.isFile && (item.size < 0 || out.length() == item.size)) {
+                    out.setLastModified(System.currentTimeMillis())
+                    return@runCatching out
+                }
                 if (out.exists()) out.delete()
                 when (server.protocol) {
                     NetworkProtocol.SFTP -> withSftp(server) { sftp ->
@@ -622,9 +631,24 @@ class NetworkRepository {
                         }
                     }
                 }
+                trimFileCache(root, out)
                 out
             }
         }
+
+    // Keeps opened server files under 1 GB, removing the least recently opened first; [keep] is the one just opened.
+    private fun trimFileCache(root: File, keep: File) {
+        val files = root.walkTopDown().filter { it.isFile }.toMutableList()
+        var total = files.sumOf { it.length() }
+        if (total <= FILE_CACHE_BYTES) return
+        for (f in files.sortedBy { it.lastModified() }) {
+            if (total <= FILE_CACHE_BYTES) break
+            if (f == keep) continue
+            total -= f.length()
+            f.delete()
+            f.parentFile?.takeIf { it.list().isNullOrEmpty() }?.delete()
+        }
+    }
 
     // The first [maxBytes] of a remote file, for a quick look such as the preview stored in a photo's EXIF.
     internal fun readHead(server: NetworkServer, path: String, maxBytes: Int): ByteArray = when (server.protocol) {
@@ -1101,6 +1125,7 @@ class NetworkRepository {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 15_000
+        const val FILE_CACHE_BYTES = 1024L * 1024 * 1024
         const val IO_TIMEOUT_MS = 30_000
         const val MAX_REMOTE_STATS_DEPTH = 16
         const val MAX_REMOTE_STATS_NODES = 10_000

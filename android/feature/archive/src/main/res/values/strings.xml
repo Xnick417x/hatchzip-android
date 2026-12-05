@@ -65,23 +65,22 @@
     <string name="archive_internal_storage">Internal storage</string>
 
     <!-- Extract panel -->
-    <string name="archive_extract_to">Extract to</string>
-    <string name="archive_dest_here">Next to the archive</string>
-    <string name="archive_dest_here_result">Creates %1$s</string>
-    <string name="archive_dest_new">In a new folder %1$s</string>
-    <string name="archive_dest_choose">Choose a folder…</string>
+    <string name="archive_extract_to">Destination</string>
+    <string name="archive_dest_here">Extract here</string>
+    <string name="archive_dest_here_loose">Files go straight into %1$s</string>
+    <string name="archive_dest_new">Extract to ./%1$s/</string>
+    <string name="archive_dest_choose">Extract to…</string>
     <string name="archive_dest_choose_hint">The files go straight into the folder you pick.</string>
     <string name="archive_dest_change">Change</string>
     <string name="archive_dest_change_description">Choose another folder</string>
     <string name="archive_pick_title">Extract to</string>
     <string name="archive_pick_confirm">Use this folder</string>
-    <string name="archive_options">Options</string>
     <string name="archive_keep">Keep the archive</string>
     <string name="archive_keep_on">The archive stays as it is, so there must be room for everything in it, as with a normal extractor.</string>
     <string name="archive_keep_off">The archive shrinks as files come out. When it finishes, only the extracted files are left. You can pause and continue at any time.</string>
     <string name="archive_keep_forced">This archive can\'t be extracted in place, so it is kept: %1$s</string>
     <string name="archive_verify">Check every file first</string>
-    <string name="archive_verify_body">Reads the whole archive and checks every file before anything is removed. This takes longer.</string>
+    <string name="archive_verify_body">Slower: checks every file before anything is removed.</string>
 
     <!-- Space verdict -->
     <string name="archive_plan_fits">There is enough space</string>
@@ -166,4 +165,11 @@
     <string name="archive_entry_extract_confirm">Extract here</string>
     <string name="archive_entry_options">Options for %1$s</string>
     <string name="archive_entry_no_app">No app can open this file</string>
+    <string name="archive_remember">Remember these choices</string>
+    <string name="archive_open_when_done">Open folder when done</string>
+    <string name="archive_entry_extract">Extract</string>
+    <string name="archive_test_passed">Test passed: no errors</string>
+    <string name="archive_test_failed">Test failed. Test again</string>
+    <string name="archive_test_failed_body">Some files in this archive are damaged or can\'t be read.</string>
+    <string name="archive_remember_body">Extract then starts straight away with these choices. Can be cleared under Settings.</string>
 </resources>

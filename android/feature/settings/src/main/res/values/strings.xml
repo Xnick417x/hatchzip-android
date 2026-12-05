@@ -166,4 +166,9 @@
     <string name="settings_spdx_unrar">UnRAR license</string>
     <string name="settings_remote_thumbnails">Thumbnails in network folders</string>
     <string name="settings_remote_thumbnails_summary">Show photo previews on FTP and SFTP servers. Each preview downloads a little from the server, two at a time, and is kept on this phone.</string>
+    <string name="settings_extract_remembered">Clear remembered extract choices</string>
+    <string name="settings_extract_remembered_none">Nothing remembered. Tick Remember these choices when extracting.</string>
+    <string name="settings_extract_remembered_value">Remembered: %1$s. Tap to clear.</string>
+    <string name="settings_extract_remembered_here">next to the archive</string>
+    <string name="settings_extract_remembered_new">a new folder named after the archive</string>
 </resources>

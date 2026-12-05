@@ -120,6 +120,7 @@ class SettingsViewModel(
     fun setVerifyFirst(on: Boolean) = write { it.copy(verifyFirst = on) }
     fun setKeepArchive(on: Boolean) = write { it.copy(keepArchive = on) }
     fun setOpenWhenDone(on: Boolean) = write { it.copy(openWhenDone = on) }
+    fun clearExtractChoice() = write { it.copy(extractDestination = null, extractFolder = null) }
     fun setDeleteSourceAfterCompress(on: Boolean) = write { it.copy(deleteSourceAfterCompress = on) }
     fun setCreateSeparateArchives(on: Boolean) = write { it.copy(createSeparateArchives = on) }
 

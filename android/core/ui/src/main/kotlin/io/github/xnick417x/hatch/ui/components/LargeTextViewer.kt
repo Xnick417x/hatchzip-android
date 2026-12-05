@@ -23,7 +23,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.WrapText
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.AlertDialog
@@ -101,6 +103,43 @@ class TextLineIndex private constructor(
             return null
         }
         return scan(start, lineCount - 1) ?: if (start > 0) scan(0, start - 1) else null
+    }
+
+    // Streams the file to [out] with [edits] applied (line to new lines, empty removes it); other lines pass through byte for byte, endings kept.
+    fun writeWithEdits(out: File, edits: Map<Int, List<String>>) {
+        java.io.BufferedOutputStream(out.outputStream(), 1024 * 1024).use { output ->
+            var line = 0
+            var editing = line in edits
+            var previous = 0
+            fun replacement(ending: ByteArray?) {
+                val lines = edits[line].orEmpty()
+                lines.forEachIndexed { i, text ->
+                    output.write(text.toByteArray(charset))
+                    if (i < lines.lastIndex || ending != null) output.write(ending ?: "\n".toByteArray())
+                }
+            }
+            file.inputStream().buffered(1024 * 1024).use { input ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    for (i in 0 until n) {
+                        val b = buf[i].toInt()
+                        if (b == '\n'.code) {
+                            if (editing) replacement(if (previous == '\r'.code) "\r\n".toByteArray() else "\n".toByteArray()) else output.write(b)
+                            line++
+                            editing = line in edits
+                        } else if (!editing) {
+                            output.write(b)
+                        }
+                        previous = b
+                    }
+                }
+            }
+            // A last line with no newline after it.
+            if (editing && line < lineCount) replacement(null)
+            output.flush()
+        }
     }
 
     private class LineReader(private val raf: RandomAccessFile) {
@@ -202,17 +241,55 @@ private const val PAGE = 200
 // A read-only viewer for text files too big to edit: line numbers, go to line, search and wrap, reading only the lines on screen.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
+fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val file = remember(path) { File(path) }
     var progress by remember(path) { mutableStateOf(0f) }
     var index by remember(path) { mutableStateOf<TextLineIndex?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
-    LaunchedEffect(path) {
+    // Bumped after saving, so the file is indexed and read again.
+    var version by remember(path) { mutableStateOf(0) }
+    LaunchedEffect(path, version) {
         val built = withContext(Dispatchers.IO) { runCatching { TextLineIndex.build(file) { progress = it } }.getOrNull() }
         if (built == null) failed = true else index = built
     }
-    val pages = remember(path) { LruCache<Int, List<String>>(40) }
+    val pages = remember(path, version) { LruCache<Int, List<String>>(40) }
+    // Line-by-line editing: only the changed lines are kept, and saving streams the file, so files of any size can be edited.
+    val canWrite by produceState(false, path) { value = editable && withContext(Dispatchers.IO) { file.canWrite() } }
+    var editing by remember(path) { mutableStateOf(false) }
+    val edits = remember(path, version) { androidx.compose.runtime.mutableStateMapOf<Int, List<String>>() }
+    var editLine by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var askDiscard by remember { mutableStateOf(false) }
+    val close = { if (edits.isNotEmpty()) askDiscard = true else onDismiss() }
+    val saveScope = rememberCoroutineScope()
+    val saveFailed = stringResource(R.string.ui_large_text_save_failed)
+    var saveError by remember { mutableStateOf<String?>(null) }
+    fun save() {
+        val idx = index ?: return
+        val snapshot = edits.toMap()
+        saving = true
+        saveScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val temp = File(file.parentFile, ".${file.name}.hatch-edit")
+                    idx.writeWithEdits(temp, snapshot)
+                    java.io.FileOutputStream(temp, true).use { it.fd.sync() }
+                    if (!temp.renameTo(file)) {
+                        temp.delete()
+                        error("rename")
+                    }
+                }.isSuccess
+            }
+            saving = false
+            if (ok) {
+                index = null
+                version++
+            } else {
+                saveError = saveFailed
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var wrap by remember { mutableStateOf(true) }
@@ -240,11 +317,11 @@ fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        BackHandler { onDismiss() }
+        BackHandler { close() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = close) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.ui_large_text_close))
                     }
                     Column(Modifier.weight(1f)) {
@@ -266,6 +343,24 @@ fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
                     }
                     IconButton(onClick = { askLine = true }, enabled = index != null) {
                         Icon(Icons.Outlined.Tag, contentDescription = stringResource(R.string.ui_large_text_go_to_line))
+                    }
+                    if (canWrite) {
+                        IconButton(onClick = { editing = !editing }) {
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = stringResource(R.string.ui_large_text_edit),
+                                tint = if (editing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (edits.isNotEmpty()) {
+                        IconButton(onClick = { save() }, enabled = !saving) {
+                            if (saving) {
+                                CircularProgressIndicator(Modifier.width(20.dp))
+                            } else {
+                                Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.ui_large_text_save))
+                            }
+                        }
                     }
                     IconButton(onClick = { wrap = !wrap }) {
                         Icon(
@@ -307,13 +402,26 @@ fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
                                     value = loaded.getOrNull(line % PAGE)
                                 }
                             }
-                            val hit = query.isNotEmpty() && text?.contains(query, ignoreCase = true) == true
+                            val edited = edits[line]
+                            val removed = stringResource(R.string.ui_large_text_deleted)
+                            val shown = when {
+                                edited == null -> text
+                                edited.isEmpty() -> removed
+                                else -> edited.joinToString("\n")
+                            }
+                            val hit = query.isNotEmpty() && shown?.contains(query, ignoreCase = true) == true
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(if (hit) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                                    .background(
+                                        when {
+                                            edited != null -> MaterialTheme.colorScheme.tertiaryContainer
+                                            hit -> MaterialTheme.colorScheme.secondaryContainer
+                                            else -> MaterialTheme.colorScheme.surface
+                                        },
+                                    )
                                     .combinedClickable(
-                                        onClick = {},
+                                        onClick = { if (editing && text != null) editLine = line },
                                         onLongClick = {
                                             val cm = context.getSystemService(ClipboardManager::class.java)
                                             cm?.setPrimaryClip(ClipData.newPlainText(file.name, text.orEmpty()))
@@ -331,7 +439,7 @@ fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
                                     modifier = Modifier.width(56.dp),
                                 )
                                 Text(
-                                    text ?: "",
+                                    shown ?: "",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                     softWrap = wrap,
@@ -383,6 +491,59 @@ fun LargeTextViewer(path: String, onDismiss: () -> Unit) {
                 }) { Text(stringResource(R.string.ui_large_text_go)) }
             },
             dismissButton = { TextButton(onClick = { askLine = false }) { Text(stringResource(R.string.ui_large_text_cancel)) } },
+        )
+    }
+
+    editLine?.let { line ->
+        val original = remember(line) { pages.get(line / PAGE)?.getOrNull(line % PAGE) ?: "" }
+        var draft by remember(line) { mutableStateOf(edits[line]?.joinToString("\n") ?: original) }
+        AlertDialog(
+            onDismissRequest = { editLine = null },
+            title = { Text(stringResource(R.string.ui_large_text_edit_line, line + 1)) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    // A newline in the box adds lines below this one.
+                    edits[line] = draft.split("\n")
+                    editLine = null
+                }) { Text(stringResource(R.string.ui_large_text_apply)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        edits[line] = emptyList()
+                        editLine = null
+                    }) { Text(stringResource(R.string.ui_large_text_delete_line)) }
+                    TextButton(onClick = { editLine = null }) { Text(stringResource(R.string.ui_large_text_cancel)) }
+                }
+            },
+        )
+    }
+    if (askDiscard) {
+        AlertDialog(
+            onDismissRequest = { askDiscard = false },
+            text = { Text(stringResource(R.string.ui_large_text_discard)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDiscard = false
+                    onDismiss()
+                }) { Text(stringResource(R.string.ui_large_text_discard_yes)) }
+            },
+            dismissButton = { TextButton(onClick = { askDiscard = false }) { Text(stringResource(R.string.ui_large_text_cancel)) } },
+        )
+    }
+    saveError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { saveError = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { saveError = null }) { Text(stringResource(R.string.ui_large_text_ok)) } },
         )
     }
 }

@@ -308,6 +308,12 @@ class ArchiveViewModel(
         }
     }
 
+    // Extracts a single file or folder into the folder that holds the archive.
+    fun extractEntryHere(entry: ArchiveEntry) {
+        val home = File(_state.value.info?.primary ?: path).parent ?: return
+        extractEntryTo(entry, home)
+    }
+
     // Extracts a single file or folder from the archive to a chosen local folder.
     fun extractEntryTo(entry: ArchiveEntry, destDir: String) {
         if (entry.link) return
@@ -418,10 +424,10 @@ class ArchiveViewModel(
         refreshOptions()
     }
 
+    // Keep archive is the Settings switch itself: changing it here changes it there, and the other way round.
     fun setKeepArchive(keep: Boolean) {
         if (_state.value.options?.keepForced == true) return
-        savedState[KEY_KEEP] = keep
-        refreshOptions()
+        viewModelScope.launch { runCatching { settings.update { it.copy(keepArchive = keep) } } }
     }
 
     fun setVerifyFirst(verify: Boolean) {
@@ -440,14 +446,16 @@ class ArchiveViewModel(
         val s = currentSettings ?: return
         val info = _state.value.info ?: return
         val forced = info.inPlaceRefusal != null
-        val hereAvailable = info.singleRoot
-        val custom = savedState.get<String>(KEY_FOLDER)
-        val saved = savedState.get<String>(KEY_DESTINATION)?.let { n -> Destination.entries.firstOrNull { it.name == n } }
+        // Extract here is always offered; an archive with loose files at its top puts them straight into the archive's folder.
+        val hereAvailable = true
+        // This screen's own choice first, else the one remembered from an earlier archive.
+        val custom = savedState.get<String>(KEY_FOLDER) ?: s.extractFolder
+        val saved = (savedState.get<String>(KEY_DESTINATION) ?: s.extractDestination)?.let { n -> Destination.entries.firstOrNull { it.name == n } }
         val destination = when {
             saved == Destination.HERE && hereAvailable -> Destination.HERE
             saved == Destination.CUSTOM && custom != null -> Destination.CUSTOM
             saved == Destination.NEW_FOLDER -> Destination.NEW_FOLDER
-            hereAvailable -> Destination.HERE
+            info.singleRoot -> Destination.HERE
             else -> Destination.NEW_FOLDER
         }
         _state.update { st ->
@@ -457,16 +465,29 @@ class ArchiveViewModel(
                     customFolder = custom,
                     hereAvailable = hereAvailable,
                     hereResult = hereResult,
-                    hereOutput = info.hereOutput,
+                    // Extract here: the archive's contents, as they are, straight into the folder that holds it.
+                    hereOutput = File(info.primary).parent ?: info.output,
                     newFolder = info.output,
-                    keepArchive = forced || (savedState.get<Boolean>(KEY_KEEP) ?: s.keepArchive),
+                    keepArchive = forced || s.keepArchive,
                     keepForced = forced,
                     verifyFirst = savedState.get<Boolean>(KEY_VERIFY) ?: s.verifyFirst,
                     keepFree = s.keepFree,
+                    remember = savedState.get<Boolean>(KEY_REMEMBER) ?: (s.extractDestination != null),
+                    openWhenDone = savedState.get<Boolean>(KEY_OPEN) ?: s.openWhenDone,
                 ),
             )
         }
         replan()
+    }
+
+    fun setOpenWhenDone(open: Boolean) {
+        savedState[KEY_OPEN] = open
+        refreshOptions()
+    }
+
+    fun setRemember(remember: Boolean) {
+        savedState[KEY_REMEMBER] = remember
+        refreshOptions()
     }
 
     private fun planInput(): PlanInput? {
@@ -524,7 +545,7 @@ class ArchiveViewModel(
                 archive = info.primary,
                 // Null with here set lets the engine put a one-folder archive next to itself.
                 output = when (opts.destination) {
-                    Destination.HERE -> null
+                    Destination.HERE -> opts.hereOutput
                     Destination.NEW_FOLDER -> info.output
                     Destination.CUSTOM -> opts.customFolder ?: return
                 },
@@ -532,8 +553,8 @@ class ArchiveViewModel(
                 verifyFirst = opts.verifyFirst,
                 keepArchive = opts.keepArchive,
                 password = info.password ?: password,
-                here = opts.destination == Destination.HERE,
-                writes = if (opts.destination == Destination.HERE) hereResult else null,
+                here = false,
+                writes = null,
             )
             ArchiveState.RESUME, ArchiveState.ORPHAN -> TaskRequest.Extract(
                 archive = info.primary,
@@ -545,14 +566,47 @@ class ArchiveViewModel(
                 here = false,
             )
         }
-        submit(request, info.name, recordRecent = true)
+        if (opts.remember && info.state == ArchiveState.FRESH) {
+            viewModelScope.launch {
+                runCatching {
+                    settings.update {
+                        it.copy(
+                            extractDestination = opts.destination.name,
+                            extractFolder = opts.customFolder,
+                            keepArchive = if (opts.keepForced) it.keepArchive else opts.keepArchive,
+                            openWhenDone = opts.openWhenDone,
+                        )
+                    }
+                }
+            }
+        }
+        // Unticking Remember and extracting forgets the remembered choice too.
+        if (!opts.remember && info.state == ArchiveState.FRESH && currentSettings?.extractDestination != null) {
+            viewModelScope.launch { runCatching { settings.update { it.copy(extractDestination = null, extractFolder = null) } } }
+        }
+        // The finished extraction opens its folder only when asked; Settings decides when this screen didn't.
+        if (info.state == ArchiveState.FRESH) io.github.xnick417x.hatch.engine.OpenWhenDone.set(info.primary, opts.openWhenDone)
+        val landing = java.io.File(info.primary).parent ?: info.output
+        submit(request, info.name, recordRecent = true, landing = landing)
+    }
+
+    // The Extract button under the contents: with choices remembered it extracts at once; returns false when the panel should open instead.
+    fun extractRemembered(): Boolean {
+        val st = _state.value
+        if (currentSettings?.extractDestination == null || st.info?.state != ArchiveState.FRESH) return false
+        if (st.options == null || st.plan.plan == null || st.startBlock != null) return false
+        start()
+        return true
     }
 
     fun test() {
         val st = _state.value
         val info = st.info ?: return
         if (session == null || st.testBlock != null || info.state != ArchiveState.FRESH) return
-        submit(TaskRequest.Test(archive = info.primary, password = info.password ?: password), info.name, recordRecent = false)
+        if (st.testResult == TestResult.Passed) return
+        _state.update { it.copy(testResult = null) }
+        // A test stays on this screen: its progress shows here and the Test button gives the result.
+        submit(TaskRequest.Test(archive = info.primary, password = info.password ?: password), info.name, recordRecent = false, showTasks = false)
     }
 
     // Turns a half-extracted archive back into a whole one; the screen confirms first.
@@ -563,14 +617,18 @@ class ArchiveViewModel(
         submit(TaskRequest.Restore(archive = info.primary), info.name, recordRecent = false)
     }
 
-    private fun submit(request: TaskRequest, name: String, recordRecent: Boolean) {
+    private fun submit(request: TaskRequest, name: String, recordRecent: Boolean, landing: String? = null, showTasks: Boolean = true) {
         _state.update { it.copy(starting = true) }
         // The engine opens the archive itself to run the task; this screen's handle must be gone first.
         closeSession()
         viewModelScope.launch {
             if (recordRecent) runCatching { places.recordRecent(path, true) }
             val id = tasks.submit(request, name)
-            _effects.send(ArchiveEffect.OpenTask(id))
+            // An extraction goes back to the archive's folder, its progress in the notification; a test or restore shows the task list.
+            when {
+                landing != null -> _effects.send(ArchiveEffect.OpenFolder(landing))
+                showTasks -> _effects.send(ArchiveEffect.OpenTask(id))
+            }
         }
     }
 
@@ -604,6 +662,13 @@ class ArchiveViewModel(
         val watched = watchedTask ?: return
         watchedTask = null
         val ended = list.firstOrNull { it.id == watched }
+        if (ended != null && ended.request is TaskRequest.Test) {
+            when (ended.phase) {
+                TaskPhase.TESTED -> _state.update { it.copy(testResult = TestResult.Passed) }
+                TaskPhase.FAILED -> _state.update { it.copy(testResult = TestResult.Failed(ended.message)) }
+                else -> Unit
+            }
+        }
         if (ended != null && ended.phase == TaskPhase.EXTRACTED) {
             // An archive extracted in place is gone; there is nothing left to open.
             _state.update { it.copy(status = ArchiveStatus.Extracted(ended.output, ended.keepArchive)) }
@@ -656,8 +721,9 @@ class ArchiveViewModel(
         private const val KEY_SEARCHING = "archive_searching"
         private const val KEY_DESTINATION = "archive_destination"
         private const val KEY_FOLDER = "archive_folder"
-        private const val KEY_KEEP = "archive_keep"
         private const val KEY_VERIFY = "archive_verify"
+        private const val KEY_REMEMBER = "archive_remember"
+        private const val KEY_OPEN = "archive_open_when_done"
         const val DEBOUNCE_MILLIS = 300L
         private const val SEARCH_LIMIT = 500
 

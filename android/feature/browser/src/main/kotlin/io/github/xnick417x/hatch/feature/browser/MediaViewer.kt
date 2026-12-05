@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.BrokenImage
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Info
@@ -113,8 +114,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import coil3.compose.SubcomposeAsyncImage
@@ -190,11 +189,15 @@ private data class MediaDetails(
     val albumArt: ImageBitmap? = null,
 )
 
-private fun loadMediaDetails(entry: MediaEntry): MediaDetails = runCatching {
+private fun loadMediaDetails(context: android.content.Context, entry: MediaEntry): MediaDetails = runCatching {
     when (entry.kind) {
         FileKind.IMAGE -> {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(entry.path, opts)
+            if (isContentSource(entry.path)) {
+                context.contentResolver.openInputStream(android.net.Uri.parse(entry.path))?.use { BitmapFactory.decodeStream(it, null, opts) }
+            } else {
+                BitmapFactory.decodeFile(entry.path, opts)
+            }
             MediaDetails(
                 width = opts.outWidth.takeIf { it > 0 },
                 height = opts.outHeight.takeIf { it > 0 },
@@ -203,7 +206,7 @@ private fun loadMediaDetails(entry: MediaEntry): MediaDetails = runCatching {
         FileKind.VIDEO, FileKind.AUDIO -> {
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(entry.path)
+                if (isContentSource(entry.path)) retriever.setDataSource(context, android.net.Uri.parse(entry.path)) else retriever.setDataSource(entry.path)
                 val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
                 val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
                 val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
@@ -240,7 +243,7 @@ private fun loadMediaDetails(entry: MediaEntry): MediaDetails = runCatching {
 
 // Full-screen Material 3 image, video, and audio viewer with folder swipe navigation.
 @Composable
-internal fun MediaViewerDialog(
+internal fun MediaViewer(
     items: List<MediaEntry>,
     initialIndex: Int,
     canDelete: Boolean,
@@ -269,7 +272,7 @@ internal fun MediaViewerDialog(
     var slideshow by remember { mutableStateOf(false) }
     var savedRotationTick by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val canSaveRotation = canDelete && current.kind == FileKind.IMAGE && isJpeg(current.name) &&
+    val canSaveRotation = canDelete && !isContentSource(current.path) && current.kind == FileKind.IMAGE && isJpeg(current.name) &&
         (imageRotation.roundToInt() % 360) != 0
 
     // Every few seconds the next photo; videos and audio are skipped, and the show stops at the last photo.
@@ -289,18 +292,10 @@ internal fun MediaViewerDialog(
 
     LaunchedEffect(current.path) {
         imageZoomed = false
-        details = withContext(Dispatchers.IO) { loadMediaDetails(current) }
+        details = withContext(Dispatchers.IO) { loadMediaDetails(context, current) }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
+    run {
         BackHandler { onDismiss() }
         Box(
             modifier = Modifier
@@ -333,6 +328,7 @@ internal fun MediaViewerDialog(
                         fillScreen = if (activePage) fillScreen else false,
                         controlsVisible = chromeVisible,
                         onToggleControls = { chromeVisible = !chromeVisible },
+                        onToggleFill = { fillScreen = !fillScreen },
                         onControlsVisibilityChanged = { chromeVisible = it },
                         onOpenWith = { onOpenWith(entry.path) },
                     )
@@ -747,11 +743,14 @@ private fun ZoomableImagePage(
         contentAlignment = Alignment.Center,
     ) {
         SubcomposeAsyncImage(
+            imageLoader = AnimatedImages.loader(context),
             model = ImageRequest.Builder(context)
-                .data(File(entry.path))
+                .data(mediaModel(entry.path))
                 // A saved rotation changes the file; a new key makes the image load again with it.
                 .memoryCacheKey("${entry.path}#$reloadKey")
                 .size(Size(4096, 4096))
+                // Never scaled up past the picture's own size: an animation scaled up redraws every frame at that size and stutters.
+                .precision(coil3.size.Precision.INEXACT)
                 .crossfade(true)
                 .build(),
             contentDescription = entry.name,
@@ -787,7 +786,11 @@ private fun VideoPlayerPage(
     onToggleControls: () -> Unit,
     onControlsVisibilityChanged: (Boolean) -> Unit,
     onOpenWith: () -> Unit,
+    onToggleFill: () -> Unit = {},
 ) {
+    // Quarter turns applied to the picture, for videos recorded sideways.
+    var videoRotation by remember(entry.path) { mutableIntStateOf(0) }
+    var lastScrubSeek by remember { mutableLongStateOf(0L) }
     var player by remember(entry.path, active) { mutableStateOf<MediaPlayer?>(null) }
     var surfaceRef by remember(entry.path, active) { mutableStateOf<Surface?>(null) }
     var textureRef by remember(entry.path, active) { mutableStateOf<TextureView?>(null) }
@@ -805,32 +808,19 @@ private fun VideoPlayerPage(
     var errorText by remember(entry.path, active) { mutableStateOf<String?>(null) }
     var touchTick by remember { mutableIntStateOf(0) }
 
+    // Fits or fills the video in the view, turned by [videoRotation]; the picture is first sized as it will stand once turned.
     fun applyTextureMatrix(tv: TextureView?, vw: Int, vh: Int, fill: Boolean) {
         val view = tv ?: return
         if (vw <= 0 || vh <= 0 || view.width <= 0 || view.height <= 0) return
-        val viewRatio = view.width.toFloat() / view.height.toFloat()
-        val videoRatio = vw.toFloat() / vh.toFloat()
-        val sx: Float
-        val sy: Float
-        if (fill) {
-            if (videoRatio > viewRatio) {
-                sx = videoRatio / viewRatio
-                sy = 1f
-            } else {
-                sx = 1f
-                sy = viewRatio / videoRatio
-            }
-        } else {
-            if (videoRatio > viewRatio) {
-                sx = 1f
-                sy = viewRatio / videoRatio
-            } else {
-                sx = videoRatio / viewRatio
-                sy = 1f
-            }
-        }
+        val w = view.width.toFloat()
+        val h = view.height.toFloat()
+        val sideways = videoRotation % 180 != 0
+        val aspect = if (sideways) vh.toFloat() / vw else vw.toFloat() / vh
+        val wide = aspect > w / h
+        val (dw, dh) = if (wide != fill) w to w / aspect else h * aspect to h
         val m = Matrix()
-        m.setScale(sx, sy, view.width / 2f, view.height / 2f)
+        if (sideways) m.setScale(dh / w, dw / h, w / 2f, h / 2f) else m.setScale(dw / w, dh / h, w / 2f, h / 2f)
+        m.postRotate(videoRotation.toFloat(), w / 2f, h / 2f)
         view.setTransform(m)
     }
 
@@ -882,7 +872,7 @@ private fun VideoPlayerPage(
         onDispose { releasePlayer() }
     }
 
-    LaunchedEffect(fillScreen, videoWidth, videoHeight, textureRef) {
+    LaunchedEffect(fillScreen, videoWidth, videoHeight, textureRef, videoRotation) {
         applyTextureMatrix(textureRef, videoWidth, videoHeight, fillScreen)
     }
 
@@ -959,7 +949,7 @@ private fun VideoPlayerPage(
                             surfaceRef = surface
                             try {
                                 val mp = MediaPlayer().apply {
-                                    setDataSource(entry.path)
+                                    setMediaSource(ctx, entry.path)
                                     setSurface(surface)
                                     setOnVideoSizeChangedListener { _, w, h ->
                                         videoWidth = w
@@ -1081,6 +1071,12 @@ private fun VideoPlayerPage(
                             scrubbing = true
                             scrubMs = (frac * maxDur).toLong()
                             touchTick++
+                            // The picture follows the drag, a few times a second, so you can see where you'll land.
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - lastScrubSeek > 200) {
+                                lastScrubSeek = now
+                                player?.let { mp -> if (prepared) seekPlayer(mp, scrubMs) }
+                            }
                         },
                         onValueChangeFinished = {
                             player?.let { mp -> if (prepared) seekPlayer(mp, scrubMs) }
@@ -1105,6 +1101,22 @@ private fun VideoPlayerPage(
                             color = Color.White,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                videoRotation = (videoRotation + 90) % 360
+                                touchTick++
+                            }) {
+                                Icon(Icons.Outlined.RotateRight, contentDescription = stringResource(R.string.browser_media_rotate_right), tint = Color.White)
+                            }
+                            IconButton(onClick = {
+                                onToggleFill()
+                                touchTick++
+                            }) {
+                                Icon(
+                                    Icons.Outlined.AspectRatio,
+                                    contentDescription = stringResource(if (fillScreen) R.string.browser_media_fit else R.string.browser_media_fill),
+                                    tint = if (fillScreen) MaterialTheme.colorScheme.primary else Color.White,
+                                )
+                            }
                             IconButton(onClick = {
                                 muted = !muted
                                 touchTick++
@@ -1149,6 +1161,7 @@ private fun AudioPlayerPage(
     details: MediaDetails?,
     onOpenWith: () -> Unit,
 ) {
+    val appContext = LocalContext.current
     var player by remember(entry.path, active) { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(entry.path, active) { mutableStateOf(false) }
     var playing by remember(entry.path, active) { mutableStateOf(false) }
@@ -1184,7 +1197,7 @@ private fun AudioPlayerPage(
         if (active) {
             try {
                 val mp = MediaPlayer().apply {
-                    setDataSource(entry.path)
+                    setMediaSource(appContext, entry.path)
                     setOnPreparedListener { ready ->
                         prepared = true
                         durationMs = ready.duration.toLong().coerceAtLeast(0L)
@@ -1392,8 +1405,9 @@ private fun AudioPlayerPage(
     }
 }
 
+// Jumps to the nearest keyframe, which shows at once; finding the exact frame means decoding up to a second of video first.
 private fun seekPlayer(mp: MediaPlayer, targetMs: Long) {
-    mp.seekTo(targetMs.coerceIn(0L, Int.MAX_VALUE.toLong()), MediaPlayer.SEEK_CLOSEST)
+    mp.seekTo(targetMs.coerceIn(0L, Int.MAX_VALUE.toLong()), MediaPlayer.SEEK_CLOSEST_SYNC)
 }
 
 // Applying PlaybackParams resumes a paused MediaPlayer on Android, so restore pause when needed.
@@ -1473,7 +1487,17 @@ private fun MediaDetailsSheet(
         Text(stringResource(R.string.browser_media_info), style = MaterialTheme.typography.titleLarge)
         HorizontalDivider()
         DetailLine(stringResource(R.string.browser_props_name), entry.name)
-        DetailLine(stringResource(R.string.browser_props_location), parentOf(entry.path) ?: "/")
+        if (isContentSource(entry.path)) {
+            DetailLine(stringResource(R.string.browser_props_location), entry.path)
+        } else {
+            val detailsContext = LocalContext.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { DetailLine(stringResource(R.string.browser_props_location), parentOf(entry.path) ?: "/") }
+                IconButton(onClick = { copyLocation(detailsContext, entry) }) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.browser_props_copy_path))
+                }
+            }
+        }
         DetailLine(stringResource(R.string.browser_props_type), mimeTypeOf(entry.name))
         DetailLine(stringResource(R.string.browser_props_size), sizeText)
         DetailLine(stringResource(R.string.browser_props_modified), dateText)
@@ -1501,6 +1525,12 @@ private fun MediaDetailsSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
+            if (!isContentSource(entry.path)) {
+                val copyContext = LocalContext.current
+                FilledTonalButton(onClick = { copyLocation(copyContext, entry) }) {
+                    Text(stringResource(R.string.browser_copy_location))
+                }
+            }
             FilledTonalButton(onClick = onOpenWith) {
                 Text(stringResource(R.string.browser_open_with))
             }
@@ -1545,7 +1575,11 @@ internal fun rotatedOrientation(orientation: Int, turns: Int): Int {
 
 // Android's "Use as" screen: wallpaper, contact photo and whatever else the phone offers.
 private fun setImageAs(context: android.content.Context, entry: MediaEntry) {
-    val uri = runCatching { io.github.xnick417x.hatch.files.FilesGraph.get(context).opener.uriFor(entry.path) }.getOrNull() ?: return
+    val uri = if (isContentSource(entry.path)) {
+        android.net.Uri.parse(entry.path)
+    } else {
+        runCatching { io.github.xnick417x.hatch.files.FilesGraph.get(context).opener.uriFor(entry.path) }.getOrNull() ?: return
+    }
     val mime = io.github.xnick417x.hatch.files.mimeTypeOf(entry.name)
     val intent = android.content.Intent(android.content.Intent.ACTION_ATTACH_DATA)
         .setDataAndType(uri, mime)
@@ -1557,5 +1591,34 @@ private fun setImageAs(context: android.content.Context, entry: MediaEntry) {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
     }
+}
+
+// Files handed over by other apps arrive as content:// links instead of paths.
+internal fun isContentSource(path: String): Boolean = path.startsWith("content://")
+
+// What the image loader reads: a link from another app, or a file on the phone.
+internal fun mediaModel(path: String): Any = if (isContentSource(path)) android.net.Uri.parse(path) else File(path)
+
+// The viewer's image loader: the app's, plus Android's animated image decoder, so GIF and animated WebP play; thumbnails stay still.
+internal object AnimatedImages {
+    @Volatile private var loader: coil3.ImageLoader? = null
+
+    fun loader(context: android.content.Context): coil3.ImageLoader = loader ?: synchronized(this) {
+        loader ?: coil3.SingletonImageLoader.get(context).newBuilder()
+            .components { add(coil3.gif.AnimatedImageDecoder.Factory()) }
+            .build()
+            .also { loader = it }
+    }
+}
+
+private fun MediaPlayer.setMediaSource(context: android.content.Context, path: String) {
+    if (isContentSource(path)) setDataSource(context, android.net.Uri.parse(path)) else setDataSource(path)
+}
+
+// Copies the file's full path and says so, since the clipboard gives no sign of its own on every phone.
+private fun copyLocation(context: android.content.Context, entry: MediaEntry) {
+    context.getSystemService(android.content.ClipboardManager::class.java)
+        ?.setPrimaryClip(android.content.ClipData.newPlainText(entry.name, entry.path))
+    android.widget.Toast.makeText(context, context.getString(R.string.browser_location_copied), android.widget.Toast.LENGTH_SHORT).show()
 }
 

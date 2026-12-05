@@ -55,6 +55,9 @@ data class Settings(
     val trashDays: Int = 30,
     val confirmDelete: Boolean = true,
     val showThumbnails: Boolean = true,
+    // The extract screen's remembered destination (HERE, NEW_FOLDER or CUSTOM) and chosen folder; null when nothing is remembered.
+    val extractDestination: String? = null,
+    val extractFolder: String? = null,
     // Photo previews in FTP and SFTP folders; each one downloads a little from the server.
     val remoteThumbnails: Boolean = true,
     // Thumbnail and icon size in the grid, from 0 (extra small) to 3 (large).
@@ -114,6 +117,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         val trashDays = intPreferencesKey("trash_days")
         val confirm = booleanPreferencesKey("confirm_delete")
         val thumbs = booleanPreferencesKey("thumbnails")
+        val extractDest = stringPreferencesKey("extract_destination")
+        val extractFolder = stringPreferencesKey("extract_folder")
         val remoteThumbs = booleanPreferencesKey("remote_thumbnails")
         val grid = intPreferencesKey("grid_size")
         val listSize = intPreferencesKey("list_size")
@@ -157,6 +162,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             trashDays = p[K.trashDays] ?: d.trashDays,
             confirmDelete = p[K.confirm] ?: d.confirmDelete,
             showThumbnails = p[K.thumbs] ?: d.showThumbnails,
+            extractDestination = p[K.extractDest],
+            extractFolder = p[K.extractFolder],
             remoteThumbnails = p[K.remoteThumbs] ?: d.remoteThumbnails,
             gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 3),
             listSize = (p[K.listSize] ?: d.listSize).coerceIn(0, 3),
@@ -202,6 +209,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             p[K.trashDays] = n.trashDays.coerceIn(1, 365)
             p[K.confirm] = n.confirmDelete
             p[K.thumbs] = n.showThumbnails
+            if (n.extractDestination != null) p[K.extractDest] = n.extractDestination else p.remove(K.extractDest)
+            if (n.extractFolder != null) p[K.extractFolder] = n.extractFolder else p.remove(K.extractFolder)
             p[K.remoteThumbs] = n.remoteThumbnails
             p[K.grid] = n.gridSize.coerceIn(0, 3)
             p[K.listSize] = n.listSize.coerceIn(0, 3)

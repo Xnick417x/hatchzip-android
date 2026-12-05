@@ -195,6 +195,69 @@ fun FileThumbnail(
     )
 }
 
+// A light preview for busy screens like Home: the type icon first, the picture over it once loaded, no sub-composition; [model] is a File or content Uri.
+@Composable
+fun QuickThumbnail(model: Any, kind: FileKind, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val context = LocalContext.current
+    // A video's frame is taken once and kept as a small picture; taking it again on every Home update made scrolling lag.
+    val shown by androidx.compose.runtime.produceState<Any?>(if (kind == FileKind.VIDEO) null else model, model, kind) {
+        if (kind == FileKind.VIDEO) value = withContext(Dispatchers.IO) { cachedVideoFrame(context, model) }
+    }
+    val source = shown
+    if (source == null) {
+        FileIcon(kind, modifier, size)
+        return
+    }
+    val request = remember(source) { ImageRequest.Builder(context).data(source).size(128).build() }
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        FileIcon(kind, Modifier, size)
+        coil3.compose.AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(MaterialTheme.shapes.small),
+        )
+    }
+}
+
+// A video's frame at one second, saved once as a small JPEG in the cache and keyed by where it is and when it changed.
+private fun cachedVideoFrame(context: Context, model: Any): File? = runCatching {
+    val key = when (model) {
+        is File -> "${model.path}|${model.length()}|${model.lastModified()}"
+        else -> model.toString()
+    }
+    val hash = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+    val out = File(File(context.cacheDir, "video_frames").apply { mkdirs() }, "$hash.jpg")
+    if (out.isFile && out.length() > 0) return@runCatching out
+    val retriever = android.media.MediaMetadataRetriever()
+    try {
+        when (model) {
+            is File -> retriever.setDataSource(model.path)
+            is android.net.Uri -> retriever.setDataSource(context, model)
+            else -> return@runCatching null
+        }
+        val frame = retriever.getScaledFrameAtTime(1_000_000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 192, 192)
+            ?: return@runCatching null
+        out.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+        out
+    } finally {
+        runCatching { retriever.release() }
+    }
+}.getOrNull()
+
+// A photo or video frame from a document in a granted App Storage location, the type icon otherwise.
+@Composable
+fun DocumentThumbnail(treeUri: String, documentId: String, kind: FileKind, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    if (kind != FileKind.IMAGE && kind != FileKind.VIDEO) {
+        FileIcon(kind, modifier, size)
+        return
+    }
+    val uri = remember(treeUri, documentId) {
+        runCatching { android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), documentId) }.getOrNull()
+    }
+    if (uri == null) FileIcon(kind, modifier, size) else QuickThumbnail(uri, kind, modifier, size)
+}
+
 // Small in-memory LRU cache for extracted APK launcher icons keyed by path and mtime.
 private object ApkIconCache {
     private val cache = LruCache<String, Pair<Long, ImageBitmap>>(128)

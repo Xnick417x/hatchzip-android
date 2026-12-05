@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SortByAlpha
@@ -145,6 +146,7 @@ class SettingsActions(
     val setVerifyFirst: (Boolean) -> Unit,
     val setKeepArchive: (Boolean) -> Unit,
     val setOpenWhenDone: (Boolean) -> Unit,
+    val clearExtractChoice: () -> Unit = {},
     val setDeleteSourceAfterCompress: (Boolean) -> Unit = {},
     val setCreateSeparateArchives: (Boolean) -> Unit = {},
     val setShowHidden: (Boolean) -> Unit,
@@ -237,6 +239,7 @@ fun SettingsScreen(
             setVerifyFirst = viewModel::setVerifyFirst,
             setKeepArchive = viewModel::setKeepArchive,
             setOpenWhenDone = viewModel::setOpenWhenDone,
+            clearExtractChoice = viewModel::clearExtractChoice,
             setDeleteSourceAfterCompress = viewModel::setDeleteSourceAfterCompress,
             setCreateSeparateArchives = viewModel::setCreateSeparateArchives,
             setShowHidden = viewModel::setShowHidden,
@@ -587,6 +590,20 @@ private fun ExtractionSection(state: SettingsUiState, actions: SettingsActions) 
             checked = s.openWhenDone,
             onCheckedChange = actions.setOpenWhenDone,
             icon = Icons.Outlined.FolderOpen,
+        )
+        // The extract screen's "Remember these choices"; tapping clears it, so every archive asks fresh again.
+        val remembered = s.extractDestination
+        LinkRow(
+            title = stringResource(R.string.settings_extract_remembered),
+            summary = when (remembered) {
+                null -> stringResource(R.string.settings_extract_remembered_none)
+                "HERE" -> stringResource(R.string.settings_extract_remembered_value, stringResource(R.string.settings_extract_remembered_here))
+                "CUSTOM" -> stringResource(R.string.settings_extract_remembered_value, s.extractFolder.orEmpty())
+                else -> stringResource(R.string.settings_extract_remembered_value, stringResource(R.string.settings_extract_remembered_new))
+            },
+            onClick = actions.clearExtractChoice,
+            icon = Icons.Outlined.Restore,
+            enabled = remembered != null,
         )
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         SwitchRow(

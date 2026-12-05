@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreVert
@@ -136,6 +137,8 @@ sealed interface EditorSource {
         val path: String,
         val readOnly: Boolean = false,
         val titleOverride: String? = null,
+        // How much is read for editing; more than this opens read-only.
+        val maxBytes: Int = MAX_EDITOR_BYTES,
     ) : EditorSource {
         override val key: Any get() = "$path::$readOnly"
         override val displayName: String get() = titleOverride ?: File(path).name
@@ -151,15 +154,15 @@ sealed interface EditorSource {
     ) : EditorSource
 }
 
-private fun loadLocalEditorFile(path: String, forceReadOnly: Boolean): EditorLoaded {
+private fun loadLocalEditorFile(path: String, forceReadOnly: Boolean, maxBytes: Int = MAX_EDITOR_BYTES): EditorLoaded {
     val file = File(path)
     if (!file.exists() || !file.isFile) {
         return EditorLoaded("", 0, false, false, "File not found.")
     }
     return runCatching {
         val total = file.length()
-        val truncated = total > MAX_EDITOR_BYTES
-        val toRead = total.coerceAtMost(MAX_EDITOR_BYTES.toLong()).toInt()
+        val truncated = total > maxBytes
+        val toRead = total.coerceAtMost(maxBytes.toLong()).toInt()
         val bytes = ByteArray(toRead)
         var offset = 0
         FileInputStream(file).use { input ->
@@ -203,6 +206,8 @@ fun FileEditorDialog(
     initialHtmlPreview: Boolean,
     onOpenWith: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    // Where the file is, offered as Copy location; null where there is no real path.
+    location: String? = null,
     onSaved: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -233,7 +238,7 @@ fun FileEditorDialog(
 
     LaunchedEffect(source.key) {
         val result = when (source) {
-            is EditorSource.LocalFile -> withContext(Dispatchers.IO) { loadLocalEditorFile(source.path, source.readOnly) }
+            is EditorSource.LocalFile -> withContext(Dispatchers.IO) { loadLocalEditorFile(source.path, source.readOnly, source.maxBytes) }
             is EditorSource.Custom -> source.load()
         }
         loaded = result
@@ -348,7 +353,7 @@ fun FileEditorDialog(
                                 }
                             }
                         }
-                        if (onOpenWith != null || onShare != null) {
+                        if (onOpenWith != null || onShare != null || location != null) {
                             Box {
                                 IconButton(onClick = { overflowOpen = true }) {
                                     Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.ui_editor_more))
@@ -371,6 +376,18 @@ fun FileEditorDialog(
                                             onClick = {
                                                 overflowOpen = false
                                                 onShare()
+                                            },
+                                        )
+                                    }
+                                    if (location != null) {
+                                        val editorContext = LocalContext.current
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.ui_copy_location)) },
+                                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                                            onClick = {
+                                                overflowOpen = false
+                                                editorContext.getSystemService(android.content.ClipboardManager::class.java)
+                                                    ?.setPrimaryClip(android.content.ClipData.newPlainText(name, location))
                                             },
                                         )
                                     }

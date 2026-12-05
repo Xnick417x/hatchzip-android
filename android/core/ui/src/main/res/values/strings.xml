@@ -64,4 +64,15 @@
     <string name="ui_large_text_wrap">Wrap lines</string>
     <string name="ui_large_text_indexing">Reading the file…</string>
     <string name="ui_large_text_failed">This file can\'t be shown here. Its text encoding isn\'t supported for large files; open it with another app.</string>
+    <string name="ui_copy_location">Copy location</string>
+    <string name="ui_large_text_edit">Edit</string>
+    <string name="ui_large_text_ok">OK</string>
+    <string name="ui_large_text_save">Save changes</string>
+    <string name="ui_large_text_save_failed">The changes couldn\'t be saved.</string>
+    <string name="ui_large_text_deleted">(line removed)</string>
+    <string name="ui_large_text_edit_line">Line %1$d</string>
+    <string name="ui_large_text_apply">Apply</string>
+    <string name="ui_large_text_delete_line">Remove line</string>
+    <string name="ui_large_text_discard">Leave without saving your changes?</string>
+    <string name="ui_large_text_discard_yes">Leave</string>
 </resources>

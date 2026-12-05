@@ -36,6 +36,8 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Debug builds keep the report of a freeze or crash from the last run in Download/Hatch-debug-logs.
+        Thread { DebugExitLog.saveNewReports(this) }.start()
         val engine = EngineGraph.get(this)
         val files = FilesGraph.get(this)
         val data = DataGraph.get(this)
@@ -58,7 +60,7 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
         scope.launch {
             engine.tasks.finished.collect { event ->
                 val t = event.task
-                if (t.phase == TaskPhase.EXTRACTED && t.output != null && data.settings.settings.first().openWhenDone) {
+                if (t.phase == TaskPhase.EXTRACTED && t.output != null && io.github.xnick417x.hatch.engine.OpenWhenDone.take(t.request.archive, data.settings.settings.first().openWhenDone)) {
                     _requests.emit(AppRequest.OpenFolder(t.output!!))
                 }
             }
@@ -78,7 +80,9 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
 
     private fun publishShortcuts() {
         runCatching {
+            // Shortcuts return to the open Hatch screen rather than starting a second one over a viewer.
             val launch = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val downloads = ShortcutInfoCompat.Builder(this, "downloads")
                 .setShortLabel(getString(R.string.app_shortcut_downloads))
                 .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher_foreground))

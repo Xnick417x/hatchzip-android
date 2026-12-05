@@ -79,6 +79,10 @@ data class ExtractOptions(
     val keepForced: Boolean,
     val verifyFirst: Boolean,
     val keepFree: Long,
+    // Whether starting saves these choices as the ones every archive opens with.
+    val remember: Boolean = false,
+    // Open the new folder or chosen destination once the extraction finishes.
+    val openWhenDone: Boolean = false,
 ) {
     // The folder the space plan is worked out for.
     val planOutput: String?
@@ -119,6 +123,8 @@ data class ArchiveUiState(
     val hasAccess: Boolean = true,
     val starting: Boolean = false,
     val extractingEntry: String? = null,
+    // How the last Test of this archive went, shown on the Test button.
+    val testResult: TestResult? = null,
 ) {
     val archiveState: ArchiveState? get() = info?.state
 
@@ -152,10 +158,17 @@ data class ArchiveUiState(
         }
 }
 
+sealed interface TestResult {
+    data object Passed : TestResult
+    data class Failed(val message: String?) : TestResult
+}
+
 // One-off things the screen does, outside its state.
 sealed interface ArchiveEffect {
     data object Close : ArchiveEffect
     data class OpenTask(val id: Long) : ArchiveEffect
+    // After starting an extraction: the folder the files are going to, shown instead of the task list.
+    data class OpenFolder(val path: String) : ArchiveEffect
     data class OpenFile(val path: String, val name: String, val openAsText: Boolean = false) : ArchiveEffect
     data class Message(val text: String) : ArchiveEffect
 }

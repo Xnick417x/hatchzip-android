@@ -171,6 +171,8 @@ internal fun bookmarkEntries(
         path = b.path,
         label = b.label.ifBlank { nameOf(b.path) },
         isFile = b.isFile,
+        previewPath = b.path.takeIf { b.isFile && b.isLocal },
+        previewDocument = if (b.isFile && treeUri != null) b.safTrail?.lastOrNull()?.let { treeUri to it.documentId } else null,
         fileName = when {
             serverId != null -> nameOf(b.remotePath ?: "/")
             treeUri != null -> b.safTrail?.lastOrNull()?.name.orEmpty()

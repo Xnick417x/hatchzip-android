@@ -106,6 +106,9 @@ data class BookmarkEntry(
     val isFile: Boolean = false,
     // The file's own name, for its icon; the label can be renamed.
     val fileName: String = "",
+    // Where a photo or video bookmark's preview is read from: a phone path, or an App Storage location and document.
+    val previewPath: String? = null,
+    val previewDocument: Pair<String, String>? = null,
     // Where it is, as shown to people.
     val location: String,
     val missing: Boolean,

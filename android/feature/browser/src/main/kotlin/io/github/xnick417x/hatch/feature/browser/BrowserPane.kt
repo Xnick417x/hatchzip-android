@@ -56,10 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.ui.components.DelayedLoadingPane
 import io.github.xnick417x.hatch.ui.components.HatchSnackbarHost
-import io.github.xnick417x.hatch.ui.components.LargeTextViewer
 import io.github.xnick417x.hatch.ui.components.SnackbarChoice
 import io.github.xnick417x.hatch.ui.components.StorageDestination
-import io.github.xnick417x.hatch.ui.components.isLargeTextFile
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import io.github.xnick417x.hatch.ui.components.showTwoActionSnackbar
 import kotlinx.coroutines.delay
@@ -286,41 +284,25 @@ internal fun BrowserPane(
         }
     }
 
+    // Text opens in Hatch's own text screen, the same one other apps can open text with; it picks the large-file viewer itself.
     editorTarget.value?.let { (editorPath, htmlMode) ->
-        // Too big to edit: a read-only viewer that only reads the lines on screen.
-        if (!htmlMode && remember(editorPath) { isLargeTextFile(editorPath) }) {
-            LargeTextViewer(editorPath) {
-                editorTarget.value = null
-                BookmarkReturn.fileClosed()
-            }
-            return@let
+        val textContext = LocalContext.current
+        LaunchedEffect(editorPath, htmlMode) {
+            TextViewerLauncher.open(textContext, editorPath, htmlMode)
+            editorTarget.value = null
+            BookmarkReturn.fileClosed()
         }
-        FileEditorDialog(
-            path = editorPath,
-            initialHtmlPreview = htmlMode,
-            onOpenWith = { p -> vm.openWith(p) },
-            onShare = { p -> vm.share(listOf(p)) },
-            onSaved = { vm.refresh(silent = true) },
-            onDismiss = {
-                editorTarget.value = null
-                BookmarkReturn.fileClosed()
-            },
-        )
     }
 
+    // Photos, videos and audio open in Hatch's own viewer screen, the same one other apps can open files with.
     mediaTarget.value?.let { (mediaItems, startIndex) ->
-        MediaViewerDialog(
-            items = mediaItems,
-            initialIndex = startIndex,
-            canDelete = state.writable,
-            onOpenWith = { p -> vm.openWith(p) },
-            onShare = { p -> vm.share(listOf(p)) },
-            onDelete = { p -> vm.requestDelete(listOf(p)) },
-            onDismiss = {
-                mediaTarget.value = null
-                BookmarkReturn.fileClosed()
-            },
-        )
+        val viewerContext = LocalContext.current
+        LaunchedEffect(mediaItems, startIndex) {
+            MediaViewerLauncher.open(viewerContext, mediaItems, startIndex, canDelete = state.writable)
+            mediaTarget.value = null
+            // Opened from a Home bookmark: go back Home behind the viewer, so closing it lands there.
+            BookmarkReturn.fileClosed()
+        }
     }
 
     xapkTarget.value?.let { bundlePath ->

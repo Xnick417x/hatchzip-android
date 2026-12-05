@@ -99,8 +99,11 @@ import io.github.xnick417x.hatch.files.OperationStatus
 import io.github.xnick417x.hatch.files.Volume
 import io.github.xnick417x.hatch.files.VolumeKind
 import io.github.xnick417x.hatch.ui.components.Badge
+import io.github.xnick417x.hatch.ui.components.DocumentThumbnail
 import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.FileRow
+import io.github.xnick417x.hatch.ui.components.FileThumbnail
+import io.github.xnick417x.hatch.ui.components.QuickThumbnail
 import io.github.xnick417x.hatch.ui.components.SectionHeader
 import io.github.xnick417x.hatch.ui.components.SpaceBar
 import io.github.xnick417x.hatch.ui.components.rememberFormats
@@ -868,6 +871,18 @@ private fun BookmarkRow(entry: BookmarkEntry, actions: HomeActions) {
         leading = {
             val dim = Modifier.alpha(if (entry.missing) DIMMED else 1f)
             when {
+                entry.isFile && entry.previewPath != null -> {
+                    val kind = FileKind.of(entry.fileName, false)
+                    if (kind == FileKind.IMAGE || kind == FileKind.VIDEO) {
+                        QuickThumbnail(remember(entry.previewPath) { java.io.File(entry.previewPath) }, kind, dim)
+                    } else {
+                        FileThumbnail(entry.previewPath, kind, dim)
+                    }
+                }
+                entry.isFile && entry.previewDocument != null -> {
+                    val (tree, doc) = entry.previewDocument
+                    DocumentThumbnail(tree, doc, FileKind.of(entry.fileName, false), dim)
+                }
                 entry.isFile -> FileIcon(FileKind.of(entry.fileName, false), dim)
                 entry.kind == BookmarkKind.SERVER -> Icon(Icons.Outlined.Dns, contentDescription = null, modifier = dim.size(24.dp))
                 entry.kind == BookmarkKind.APP_STORAGE -> Icon(Icons.Outlined.Apps, contentDescription = null, modifier = dim.size(24.dp))

@@ -73,10 +73,10 @@ class ArchiveContentTest {
         show(ready(), WindowLayout(WidthClass.COMPACT, HeightClass.MEDIUM))
         compose.onNodeWithText("photos").assertExists()
         compose.onNodeWithText("Fits, needs", substring = true).assertExists()
-        compose.onNodeWithText("Next to the archive").assertDoesNotExist()
+        compose.onNodeWithText("Extract here").assertDoesNotExist()
         compose.onNodeWithText("Extract").performClick()
         compose.mainClock.advanceTimeBy(2_000)
-        compose.onNodeWithText("Next to the archive").assertExists()
+        compose.onNodeWithText("Extract here").assertExists()
         compose.onNodeWithText("There is enough space").assertExists()
         // The summary bar keeps its button; the sheet adds the panel's own.
         assertEquals(2, compose.onAllNodes(hasText("Extract") and hasClickAction()).fetchSemanticsNodes().size)
@@ -99,7 +99,7 @@ class ArchiveContentTest {
         show(ready(), WindowLayout(WidthClass.EXPANDED, HeightClass.EXPANDED), embedded = true)
         compose.onNodeWithContentDescription("Close").assertExists()
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
-        compose.onNodeWithText("Next to the archive").assertExists()
+        compose.onNodeWithText("Extract here").assertExists()
     }
 
     @Test

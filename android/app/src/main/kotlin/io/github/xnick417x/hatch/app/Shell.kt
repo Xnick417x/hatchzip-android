@@ -14,12 +14,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -83,6 +85,8 @@ import io.github.xnick417x.hatch.feature.browser.BookmarkReturn
 import io.github.xnick417x.hatch.feature.browser.BrowseStart
 import io.github.xnick417x.hatch.feature.browser.BrowserOpenTarget
 import io.github.xnick417x.hatch.feature.browser.BrowserScreen
+import io.github.xnick417x.hatch.feature.browser.FileViewers
+import io.github.xnick417x.hatch.feature.browser.MiniPlayerBar
 import io.github.xnick417x.hatch.feature.browser.NetworkScreen
 import io.github.xnick417x.hatch.feature.browser.RemoteBrowserScreen
 import io.github.xnick417x.hatch.feature.browser.SearchScreen
@@ -293,7 +297,8 @@ fun HatchZipShell(
             "N" -> browseOpenValue?.let { BrowserOpenTarget.Network(it) }
             else -> browseTarget?.let { BrowserOpenTarget.Local(it) }
         }
-        Box(Modifier.fillMaxSize().consumeWindowInsets(consumed)) {
+        Column(Modifier.fillMaxSize().consumeWindowInsets(consumed)) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
             AppNavHost(
                 nav = nav,
                 start = start,
@@ -313,6 +318,9 @@ fun HatchZipShell(
                 snackbar,
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing),
             )
+        }
+        // Above the tabs while a song is loaded.
+        MiniPlayerBar()
         }
     }
     val hint by defaultHint.collectAsStateWithLifecycle()
@@ -424,16 +432,24 @@ private fun AppNavHost(
                     }
                 },
                 onOpenAppStorageFolder = { uri, label, trail, isFile ->
-                    if (isFile) BrowseStart.appStorageFile(uri, trail, returnHome = true) else BrowseStart.appStorage(uri, trail)
-                    if (settings.dualPaneMode) {
-                        openAppStorageInPane(uri, label)
-                    } else {
-                        nav.navigate(AppFolderRoute(uri, label))
+                    // A bookmarked file opens straight in Hatch's viewer over Home; only app packages still go through their folder.
+                    val file = trail.lastOrNull()
+                    val opened = isFile && file != null && FileViewers.openDocument(context, uri, file.first, file.second)
+                    if (!opened) {
+                        if (isFile) BrowseStart.appStorageFile(uri, trail, returnHome = true) else BrowseStart.appStorage(uri, trail)
+                        if (settings.dualPaneMode) {
+                            openAppStorageInPane(uri, label)
+                        } else {
+                            nav.navigate(AppFolderRoute(uri, label))
+                        }
                     }
                 },
                 onOpenLocalFile = { path ->
-                    BrowseStart.localFile(path, returnHome = true)
-                    openFolder(path.substringBeforeLast('/'))
+                    // Opened straight over Home in Hatch's viewers; app packages need their folder's installer.
+                    if (!FileViewers.openLocal(context, path)) {
+                        BrowseStart.localFile(path, returnHome = true)
+                        openFolder(path.substringBeforeLast('/'))
+                    }
                 },
             )
         }

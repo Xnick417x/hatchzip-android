@@ -487,4 +487,20 @@
     <string name="browser_sort_folders_by">Sort folders by</string>
     <string name="browser_sort_same_as_files">Same as files</string>
     <string name="browser_sort_item_count">Item count</string>
+    <string name="audio_now_playing">Now playing</string>
+    <string name="audio_collapse">Close player, keep playing</string>
+    <string name="audio_stop">Stop and close</string>
+    <string name="audio_shuffle">Shuffle</string>
+    <string name="audio_previous">Previous</string>
+    <string name="audio_next">Next</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_repeat">Repeat</string>
+    <string name="audio_speed">Speed %1$sx</string>
+    <string name="audio_back_10">Back 10 seconds</string>
+    <string name="audio_forward_10">Forward 10 seconds</string>
+    <string name="browser_copy_location">Copy location</string>
+    <string name="browser_location_copied">Location copied</string>
+    <string name="media_delete_permanent_title">Delete permanently?</string>
+    <string name="media_delete_permanent_body">%1$s will be deleted from your phone. This can\'t be undone.</string>
 </resources>

@@ -1,0 +1,241 @@
+package io.github.xnick417x.hatch.feature.browser
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import io.github.xnick417x.hatch.data.DataGraph
+import io.github.xnick417x.hatch.data.ThemeMode
+import io.github.xnick417x.hatch.files.FilesGraph
+import io.github.xnick417x.hatch.ui.components.EditorLoaded
+import io.github.xnick417x.hatch.ui.components.EditorSource
+import io.github.xnick417x.hatch.ui.components.LargeTextViewer
+import io.github.xnick417x.hatch.ui.components.MAX_EDITOR_BYTES
+import io.github.xnick417x.hatch.ui.components.isLargeTextFile
+import io.github.xnick417x.hatch.ui.theme.HatchZipTheme
+import io.github.xnick417x.hatch.ui.theme.LocalResolvedTheme
+import io.github.xnick417x.hatch.ui.theme.ThemeChoice
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEditorDialog
+
+// Opens Hatch's text editor and viewer as its own screen, from anywhere in Hatch.
+object TextViewerLauncher {
+    internal fun open(context: Context, path: String, htmlPreview: Boolean) {
+        val intent = Intent(context, TextViewerActivity::class.java)
+            .putExtra(EXTRA_PATH, path)
+            .putExtra(EXTRA_HTML, htmlPreview)
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
+    internal const val EXTRA_PATH = "io.github.xnick417x.hatch.text.PATH"
+    internal const val EXTRA_HTML = "io.github.xnick417x.hatch.text.HTML"
+}
+
+// Hatch Text Viewer: the editor for normal files and the large-file viewer over 2 MB, offered to other apps for text too.
+class TextViewerActivity : ComponentActivity() {
+    // A big file from another app is copied here, because the large-file viewer reads it in pieces; removed when the screen closes.
+    private var tempCopy: File? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val localPath = intent?.getStringExtra(TextViewerLauncher.EXTRA_PATH)
+            ?: intent?.data?.takeIf { it.scheme == "file" }?.path
+        val link = intent?.data?.takeIf { it.scheme == "content" }
+        if (localPath == null && link == null) {
+            finish()
+            return
+        }
+        val html = intent?.getBooleanExtra(TextViewerLauncher.EXTRA_HTML, false) == true
+        val settings = DataGraph.get(this).settings.settings
+        setContent {
+            val s by settings.collectAsState(initial = null)
+            val choice = s?.let { current ->
+                ThemeChoice(
+                    dark = when (current.themeMode) {
+                        ThemeMode.SYSTEM -> null
+                        ThemeMode.LIGHT -> false
+                        ThemeMode.DARK -> true
+                    },
+                    dynamicColor = current.dynamicColor,
+                    pureBlack = current.pureBlack,
+                    highContrast = if (current.highContrast) true else null,
+                )
+            } ?: ThemeChoice()
+            HatchZipTheme(choice) {
+                val dark = LocalResolvedTheme.current.dark
+                DisposableEffect(dark) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                        navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
+                    )
+                    onDispose {}
+                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                    if (localPath != null) {
+                        LocalText(localPath, html)
+                    } else if (link != null) {
+                        var canWrite by remember(link) { mutableStateOf<Boolean?>(null) }
+                        LaunchedEffect(link) { canWrite = withContext(Dispatchers.IO) { canWriteTo(link) } }
+                        canWrite?.let { LinkedText(link, html, it) }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tempCopy?.delete()
+        super.onDestroy()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LocalText(path: String, html: Boolean) {
+        // Checked in the background: a file's size on shared storage can take seconds to answer right after an update.
+        val large by androidx.compose.runtime.produceState<Boolean?>(null, path) {
+            value = withContext(Dispatchers.IO) { !html && isLargeTextFile(path) }
+        }
+        if (large == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return
+        }
+        if (large == true) {
+            LargeTextViewer(path, editable = true) { finish() }
+        } else {
+            SharedFileEditorDialog(
+                source = EditorSource.LocalFile(path = path, readOnly = false),
+                initialHtmlPreview = html,
+                onOpenWith = { FilesGraph.get(this).opener.openWith(path) },
+                onShare = { FilesGraph.get(this).opener.share(listOf(path)) },
+                location = path,
+                onDismiss = { finish() },
+            )
+        }
+    }
+
+    // A file another app handed over: read through its link, saved back only when that app allowed writing.
+    @androidx.compose.runtime.Composable
+    private fun LinkedText(uri: Uri, html: Boolean, canWrite: Boolean) {
+        var info by remember(uri) { mutableStateOf<Pair<String, Long>?>(null) }
+        var largeCopy by remember(uri) { mutableStateOf<String?>(null) }
+        LaunchedEffect(uri) {
+            info = withContext(Dispatchers.IO) { nameAndSize(uri) }
+        }
+        val known = info
+        if (known == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return
+        }
+        val (name, size) = known
+        if (!html && size > MAX_EDITOR_BYTES) {
+            LaunchedEffect(uri) {
+                largeCopy = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val out = File(File(cacheDir, "text_viewer").apply { mkdirs() }, name)
+                        contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+                        tempCopy = out
+                        out.path
+                    }.getOrNull()
+                }
+            }
+            val copy = largeCopy
+            if (copy == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                LargeTextViewer(copy) { finish() }
+            }
+            return
+        }
+        val source = remember(uri) {
+            EditorSource.Custom(
+                key = uri.toString(),
+                displayName = name,
+                load = {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                            EditorLoaded(String(bytes, Charsets.UTF_8), bytes.size.toLong(), truncated = false, writable = canWrite)
+                        }.getOrElse { EditorLoaded("", 0, false, false, it.message ?: "Can't read this file.") }
+                    }
+                },
+                save = if (canWrite) {
+                    { text ->
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                                    ?: error("Can't write to this file.")
+                                Unit
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+        SharedFileEditorDialog(
+            source = source,
+            initialHtmlPreview = html,
+            onOpenWith = { openLinkWith(uri) },
+            onShare = { shareLink(uri) },
+            onDismiss = { finish() },
+        )
+    }
+
+    // Whether the sending app really lets Hatch write the file: opening it for reading and writing changes nothing, and fails without that right.
+    private fun canWriteTo(uri: Uri): Boolean = runCatching {
+        contentResolver.openFileDescriptor(uri, "rw")?.use { true } ?: false
+    }.getOrDefault(false)
+
+    private fun nameAndSize(uri: Uri): Pair<String, Long> {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "text.txt"
+        var size = -1L
+        runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.let { name = it }
+                    if (!c.isNull(1)) size = c.getLong(1)
+                }
+            }
+        }
+        return name to size
+    }
+
+    private fun openLinkWith(uri: Uri) {
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, contentResolver.getType(uri) ?: "text/plain")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(Intent.createChooser(view, null)) }
+    }
+
+    private fun shareLink(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(contentResolver.getType(uri) ?: "text/plain")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .apply { clipData = ClipData.newRawUri(null, uri) }
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(Intent.createChooser(send, null)) }
+    }
+}
