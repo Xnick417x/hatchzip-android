@@ -38,7 +38,7 @@ data class HomeUiState(
 
 data class HomeError(val detail: String?)
 
-// The task or file operation shown in the "working" card, and how many others wait behind it.
+// The working card's task and how many wait behind it.
 data class ActiveWork(val current: WorkItem, val more: Int)
 
 sealed interface WorkItem {
@@ -82,7 +82,7 @@ data class ResumableTask(
         get() = if (bytesTotal > 0 && bytesDone > 0) (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f) else null
 }
 
-// A recent archive with a journal next to it that no task knows about, as after a reinstall.
+// A recent archive with an unknown journal, as after reinstall.
 data class HalfExtracted(
     val path: String,
     val name: String,
@@ -106,7 +106,7 @@ data class BookmarkEntry(
     val isFile: Boolean = false,
     // The file's own name, for its icon; the label can be renamed.
     val fileName: String = "",
-    // Where a photo or video bookmark's preview is read from: a phone path, or an App Storage location and document.
+    // Where a media bookmark's preview is read from.
     val previewPath: String? = null,
     val previewDocument: Pair<String, String>? = null,
     // Where it is, as shown to people.
@@ -138,7 +138,7 @@ sealed interface HomeEffect {
     // A file on the phone, opened in its folder as a tap there would.
     data class OpenLocalFile(val path: String) : HomeEffect
     data class OpenServerFolder(val serverId: String, val path: String, val isFile: Boolean = false) : HomeEffect
-    // [trail] runs from the App Storage root to the folder, or to the file when [isFile], as (document id, name) pairs.
+    // App Storage trail from root, as (document id, name) pairs.
     data class OpenAppStorageFolder(
         val treeUri: String,
         val label: String,
@@ -159,5 +159,5 @@ sealed interface HomeMessage {
 // The sections a column can hold.
 enum class HomeSection { ACTIVE, CONTINUE, STORAGE, APP_STORAGE, QUICK_ACCESS, BOOKMARKS, RECENT }
 
-// Sections above the columns, spanning the full width, then the columns themselves.
+// Full-width sections first, then the columns.
 data class HomeArrangement(val top: List<HomeSection>, val columns: List<List<HomeSection>>)

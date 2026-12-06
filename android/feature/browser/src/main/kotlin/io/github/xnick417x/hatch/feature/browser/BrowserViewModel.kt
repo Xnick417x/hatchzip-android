@@ -139,7 +139,7 @@ internal class BrowserViewModel(
     private var countJob: Job? = null
     private var folderSizeJob: Job? = null
 
-    // The path and hidden-files setting last asked for, to tell a navigation from a refresh.
+    // Last asked path and hidden setting, to tell navigation from refresh.
     private var requested: Pair<String, Boolean>? = null
     private var refreshAgain = false
 
@@ -174,7 +174,7 @@ internal class BrowserViewModel(
         viewModelScope.launch { deps.tasks.finished.collect(::onTaskFinished) }
         viewModelScope.launch { path.flatMapLatest { files.watch(it) }.collect { refresh(silent = true) } }
         viewModelScope.launch {
-            // What is busy changes when an extraction or operation starts or ends, not with every progress tick, so only those moments trigger a recount.
+            // Recounted only when a task starts or ends, not every tick.
             val taskKey = deps.tasks.tasks.map { list -> list.filter { it.phase.isActive }.map { it.request.archive to it.output } }
             val opKey = operations.operations.map { list -> list.filter { it.isActive }.map { it.id } }
             combine(taskKey, opKey) { a, b -> a to b }.distinctUntilChanged().collect { recomputeBusy() }
@@ -272,7 +272,7 @@ internal class BrowserViewModel(
     private fun measureVisibleFolderSizes(folderPath: String, items: List<FileItem>, initial: Map<String, Long>) {
         val dirs = items.filter { it.isDirectory && it.canRead && !it.isSymlink && it.path !in initial }.take(200)
         if (dirs.isEmpty()) return
-        // Run off the main thread and batch UI publishes so scrolling and navigation stay responsive.
+        // Off main with batched updates, so scrolling stays smooth.
         folderSizeJob = viewModelScope.launch(deps.compute) {
             delay(120)
             val sizes = HashMap<String, Long>(initial)
@@ -338,7 +338,7 @@ internal class BrowserViewModel(
         }
     }
 
-    // Reads the folder again. While a read is still going, another is queued rather than started over, so a folder that changes faster than it lists still gets listed.
+    // Rereads the folder; a busy read queues one more.
     fun refresh(silent: Boolean = false) {
         val s = _state.value
         nameCache = null
@@ -351,7 +351,7 @@ internal class BrowserViewModel(
         startLoad(s.path, s.settings.showHidden, if (silent) LoadMode.SILENT else LoadMode.REFRESH)
     }
 
-    // After a failure: reads again with the loading state, not the pull-to-refresh one.
+    // After a failure: reread with the loading state.
     fun retry() {
         val s = _state.value
         startLoad(s.path, s.settings.showHidden, LoadMode.INITIAL)
@@ -377,7 +377,7 @@ internal class BrowserViewModel(
         handle[KEY_PATH] = to
     }
 
-    // A bookmarked file opened from Home: once its folder is listed here, open it as a tap would.
+    // A bookmarked file opens once its folder lists here.
     private fun openPendingFile(p: String, items: List<FileItem>) {
         val want = BrowseMemory.localFileToOpen?.takeIf { parentOf(it) == p } ?: return
         BrowseMemory.localFileToOpen = null
@@ -392,14 +392,14 @@ internal class BrowserViewModel(
         }
     }
 
-    // A folder chosen outside the pane, such as from the home screen or a bookmark. Only a new one moves the pane, so rotation or the app echoing back the current folder doesn't undo where the person went. Opens a folder picked elsewhere. [request] numbers the app's requests: a new number opens [to] even if it was opened before, and one already handled is not replayed after rotation or process death. Without numbers, only a different folder moves the pane.
+    // A folder picked elsewhere; new request numbers open it.
     fun openFromOutside(to: String, request: Long = 0L) {
         if (request > 0L) {
             if (handle.get<Long>(KEY_REQUEST) == request) return
             handle[KEY_REQUEST] = request
             handle[KEY_EXTERNAL] = to
             if (to == _state.value.path) {
-                // Already showing that folder, so no new listing will come to open the file from.
+                // Already showing that folder, so open the file now.
                 val s = _state.value
                 if (s.content == FolderContent.Ready) openPendingFile(to, s.items)
                 return
@@ -422,7 +422,7 @@ internal class BrowserViewModel(
         return true
     }
 
-    // Back closes the properties panel, then leaves selection, then climbs; false at the root.
+    // Back: properties, then selection, then up; false at root.
     fun back(): Boolean {
         if (_state.value.dialog is BrowserDialog.Properties) {
             dismissDialog()
@@ -619,7 +619,7 @@ internal class BrowserViewModel(
                 }
             }
             is ClipSource.Local -> {
-                // Cut and pasted back into its own folder: a copy named "(2)" is made, as a copy and paste would.
+                // Cut and pasted into its own folder makes a "(2)" copy.
                 if (move && clip.paths.isNotEmpty() && clip.paths.all { parentOf(it) == s.path }) {
                     enqueue(FileOperation.Copy(clip.paths, s.path))
                     clipboard.pasted()
@@ -703,7 +703,7 @@ internal class BrowserViewModel(
         }
     }
 
-    // Copies or moves into [destination]; [writable] is false for a folder known to refuse it.
+    // Copies or moves to destination; writable is false if refused.
     fun transfer(paths: List<String>, destination: String, move: Boolean, writable: Boolean = true) {
         dismissDialog()
         if (paths.isEmpty()) return
@@ -734,7 +734,7 @@ internal class BrowserViewModel(
         val s = _state.value.settings
         val toTrash = s.useTrash && paths.all { deps.trash.supports(it) }
         val half = itemsFor(paths).filter { it.halfExtracted }.map { it.name }
-        // Deleting a half-extracted archive for good loses what was not extracted yet, so that is always asked about, even with confirmations turned off. The trash keeps its progress, so it is not.
+        // Deleting a half-extracted archive for good always asks.
         val ask = s.confirmDelete || (!toTrash && half.isNotEmpty())
         if (!ask) {
             performDelete(paths, toTrash)
@@ -799,7 +799,7 @@ internal class BrowserViewModel(
     // [defaultName] is the localized "New folder" or "New file", made unique here.
     fun requestNew(folder: Boolean, defaultName: String) {
         val s = _state.value
-        // The New button stays up while a folder loads; a tap then waits for the listing instead of calling the folder read only.
+        // New waits for the listing instead of reading as read-only.
         if (s.content == FolderContent.Loading) return
         if (!s.writable) {
             show(BrowserMessage.ReadOnly)
@@ -811,7 +811,7 @@ internal class BrowserViewModel(
 
     fun newNameProblem(name: String): NameProblem? = files.nameProblem(_state.value.path, name, namesIn(_state.value.path))
 
-    // Every name in a folder, hidden ones too, read once per folder and kept until it changes, for the name checks as you type.
+    // All names in a folder, cached for name checks as you type.
     private var nameCache: Pair<String, Set<String>>? = null
 
     private fun namesIn(folder: String?): Set<String>? {
@@ -848,7 +848,7 @@ internal class BrowserViewModel(
 
     fun renameProblem(item: FileItem, name: String): NameProblem? {
         val trimmed = name.trim()
-        // Keeping the name, or changing only its case, is always allowed; the repository knows how to do the latter on storage that ignores case.
+        // Same name, or a case change, is always allowed.
         if (trimmed.isNotEmpty() && trimmed.equals(item.name, ignoreCase = true)) return null
         val parent = parentOf(item.path) ?: return null
         return files.nameProblem(parent, trimmed, namesIn(parent))
@@ -971,13 +971,13 @@ internal class BrowserViewModel(
         val singleRegularFile = selected.size == 1 && !selected[0].isDirectory
         val allRegularFiles = selected.isNotEmpty() && selected.all { !it.isDirectory }
         val singleSourceName = selected.singleOrNull()?.takeIf { !it.isDirectory }?.name
-        // A split archive is named by its first part, so an existing name.001 counts as the name being taken.
+        // An existing name.001 counts as the split name taken.
         val existingFiles = s.items.filter { !it.isDirectory }.mapTo(HashSet()) { item ->
             val lower = item.name.lowercase(Locale.ROOT)
             if (splitBytes != null) lower.removeSuffix(".001") else lower
         }
         val takenAll = s.items.mapTo(HashSet()) { if (splitBytes != null) it.name.removeSuffix(".001") else it.name }
-        // Overwrite only ever replaces an archive file; a folder with that name gets a new archive name instead.
+        // Overwrite only replaces files; a folder gets a new name.
         val folderNames = s.items.filter { it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         if (separateArchives && sources.size > 1) {
             val byPath = s.items.associateBy { it.path }
@@ -1092,7 +1092,7 @@ internal class BrowserViewModel(
         extractArchives(paths) { _, folder -> folder }
     }
 
-    // Extracts each selected archive into its own named subfolder inside the current folder.
+    // Extracts each selected archive into its own named folder.
     fun extractToFolder(paths: List<String>) {
         extractArchives(paths) { archive, folder -> childOf(folder, archiveFolderName(archive.name)) }
     }
@@ -1276,7 +1276,7 @@ internal class BrowserViewModel(
         }
     }
 
-    // The snackbar's second action, drawn before the main one, was pressed for [message].
+    // The snackbar's second action was pressed.
     fun onMessageSecondaryAction(message: BrowserMessage) {
         when (message) {
             is BrowserMessage.Compressed -> openArchive(message.zipPath)
@@ -1285,7 +1285,7 @@ internal class BrowserViewModel(
         }
     }
 
-    // With "Open when done" on, the app already opens the folder, so the banner would only repeat it.
+    // Open when done already opens it, so skip the banner.
     private fun onTaskFinished(event: TaskEvent) {
         val task = event.task
         if (!mineTasks.remove(task.id)) return
@@ -1299,7 +1299,7 @@ internal class BrowserViewModel(
     }
 
     companion object {
-        // Not "path": the navigation route puts its own "path" argument, which may be null, in the same saved state.
+        // Not "path": the route stores its own "path" in saved state.
         const val KEY_PATH = "browser_path"
         const val KEY_EXTERNAL = "browser_external_path"
         const val KEY_REQUEST = "browser_open_request"

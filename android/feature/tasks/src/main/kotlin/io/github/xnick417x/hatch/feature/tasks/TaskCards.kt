@@ -57,7 +57,7 @@ import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.Formats
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 
-// Errors shown at once under an operation; the rest are counted, so a card never grows to thousands of lines.
+// First errors shown; the rest counted, so cards stay short.
 private const val MAX_ERRORS_SHOWN = 50
 
 @Composable
@@ -82,7 +82,7 @@ fun TaskCardView(
     val problem = task.phase == TaskPhase.FAILED || task.phase == TaskPhase.NO_SPACE
     Card(
         modifier = modifier.fillMaxWidth(),
-        // The container animates through colors that are not theme roles, so the content color is fixed.
+        // Animated non-theme colors, so the content color is fixed.
         colors = CardDefaults.cardColors(
             containerColor = taskCardColor(highlighted, problem),
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -157,7 +157,7 @@ private fun phaseText(card: TaskCard): String {
     }
 }
 
-// Plural rules only need to tell small counts apart, and quantities past Int range are all "other".
+// Plural rules only tell small counts apart.
 internal fun Long.toPluralCount(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
 @Composable
@@ -165,7 +165,7 @@ private fun TaskProgress(task: TaskState, formats: Formats) {
     val phase = task.phase
     val fraction = task.fraction
     val reading = phase == TaskPhase.CHECKING && task.readTotal > 0
-    // Finished runs and queued ones have no bar; a paused one keeps it to show how far it got.
+    // Finished and queued have no bar; paused keeps its bar.
     val shows = phase.isRunning || ((phase == TaskPhase.PAUSED || phase == TaskPhase.FAILED) && fraction != null)
     if (!shows) return
     if (fraction != null) {
@@ -272,7 +272,7 @@ private fun TaskDetails(card: TaskCard, formats: Formats) {
     }
 }
 
-// The first action that moves the task along is the filled one; the rest are quieter.
+// The first forward action is filled; the rest are quieter.
 @Composable
 private fun TaskActions(actions: List<TaskAction>, onAction: (TaskAction) -> Unit) {
     if (actions.isEmpty()) return

@@ -54,7 +54,7 @@ class BusyTest {
         assertTrue(Busy.touches(t, "/d/Download"))
         assertFalse(Busy.touches(t, "/d/Download/notes.txt"))
         assertFalse(Busy.touches(t, "/d/Download/other.zip"))
-        // Before the engine names the output, only the archive and its parent folder are locked.
+        // Before the output is known, only archive and parent are locked.
         val fresh = task("/d/Download/game.zip", null)
         assertTrue(Busy.touches(fresh, "/d/Download/game.zip"))
         assertTrue(Busy.touches(fresh, "/d/Download"))

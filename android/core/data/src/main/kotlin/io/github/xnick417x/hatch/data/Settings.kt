@@ -47,7 +47,7 @@ data class Settings(
     val sort: SortOrder = SortOrder(),
     val showHidden: Boolean = false,
     val dualPane: DualPane = DualPane.AUTO,
-    // Dual Pane Mode: two side-by-side folders on any screen with direct cross-pane copy and move.
+    // Two folders side by side with copy and move between them.
     val dualPaneMode: Boolean = false,
     // Deleting moves to the trash first.
     val useTrash: Boolean = true,
@@ -55,14 +55,14 @@ data class Settings(
     val trashDays: Int = 30,
     val confirmDelete: Boolean = true,
     val showThumbnails: Boolean = true,
-    // The extract screen's remembered destination (HERE, NEW_FOLDER or CUSTOM) and chosen folder; null when nothing is remembered.
+    // Remembered extract destination and folder; null if none.
     val extractDestination: String? = null,
     val extractFolder: String? = null,
-    // Photo previews in FTP and SFTP folders; each one downloads a little from the server.
+    // Photo previews in FTP and SFTP folders download a little.
     val remoteThumbnails: Boolean = true,
     // Thumbnail and icon size in the grid, from 0 (extra small) to 3 (large).
     val gridSize: Int = 2,
-    // Row density and thumbnail size in list view, from 0 (compact) to 3 (extra large).
+    // List row and thumbnail size, 0 (compact) to 3 (extra large).
     val listSize: Int = 1,
     val onboardingDone: Boolean = false,
     // After an extraction, open its folder.
@@ -74,7 +74,7 @@ data class Settings(
     val lastFolder: String? = null,
     // The explanation of how to make HatchZip the default app was shown.
     val defaultAppHintShown: Boolean = false,
-    // Enables discovering and browsing app-exposed SAF storage (Termux, emulators, etc.).
+    // Browsing app-exposed storage like Termux and emulators.
     val localAppStorage: Boolean = false,
     // Enables the Network tab (FTP/FTPS/SFTP client and local Wi-Fi FTP server).
     val networkEnabled: Boolean = false,
@@ -228,7 +228,7 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
     }
 }
 
-// [path] is the bookmark's key: a folder path on the phone, or for a server or App Storage folder a key made from where it is.
+// The bookmark's key: a phone path or a server or App Storage key.
 @Serializable
 data class Bookmark(
     val path: String,
@@ -237,9 +237,9 @@ data class Bookmark(
     val remotePath: String? = null,
     val treeUri: String? = null,
     val appLabel: String? = null,
-    // Folders from the App Storage root down to the bookmarked one, so it reopens with its whole trail.
+    // The App Storage trail, so the folder reopens in place.
     val safTrail: List<SafCrumb>? = null,
-    // A single file or archive rather than a folder; opening it opens the file itself.
+    // A file or archive rather than a folder; opens the file.
     val isFile: Boolean = false,
 ) {
     val isLocal: Boolean get() = serverId == null && treeUri == null
@@ -287,7 +287,7 @@ interface PlacesRepository {
 
 private val Context.places: DataStore<Preferences> by preferencesDataStore(name = "places")
 
-// Recently opened paths live apart from bookmarks, so the backup rules can leave them on the device: they name a person's files, and they mean nothing on another phone.
+// Recent paths kept apart so backups leave them on the device.
 private val Context.history: DataStore<Preferences> by preferencesDataStore(name = "history")
 
 class DataStorePlacesRepository(context: Context) : PlacesRepository {
@@ -399,7 +399,7 @@ class DataStoreAppStorageStore(context: Context) : AppStorageStore {
     }
 }
 
-// Persists user-configured FTP/FTPS/SFTP servers and local Wi-Fi FTP settings on device.
+// Saved FTP, FTPS and SFTP servers and Wi-Fi FTP settings.
 interface NetworkServerStore {
     val servers: Flow<List<NetworkServer>>
     val localFtpConfig: Flow<LocalFtpConfig>
@@ -411,7 +411,7 @@ interface NetworkServerStore {
 
 private val Context.networkData: DataStore<Preferences> by preferencesDataStore(name = "network_servers")
 
-// Passwords are encrypted with a key held in Android Keystore before they reach the DataStore file.
+// Passwords are encrypted with a Keystore key before saving.
 class DataStoreNetworkServerStore(
     context: Context,
     private val cipher: SecretCipher = AesGcmSecretCipher { KeystoreSecretKey.get() },
@@ -434,7 +434,7 @@ class DataStoreNetworkServerStore(
     private fun storedFtp(p: Preferences): LocalFtpConfig =
         p[ftpKey]?.let { runCatching { json.decodeFromString(LocalFtpConfig.serializer(), it) }.getOrNull() } ?: LocalFtpConfig()
 
-    // A password is never written unencrypted: if the Keystore fails, a marker that reads as unreadable is saved instead.
+    // If Keystore fails, an unreadable marker is saved instead.
     private fun seal(password: String): String = runCatching { cipher.encrypt(password) }.getOrDefault(AesGcmSecretCipher.UNSEALED)
 
     private fun open(server: NetworkServer): NetworkServer {
@@ -450,7 +450,7 @@ class DataStoreNetworkServerStore(
 
     override val localFtpConfig: Flow<LocalFtpConfig> = store.data
         .catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }
-        // An unreadable password is flagged, never turned into an empty one the server would accept.
+        // An unreadable password is flagged, never made empty.
         .map { p -> storedFtp(p).let { val plain = cipher.decrypt(it.password); it.copy(password = plain.orEmpty(), passwordUnreadable = plain == null) } }
         .flowOn(Dispatchers.IO)
 

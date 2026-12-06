@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// One archive: opening it (asking for a password when it has one), browsing what is inside, and choosing how to extract it. The [ArchiveSession] stays open only while the screen shows the archive; it is closed before any task for the archive runs and when the screen goes away.
+// One archive: open, browse and extract; closed before tasks run.
 class ArchiveViewModel(
     private val savedState: SavedStateHandle,
     private val archives: ArchiveRepository,
@@ -67,7 +67,7 @@ class ArchiveViewModel(
 
     private var session: ArchiveSession? = null
 
-    // Only in memory: a password never goes into saved state, which can end up on disk.
+    // A password never goes into saved state.
     private var password: String? = null
     private var located: String? = null
     private var currentSettings: Settings? = null
@@ -75,7 +75,7 @@ class ArchiveViewModel(
     // The task this screen saw running, to know how it ended.
     private var watchedTask: Long? = null
 
-    // Off screen but kept, as a tablet's archive pane is once another file is picked: the session is let go of and opened again when it comes back.
+    // Off screen but kept: the session reopens when it returns.
     private var visible = true
     private var reopenWhenShown = false
 
@@ -85,7 +85,7 @@ class ArchiveViewModel(
     private var planJob: Job? = null
     private var plannedFor: PlanInput? = null
 
-    // The folder or file "Next to the archive" creates, once the top of the archive was listed.
+    // What "beside the archive" creates, once the top is listed.
     private var hereResult: String? = null
 
     private data class PlanInput(val output: String, val keepArchive: Boolean, val keepFree: Long)
@@ -215,7 +215,7 @@ class ArchiveViewModel(
         loadDir(clean)
     }
 
-    // Back inside the archive: one folder up. False at the top, where back leaves the screen.
+    // Back goes up a folder; false at the top.
     fun up(): Boolean {
         val dir = _state.value.contents.dir
         if (dir.isEmpty()) return false
@@ -336,7 +336,7 @@ class ArchiveViewModel(
         }
     }
 
-    // Extracts a single file or folder from the archive directly into a granted SAF app storage folder.
+    // Extracts one item straight into an App Storage folder.
     fun extractEntryToAppStorage(
         entry: ArchiveEntry,
         treeUri: String,
@@ -370,7 +370,7 @@ class ArchiveViewModel(
         }
     }
 
-    // Extracts a single file or folder from the archive directly onto a configured network server.
+    // Extracts one item straight onto a saved server.
     fun extractEntryToNetwork(
         entry: ArchiveEntry,
         serverId: String,
@@ -424,7 +424,7 @@ class ArchiveViewModel(
         refreshOptions()
     }
 
-    // Keep archive is the Settings switch itself: changing it here changes it there, and the other way round.
+    // Keep archive is the Settings switch itself.
     fun setKeepArchive(keep: Boolean) {
         if (_state.value.options?.keepForced == true) return
         viewModelScope.launch { runCatching { settings.update { it.copy(keepArchive = keep) } } }
@@ -446,9 +446,9 @@ class ArchiveViewModel(
         val s = currentSettings ?: return
         val info = _state.value.info ?: return
         val forced = info.inPlaceRefusal != null
-        // Extract here is always offered; an archive with loose files at its top puts them straight into the archive's folder.
+        // Extract here is always offered.
         val hereAvailable = true
-        // This screen's own choice first, else the one remembered from an earlier archive.
+        // This screen's choice, else the remembered one.
         val custom = savedState.get<String>(KEY_FOLDER) ?: s.extractFolder
         val saved = (savedState.get<String>(KEY_DESTINATION) ?: s.extractDestination)?.let { n -> Destination.entries.firstOrNull { it.name == n } }
         val destination = when {
@@ -465,7 +465,7 @@ class ArchiveViewModel(
                     customFolder = custom,
                     hereAvailable = hereAvailable,
                     hereResult = hereResult,
-                    // Extract here: the archive's contents, as they are, straight into the folder that holds it.
+                    // Extract here: contents straight into the archive's folder.
                     hereOutput = File(info.primary).parent ?: info.output,
                     newFolder = info.output,
                     keepArchive = forced || s.keepArchive,
@@ -584,13 +584,13 @@ class ArchiveViewModel(
         if (!opts.remember && info.state == ArchiveState.FRESH && currentSettings?.extractDestination != null) {
             viewModelScope.launch { runCatching { settings.update { it.copy(extractDestination = null, extractFolder = null) } } }
         }
-        // The finished extraction opens its folder only when asked; Settings decides when this screen didn't.
+        // Opens the output only if asked; else Settings decides.
         if (info.state == ArchiveState.FRESH) io.github.xnick417x.hatch.engine.OpenWhenDone.set(info.primary, opts.openWhenDone)
         val landing = java.io.File(info.primary).parent ?: info.output
         submit(request, info.name, recordRecent = true, landing = landing)
     }
 
-    // The Extract button under the contents: with choices remembered it extracts at once; returns false when the panel should open instead.
+    // Extracts at once with remembered choices; false opens the panel.
     fun extractRemembered(): Boolean {
         val st = _state.value
         if (currentSettings?.extractDestination == null || st.info?.state != ArchiveState.FRESH) return false
@@ -605,11 +605,11 @@ class ArchiveViewModel(
         if (session == null || st.testBlock != null || info.state != ArchiveState.FRESH) return
         if (st.testResult == TestResult.Passed) return
         _state.update { it.copy(testResult = null) }
-        // A test stays on this screen: its progress shows here and the Test button gives the result.
+        // A test stays here and shows its result on the button.
         submit(TaskRequest.Test(archive = info.primary, password = info.password ?: password), info.name, recordRecent = false, showTasks = false)
     }
 
-    // Turns a half-extracted archive back into a whole one; the screen confirms first.
+    // Makes a half-extracted archive whole; confirmed first.
     fun restore() {
         val st = _state.value
         val info = st.info ?: return
@@ -619,15 +619,15 @@ class ArchiveViewModel(
 
     private fun submit(request: TaskRequest, name: String, recordRecent: Boolean, landing: String? = null, showTasks: Boolean = true) {
         _state.update { it.copy(starting = true) }
-        // The engine opens the archive itself to run the task; this screen's handle must be gone first.
+        // This screen's handle must close before the task opens it.
         closeSession()
         viewModelScope.launch {
             if (recordRecent) runCatching { places.recordRecent(path, true) }
             val id = tasks.submit(request, name)
-            // Followed from the start: a task that ends before the list shows it running still reports its result and frees the buttons.
+            // Followed from the start, so a quick task still reports.
             watchedTask = id
             onTasks(tasks.tasks.value)
-            // An extraction goes back to the archive's folder, its progress in the notification; a test or restore shows the task list.
+            // Extraction returns to the folder; test or restore shows tasks.
             when {
                 landing != null -> _effects.send(ArchiveEffect.OpenFolder(landing))
                 showTasks -> _effects.send(ArchiveEffect.OpenTask(id))
@@ -679,7 +679,7 @@ class ArchiveViewModel(
             // An archive extracted in place is gone; there is nothing left to open.
             _state.update { it.copy(status = ArchiveStatus.Extracted(ended.output, ended.keepArchive)) }
         } else {
-            // Paused, failed, tested or restored: what is on disk changed, so read it again.
+            // Something changed on disk, so read it again.
             _state.update { it.copy(status = ArchiveStatus.Opening()) }
             if (visible) open() else reopenWhenShown = true
         }
@@ -697,7 +697,7 @@ class ArchiveViewModel(
     fun onShown() {
         if (visible) return
         visible = true
-        // A screen kept for the same path (the tablet's side pane) may show how an earlier run ended; the file there now may be a new one, so it is read again.
+        // A reused screen re-reads the file, which may be new.
         val stale = session == null && watchedTask == null && _state.value.status.let { it is ArchiveStatus.Extracted || it is ArchiveStatus.Failed }
         if (reopenWhenShown || stale) {
             reopenWhenShown = false
@@ -739,7 +739,7 @@ class ArchiveViewModel(
     }
 }
 
-// An entry's name as one plain file name, so a name with "/" or ".." in it can't put a temp file or extracted entry anywhere else.
+// One plain name, so "/" or ".." can't escape the folder.
 private fun safeEntryName(name: String): String {
     val leaf = name.replace('\\', '/').trimEnd('/').substringAfterLast('/').replace("\u0000", "")
     return if (leaf.isBlank() || leaf == "." || leaf == "..") "entry" else leaf

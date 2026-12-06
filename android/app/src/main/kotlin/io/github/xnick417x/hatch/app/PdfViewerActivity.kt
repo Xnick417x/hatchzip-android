@@ -93,7 +93,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-// Hatch's own PDF viewer. It is offered to Android like any other PDF app, so Android asks which viewer to use and Hatch never picks itself.
+// Hatch's PDF viewer, offered like any other PDF app.
 class PdfViewerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,7 +133,7 @@ class PdfViewerActivity : ComponentActivity() {
         }
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "PDF"
 
-    // Android's own print screen, with its printers and Save as PDF; the file is handed over as it is.
+    // Android's print screen, given the file as it is.
     private fun print(uri: Uri, name: String) {
         val manager = getSystemService(android.print.PrintManager::class.java) ?: return
         val adapter = object : android.print.PrintDocumentAdapter() {
@@ -172,7 +172,7 @@ class PdfViewerActivity : ComponentActivity() {
     }
 
     private fun share(uri: Uri) {
-        // A file:// link can't be handed to another app; Hatch's own file link stands in for it.
+        // Another app can't use a file:// link; Hatch's file link stands in.
         val shared = if (uri.scheme == "file") {
             runCatching { androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", java.io.File(uri.path!!)) }.getOrNull() ?: return
         } else {
@@ -186,7 +186,7 @@ class PdfViewerActivity : ComponentActivity() {
     }
 }
 
-// One open PDF. Android's renderer can draw one page at a time, so every use goes through [lock].
+// One open PDF; the renderer draws one page at a time, so lock.
 private class PdfDocument(private val fd: ParcelFileDescriptor, password: String? = null) {
     // A password can only be passed to Android's renderer from Android 15 on.
     private val renderer = if (password != null && android.os.Build.VERSION.SDK_INT >= 35) {
@@ -198,7 +198,7 @@ private class PdfDocument(private val fd: ParcelFileDescriptor, password: String
     @Volatile private var closed = false
     val pageCount: Int = renderer.pageCount
 
-    // Width over height of every page, read once so the list can lay out pages before they are drawn.
+    // Page aspect ratios, read once so the list can lay out early.
     val ratios: List<Float> = List(pageCount) { i ->
         renderer.openPage(i).use { p -> if (p.height > 0) p.width.toFloat() / p.height else 0.75f }
     }
@@ -260,7 +260,7 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
     }
     LaunchedEffect(uri, password) {
         load = PdfLoad.Loading
-        // Not cancelled midway: a PDF that finishes opening after the screen left is closed below instead of leaking.
+        // A PDF that opens after the screen left is closed, not leaked.
         val opened = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             if (uri == null) return@withContext PdfLoad.Failed(R.string.pdf_cannot_open)
             var fd: ParcelFileDescriptor? = null
@@ -269,7 +269,7 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
                 PdfLoad.Ready(PdfDocument(fd, password))
             } catch (_: SecurityException) {
                 runCatching { fd?.close() }
-                // Locked: Android 15 and later can open it with its password; older versions can't at all.
+                // Locked: Android 15+ opens it with its password, older can't.
                 if (android.os.Build.VERSION.SDK_INT >= 35) PdfLoad.NeedsPassword(wrong = password != null) else PdfLoad.Failed(R.string.pdf_protected)
             } catch (_: Exception) {
                 runCatching { fd?.close() }
@@ -400,7 +400,7 @@ private val InvertColors = ColorFilter.colorMatrix(
     ),
 )
 
-// Pages top to bottom, zoomed by scaling the whole view so nothing is cut off; pages are redrawn at the zoomed size once it settles, and moves past the top or bottom scroll the list.
+// Pages scale as one view, redrawn sharp once zoom settles.
 @Composable
 private fun PdfPages(doc: PdfDocument, listState: androidx.compose.foundation.lazy.LazyListState, night: Boolean) {
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -423,7 +423,7 @@ private fun PdfPages(doc: PdfDocument, listState: androidx.compose.foundation.la
         val h = with(density) { maxHeight.toPx() }
         val renderWidth = (w * settledZoom).toInt()
 
-        // Moves the view by [delta] on screen at zoom [z]; what the vertical pan can't take scrolls the list.
+        // Pans by delta at zoom z; what's left over scrolls the list.
         fun moveBy(delta: androidx.compose.ui.geometry.Offset, z: Float) {
             val minX = w * (1f - z)
             val minY = h * (1f - z)
@@ -461,7 +461,7 @@ private fun PdfPages(doc: PdfDocument, listState: androidx.compose.foundation.la
                                 zoomTo(zoom * event.calculateZoom(), event.calculateCentroid(useCurrent = true), event.calculatePan())
                                 event.changes.forEach { it.consume() }
                             } else if (pressed == 1 && zoom > 1.01f) {
-                                // Zoomed in, one finger moves the view in any direction; at 1x the list scrolls on its own.
+                                // Zoomed in, one finger pans; at 1x the list scrolls.
                                 val change = event.changes.first { it.pressed }
                                 tracker.addPosition(change.uptimeMillis, change.position)
                                 moveBy(change.positionChange(), zoom)

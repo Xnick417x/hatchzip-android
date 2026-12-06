@@ -38,7 +38,7 @@ data class TasksUiState(
     val operations: List<OperationCard> = emptyList(),
     val canClearFinished: Boolean = false,
     val canClearFinishedOperations: Boolean = false,
-    // Why the engine could not be loaded; extraction actions are off while it is set.
+    // Why the engine didn't load; extraction is off meanwhile.
     val engineError: String? = null,
     // The task whose restore waits for a yes.
     val confirmRestore: TaskCard? = null,
@@ -54,7 +54,7 @@ sealed interface TasksEffect {
     data class RestoreStarted(val name: String) : TasksEffect
 }
 
-// Paths a set of cards needs checked on disk. Changes only when a task starts, stops or moves.
+// Paths the cards need checked; changes only on task changes.
 private data class DiskKey(val archive: String, val output: String?, val phase: io.github.xnick417x.hatch.engine.TaskPhase)
 
 class TasksViewModel(
@@ -70,7 +70,7 @@ class TasksViewModel(
 
     private val restoreId = savedState.getStateFlow<Long?>(KEY_RESTORE, null)
 
-    // Which archives and output folders are on disk. Progress ticks four times a second, so this only looks again when a task changes phase or folder, not on every tick.
+    // Which archives and outputs exist, checked on phase changes.
     private val onDisk: Flow<Map<String, Boolean>> = tasks.tasks
         .map { list -> list.map { DiskKey(it.request.archive, it.output, it.phase) } }
         .distinctUntilChanged()

@@ -21,7 +21,7 @@ data class LicenseEntry(
     @StringRes val license: Int,
     val url: String,
     val texts: List<LicenseText>,
-    // Who the MIT copyright line names. The bundled MIT text is HatchZip's own, so for anyone else its copyright line is rewritten to credit them instead of HatchZip's author. Null keeps the line as written.
+    // Whose name the MIT line credits; null keeps it as written.
     val holder: String? = null,
     // Shown only when the engine was built with RAR support.
     val rarOnly: Boolean = false,

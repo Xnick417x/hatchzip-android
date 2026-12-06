@@ -3,7 +3,7 @@ package io.github.xnick417x.hatch.engine
 import android.content.Context
 import java.io.File
 
-// The engine's objects, made once per process. The app builds it in `Application.onCreate`; the service reaches it through [get].
+// The engine's objects, made once in Application.onCreate.
 class EngineGraph private constructor(context: Context, backend: EngineBackend?) {
     private val app = context.applicationContext
 
@@ -21,7 +21,7 @@ class EngineGraph private constructor(context: Context, backend: EngineBackend?)
             .onFailure { error = it }
             .let { r -> if (r.isSuccess) r else Result.failure(r.exceptionOrNull()!!) }
         loadError = error
-        // UnsatisfiedLinkError and friends are Errors, not Exceptions; runCatching catches both.
+        // runCatching catches UnsatisfiedLinkError too.
         this.backend = if (started.isSuccess) chosen else UnavailableBackend(error)
         info = started.getOrNull() ?: EngineInfo(version = "unavailable", rar = false)
     }
@@ -50,10 +50,10 @@ class EngineGraph private constructor(context: Context, backend: EngineBackend?)
     }
 }
 
-// Stands in when the native library failed to load, so the app can say so instead of crashing.
+// Stands in when the native library failed to load.
 private class UnavailableBackend(private val cause: Throwable?) : EngineBackend {
     private fun <T> fail(): Result<T> = Result.failure(
-        // Only the raw cause: each screen wraps it in its own translated "engine unavailable" text, so English here would show up mid-sentence.
+        // Only the raw cause; each screen wraps it in its own text.
         EngineException(ErrorKind.FAILED, cause?.message ?: "unavailable"),
     )
 

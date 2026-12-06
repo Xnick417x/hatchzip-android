@@ -14,14 +14,14 @@ import javax.crypto.spec.GCMParameterSpec
 interface SecretCipher {
     fun encrypt(plain: String): String
 
-    // Null when a stored value can't be decrypted, for example because its key is gone.
+    // Null when a value can't be decrypted, such as a lost key.
     fun decrypt(stored: String): String?
 }
 
-// AES-256-GCM with a random IV per value, stored as "enc1:" + Base64(IV + ciphertext + tag).
+// AES-256-GCM, random IV, stored as "enc1:" + Base64.
 class AesGcmSecretCipher(private val key: () -> SecretKey) : SecretCipher {
     override fun encrypt(plain: String): String {
-        // Always sealed, even text that looks sealed already: a password may really start with the prefix.
+        // Always sealed: a password may really start with the prefix.
         if (plain.isEmpty()) return plain
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -30,7 +30,7 @@ class AesGcmSecretCipher(private val key: () -> SecretKey) : SecretCipher {
     }
 
     override fun decrypt(stored: String): String? {
-        // Versions before 0.1.13 saved passwords as plain text; they read as they are until rewritten.
+        // Before 0.1.13 passwords were plain text; read as they are.
         if (!isEncrypted(stored)) return stored
         return runCatching {
             val sealed = Base64.getDecoder().decode(stored.removePrefix(PREFIX))
@@ -44,7 +44,7 @@ class AesGcmSecretCipher(private val key: () -> SecretKey) : SecretCipher {
     companion object {
         const val PREFIX = "enc1:"
 
-        // Saved in place of a password that could not be encrypted; it never decrypts, so the user is asked again.
+        // Stands in for a password that couldn't be encrypted.
         const val UNSEALED = PREFIX
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
@@ -54,7 +54,7 @@ class AesGcmSecretCipher(private val key: () -> SecretKey) : SecretCipher {
     }
 }
 
-// The key lives in Android Keystore and never leaves it: StrongBox when the phone has a separate security chip, the TEE otherwise.
+// The key stays in Android Keystore: StrongBox or the TEE.
 object KeystoreSecretKey {
     private const val ALIAS = "hatch_saved_passwords"
     @Volatile private var cached: SecretKey? = null

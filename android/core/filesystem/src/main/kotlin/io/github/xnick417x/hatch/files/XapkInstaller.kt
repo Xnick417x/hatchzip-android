@@ -30,14 +30,14 @@ import kotlinx.coroutines.withContext
 
 sealed interface XapkInstallState {
     data object Idle : XapkInstallState
-    // fraction is the overall progress when known, so a multi-GB OBB doesn't sit on one step.
+    // Overall progress when known, so a big OBB doesn't stall a step.
     data class Preparing(val current: Int, val total: Int, val fileName: String, val fraction: Float? = null) : XapkInstallState
     data object PendingConfirmation : XapkInstallState
     data class Succeeded(val appName: String, val obbNote: String? = null) : XapkInstallState
     data class Failed(val message: String) : XapkInstallState
 }
 
-// An OBB copied under a hidden part name, moved to target only after Android reports the app installed.
+// An OBB staged under a hidden name, moved after the install.
 internal data class StagedObb(val part: File, val target: File)
 
 data class ApkInspectResult(
@@ -50,7 +50,7 @@ object XapkInstaller {
     val state: StateFlow<XapkInstallState> = _state.asStateFlow()
 
     @Volatile private var activeAppName: String = ""
-    // Game data prepared per install session, so a second install can't throw away the first one's.
+    // Game data per install session, so installs can't clash.
     private class Staging(val obbs: MutableList<StagedObb> = mutableListOf(), val dirs: MutableList<File> = mutableListOf())
     private val staging = java.util.concurrent.ConcurrentHashMap<Int, Staging>()
 
@@ -73,7 +73,7 @@ object XapkInstaller {
         true
     }.getOrDefault(false)
 
-    // Clears a finished result; an install still running keeps its state, so rotating the screen can't let a second one start.
+    // Clears a finished result; a running install keeps its state.
     fun reset() {
         _state.update { if (it is XapkInstallState.Preparing || it is XapkInstallState.PendingConfirmation) it else XapkInstallState.Idle }
     }
@@ -205,7 +205,7 @@ object XapkInstaller {
         }
     }
 
-    // Copied before the install is committed: afterwards only a broadcast receiver's few seconds remain, too short for a multi-GB OBB.
+    // Copied before commit: the receiver has only seconds afterwards.
     private fun stageObbs(zip: ZipFile, obbs: List<BundleObbEntry>, pkg: String?, firstStep: Int, steps: Int, sessionId: Int) {
         val externalRoot = Environment.getExternalStorageDirectory()
         val needed = obbs.sumOf { obb -> zip.getEntry(obb.entryPath)?.size?.coerceAtLeast(0L) ?: obb.sizeBytes }
@@ -253,7 +253,7 @@ object XapkInstaller {
         }
     }
 
-    // Folders from dir up to the storage root that don't exist yet, deepest first, so a cancel can remove only what we made.
+    // Folders we create for dir, deepest first, for a clean cancel.
     private fun missingDirs(dir: File, root: File): List<File> {
         val missing = mutableListOf<File>()
         var cur: File? = dir
@@ -264,13 +264,13 @@ object XapkInstaller {
         return missing
     }
 
-    // Moves staged OBBs into place; a rename on the same folder is instant, so it fits in the receiver's time.
+    // Moves staged OBBs in place with a quick same-folder rename.
     private fun finishStagedObbs(sessionId: Int): String? {
         val staged = staging.remove(sessionId)?.obbs.orEmpty()
         if (staged.isEmpty()) return null
         var failed = 0
         for (obb in staged) {
-            // Replaced in one step: the old game data stays until the new one is in its place.
+            // Replaced in one step; old data stays until the new is in place.
             val ok = runCatching {
                 java.nio.file.Files.move(
                     obb.part.toPath(),
@@ -292,7 +292,7 @@ object XapkInstaller {
         }
     }
 
-    // Leaves no part files or empty folders behind when the install fails, is cancelled, or the copy stops.
+    // Leaves no part files or empty folders after a failure.
     private fun discardStagedObbs(sessionId: Int) {
         val entry = staging.remove(sessionId) ?: return
         val staged = entry.obbs
@@ -373,7 +373,7 @@ object XapkInstaller {
     private fun resolveObbTarget(externalRoot: File, obb: BundleObbEntry, pkg: String?): File {
         val clean = obb.installPath.replace('\\', '/').trimStart('/')
         val folder = pkg?.takeIf { it.isNotBlank() } ?: "unknown"
-        // Only the bundle's own game data folder: a bundle naming another app's folder would replace that app's data.
+        // Only the bundle's own data folder, never another app's.
         return if (clean.startsWith("Android/obb/$folder/") && !clean.contains("..") && clean.count { it == '/' } == 3) {
             File(externalRoot, clean)
         } else {

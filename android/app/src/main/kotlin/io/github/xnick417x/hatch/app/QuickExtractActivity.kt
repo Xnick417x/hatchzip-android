@@ -9,7 +9,7 @@ import io.github.xnick417x.hatch.feature.browser.QuickExtract
 import io.github.xnick417x.hatch.files.StorageAccess
 import kotlinx.coroutines.launch
 
-// The "Extract to ./<Archive name>/" entry in Android's Open with list: no screen, it starts the extraction and closes.
+// The Open with entry: starts the extraction and closes.
 class QuickExtractActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,7 +24,7 @@ class QuickExtractActivity : ComponentActivity() {
             finish()
             return
         }
-        // In-place extraction needs All files access; without it, Hatch opens to ask for it.
+        // In-place extraction needs All files access; ask for it.
         if (!StorageAccess.hasAllFilesAccess()) {
             Toast.makeText(this, getString(R.string.quick_extract_needs_access), Toast.LENGTH_LONG).show()
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

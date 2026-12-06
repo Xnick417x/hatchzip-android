@@ -48,7 +48,7 @@ internal data class PropertiesState(
     val counting: Boolean get() = items?.any { it.isDirectory } == true && stats?.done != true
 }
 
-// The properties sheet's work: reading the items, counting folders and hashing a file. Owned by the browser's ViewModel so it lives as long as the sheet can be on screen, including across rotation.
+// Properties work, owned by the ViewModel to survive rotation.
 internal class PropertiesController(
     private val scope: CoroutineScope,
     private val files: FileRepository,
@@ -73,7 +73,7 @@ internal class PropertiesController(
             _state.update { it?.copy(items = items, volume = volume, space = space) }
             val folders = items.filter { it.isDirectory && !it.isSymlink }
             if (folders.isEmpty()) return@launch
-            // Each folder is walked on its own; the sheet shows their sum as it grows. Collected on the scope's thread, so plain maps are safe here.
+            // Each folder walked alone; the sheet shows the growing sum.
             val counted = HashMap<String, FolderStats>()
             folders.forEach { folder ->
                 launch {

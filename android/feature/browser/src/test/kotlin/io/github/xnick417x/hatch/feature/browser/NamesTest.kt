@@ -107,7 +107,7 @@ class NamesTest {
         assertEquals(PasteProblem.IntoItself("b"), pasteProblem(listOf("/x/b"), ClipMode.COPY, "/x/b/c"))
         assertEquals(PasteProblem.IntoItself("b"), pasteProblem(listOf("/x/b"), ClipMode.CUT, "/x/b"))
         assertEquals(PasteProblem.SameFolder(1), pasteProblem(listOf("/x/a.txt"), ClipMode.CUT, "/x"))
-        // A copy into the same folder is a duplicate, which the conflict prompt handles.
+        // A copy into the same folder is a duplicate prompt case.
         assertNull(pasteProblem(listOf("/x/a.txt"), ClipMode.COPY, "/x"))
         assertNull(pasteProblem(listOf("/x/b"), ClipMode.CUT, "/x/bc"))
     }

@@ -107,7 +107,7 @@ private data class NativeCompressRequest(
     val split: Long? = null,
 )
 
-// The file a finished compress made: a split archive that needed more than one part starts at name.001.
+// A compress split into parts starts at name.001.
 fun FileOperation.Compress.resultPath(): String =
     if (splitBytes != null && !File(zipPath).exists() && File("$zipPath.001").exists()) "$zipPath.001" else zipPath
 
@@ -132,11 +132,11 @@ sealed interface FileOperation {
         val encryption: ArchiveEncryption = ArchiveEncryption.AES_256,
         val deleteSource: Boolean = false,
         val overwrite: Boolean = false,
-        // Part size when the archive is written as name.001, name.002 and on; null for one file.
+        // Part size for name.001, name.002...; null for one file.
         val splitBytes: Long? = null,
     ) : FileOperation
 
-    // Extracts streaming formats such as .tar.lz4 or single-file .gz/.bz2/.xz/.zst/.lz4.
+    // Extracts streams like .tar.lz4 or single .gz, .xz, .zst files.
     data class ExtractExtra(val archivePath: String, val outputDir: String) : FileOperation
 }
 
@@ -151,7 +151,7 @@ data class Conflict(
     val targetSize: Long,
     val sourceModified: Long,
     val targetModified: Long,
-    // Both are folders and Replace merges them; a restore replaces whatever is there.
+    // Replace merges folders; a restore replaces whatever is there.
     val merges: Boolean = false,
 )
 
@@ -203,19 +203,19 @@ interface OperationsRepository {
     fun cancel(id: Long)
     fun resolve(id: Long, choice: ConflictChoice, applyToAll: Boolean)
 
-    // Answers operation [id]'s question only if it is still [conflict], so a second tap can't answer the next question, which the person has not seen yet.
+    // Answers only the current question, so a second tap can't skip.
     fun resolveIf(id: Long, conflict: Conflict, choice: ConflictChoice, applyToAll: Boolean) =
         resolve(id, choice, applyToAll)
     fun dismiss(id: Long)
 
-    // Whether an operation that is queued or running reads or writes [path], or a folder around it.
+    // Whether a queued or running operation uses path or a parent.
     fun touches(path: String): Boolean = false
 
     // Every path an operation that is queued or running reads or writes.
     fun activePaths(): List<String> = emptyList()
     fun clearFinished()
 
-    // Paths that may not be touched right now, such as an archive being extracted and its output. Set by the app.
+    // Paths that may not be touched now, such as a busy archive.
     var busy: (String) -> Boolean
 }
 
@@ -236,7 +236,7 @@ class LocalOperationsRepository(
     override val finished: SharedFlow<OperationState> = _finished.asSharedFlow()
     override var busy: (String) -> Boolean = { false }
 
-    // Runs disjoint operations concurrently up to [maxConcurrent] while serializing overlapping paths.
+    // Runs separate operations in parallel; overlapping ones wait.
     private val schedulerLock = Any()
     private val runningPaths = mutableMapOf<Long, List<String>>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -307,7 +307,7 @@ class LocalOperationsRepository(
                 }
             }
             for ((id, op) in toLaunch) {
-                // Atomic: a cancel that lands before the job starts still runs the clean-up below, so the operation can't stay "running" forever.
+                // A cancel before the job starts still runs the clean-up.
                 val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
                     try {
                         run(id, op)
@@ -417,7 +417,7 @@ class LocalOperationsRepository(
     }
 
     private fun refuseBusy(op: FileOperation) {
-        // A copy reads its sources while an extraction may be shrinking them, and a restore can put a file where an extraction is writing.
+        // Sources may be shrinking, and restores may write into outputs.
         val touched = pathsOf(op)
         touched.firstOrNull { busy(it) }?.let {
             throw IOException("${File(it).name} is in use by an extraction. Wait for it to finish or pause it first.")
@@ -497,7 +497,7 @@ class LocalOperationsRepository(
         if (!dest.isDirectory) throw IOException("The destination folder no longer exists.")
         val files = sources.map(::File).filter { it.exists() || isLink(it) }
         if (files.isEmpty()) throw IOException("Nothing to paste: the files are gone.")
-        // An archive halfway through an extraction in place is truncated; its index is in the progress files beside it, which only work at its own path. Moved or copied alone, it would not open, and the files not extracted yet would be lost.
+        // A half-extracted archive only works beside its progress files.
         for (f in files) {
             if (HalfExtracted.isArchive(f)) {
                 throw IOException("${f.name} is half extracted. Finish or restore the extraction before moving or copying it.")
@@ -543,7 +543,7 @@ class LocalOperationsRepository(
         ctx.checkCancelled()
         var target = wanted
         val exists = target.exists() || isLink(target)
-        // The same file reached by another route (/sdcard vs /storage/emulated/0): replacing it with itself would copy it onto itself and then delete it.
+        // Same file by another route: replacing would delete it.
         if (exists && sameFile(source, target)) {
             if (!move) target = uniqueName(target) else {
                 ctx.itemDone(source.name)
@@ -577,7 +577,7 @@ class LocalOperationsRepository(
                     ctx.error("${target.name} is half extracted, so it can't be replaced. Finish or restore that extraction first.")
                     return
                 } else if (isLink(target)) {
-                    // Replacing a link replaces the link: merging into it would write through it into whatever it points to.
+                    // Replacing a link replaces the link, not what it points to.
                     if (!runCatching { Files.deleteIfExists(target.toPath()) }.getOrDefault(false)) {
                         ctx.error("${target.name}: the link in the way could not be removed.")
                         return
@@ -646,7 +646,7 @@ class LocalOperationsRepository(
         ctx.itemDone(source.name)
     }
 
-    // Copies into a temporary file next to the target and renames it into place, so a cancelled or failed copy never leaves a half-written file under the real name, and a replaced file is only replaced once the new one is complete.
+    // Copies to a temp file and renames, so no half file is left.
     private suspend fun copyFile(ctx: RunContext, source: File, target: File, replace: Boolean): Boolean {
         val tmp = File(target.parentFile, ".${target.name}.hatch-copy")
         val tmpKey = tmp.absolutePath
@@ -719,7 +719,7 @@ class LocalOperationsRepository(
         false
     }
 
-    // Removes copies a killed process left half written (including old .hatchzip-copy names), skipping any temp file owned by a running operation.
+    // Removes half copies a killed process left, skipping live ones.
     private fun clearStaleCopies(dir: File) {
         dir.listFiles { f -> f.name.startsWith(".") && (f.name.endsWith(".hatch-copy") || f.name.endsWith(".hatchzip-copy")) && f.absolutePath !in activeTempFiles }
             ?.forEach { runCatching { Files.deleteIfExists(it.toPath()) } }
@@ -755,7 +755,7 @@ class LocalOperationsRepository(
         for (p in paths) {
             ctx.checkCancelled()
             val f = File(p)
-            // Another volume of a half-extracted set: its journal stays with the first volume, so the set would come back broken.
+            // Another volume of a half-extracted set; the set would break.
             if (HalfExtracted.isArchive(f) && !HalfExtracted.carriesJournal(f)) {
                 ctx.error("${f.name} belongs to a half-extracted archive. Finish or restore that extraction first.")
                 ctx.itemDone(f.name)
@@ -783,7 +783,7 @@ class LocalOperationsRepository(
                         continue
                     }
                     ConflictChoice.KEEP_BOTH -> {
-                        // A half-extracted archive's progress only works under its own name, and that holds for one inside a folder too.
+                        // A half-extracted archive's progress needs its own name.
                         val stored = File(item.storedPath)
                         if (File(item.storedPath + ".hatchzip").exists() || (stored.isDirectory && HalfExtracted.within(stored))) {
                             ctx.error("${item.name}: it is half extracted, so it can only go back under its own name.")
@@ -883,7 +883,7 @@ class LocalOperationsRepository(
         }
     }
 
-    // Runs multi-format native Rust compression with polled progress and cancel support.
+    // Native compression for every format, with polled progress and cancel.
     private suspend fun compressNative(ctx: RunContext, op: FileOperation.Compress, native: EngineBackend) = coroutineScope {
         val opId = native.compressNew()
         activeNativeOps[ctx.id] = opId
@@ -1017,7 +1017,7 @@ class LocalOperationsRepository(
             val db = Files.readAttributes(b.toPath(), "unix:dev")["dev"]
             da != null && da == db
         }.getOrElse {
-            // Without device numbers, the same storage root is a good guess; a rename that fails anyway falls back to copying.
+            // No device numbers: same root is a guess; a failed rename copies.
             rootOf(a.absolutePath) == rootOf(b.absolutePath)
         }
 

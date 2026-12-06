@@ -17,7 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The task queue against a scripted engine: each started task runs a script on its own thread, as the native engine runs on its own.
+// The queue against a scripted engine, each task on its own thread.
 class TaskRepositoryTest {
     private class Script(val steps: (NativeListener, FakeBackend, Long) -> Unit)
 

@@ -120,7 +120,7 @@ data class SpacePlan(
     val inPlaceFits: Boolean,
     // Nothing is extracted yet, so either mode can still be chosen.
     val either: Boolean,
-    // False when the output is on another volume, so freeing the archive doesn't help it.
+    // False when output is on another volume.
     val reclaims: Boolean,
     val solidBlockBound: Boolean,
     val archiveKeptWhole: Boolean,
@@ -138,14 +138,14 @@ sealed interface TaskRequest {
     @SerialName("extract")
     data class Extract(
         override val archive: String,
-        // Null continues where a half-extracted archive was going, or uses the default folder.
+        // Null continues an earlier run or uses the default folder.
         val output: String?,
         val keepFree: Long,
         val verifyFirst: Boolean,
         val keepArchive: Boolean,
         val password: String?,
         val here: Boolean,
-        // The folder or file at the top of what this run creates, when the app knows it, as for "next to the archive", where the output is the archive's own folder. The engine ignores it; the app keeps it from being moved or deleted while the run writes it.
+        // The top item this run creates, guarded while it writes.
         val writes: String? = null,
     ) : TaskRequest
 
@@ -189,7 +189,7 @@ sealed interface EngineUpdate {
     data class Failed(val message: String, val resumable: Boolean) : EngineUpdate
 }
 
-// Files already where the archive extracts to; asked about before anything is touched.
+// Files already in the way, asked about before anything starts.
 @Serializable
 data class ReplaceQuestion(
     val existing: List<String>,
@@ -197,7 +197,7 @@ data class ReplaceQuestion(
     val removesArchive: Boolean,
 )
 
-// The person's choice for each file in the way. Files in neither list are replaced by the archive's copy.
+// The choice per file in the way; unlisted ones are replaced.
 @Serializable
 data class ReplaceAnswer(
     // Keep the existing file; the archive's copy is dropped.

@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-// Cached previews of server photos: the EXIF preview from a photo's first bytes, else the image (up to 30 MB) fetched once and shrunk; two at a time so a NAS isn't flooded.
+// Server photo previews: EXIF thumb or a shrunk image, two at a time.
 object RemoteThumbnails {
     private const val HEAD_BYTES = 128 * 1024
     private const val MAX_FULL_BYTES = 30L * 1024 * 1024

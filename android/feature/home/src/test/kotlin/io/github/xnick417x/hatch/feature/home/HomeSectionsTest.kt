@@ -16,7 +16,7 @@ class HomeSectionsTest {
         assertEquals("Internal storage", displayPath(ROOT, volumes))
         assertEquals("Internal storage/Download/x", displayPath("$ROOT/Download/x", volumes))
         assertEquals("SD card/Films", displayPath("/storage/1234-ABCD/Films", volumes))
-        // The system root is not a volume people think of, so those paths stay as they are.
+        // The system root isn't a volume, so paths stay as they are.
         assertEquals("/data/local/tmp", displayPath("/data/local/tmp", volumes))
         // A sibling whose name starts the same is not inside the volume.
         assertEquals("/storage/emulated/01", displayPath("/storage/emulated/01", volumes))

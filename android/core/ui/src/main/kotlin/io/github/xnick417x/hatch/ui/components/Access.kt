@@ -38,7 +38,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.R
 
-// Whether HatchZip has "All files access", checked again whenever the app comes back on screen.
+// All files access, checked again on every return to the app.
 @Composable
 fun rememberAllFilesAccess(): Boolean {
     var granted by remember { mutableStateOf(StorageAccess.hasAllFilesAccess()) }
@@ -46,7 +46,7 @@ fun rememberAllFilesAccess(): Boolean {
     return granted
 }
 
-// Opens the system page that grants "All files access"; the app sees the answer when it resumes.
+// Opens the system page for All files access.
 @Composable
 fun rememberRequestAllFilesAccess(): () -> Unit {
     val context = LocalContext.current
@@ -63,7 +63,7 @@ fun rememberRequestAllFilesAccess(): () -> Unit {
     }
 }
 
-// Explains why HatchZip needs all files access, with the button that asks for it.
+// Explains why All files access is needed, with a button.
 @Composable
 fun AllFilesAccessCard(modifier: Modifier = Modifier) {
     val request = rememberRequestAllFilesAccess()
@@ -108,7 +108,7 @@ fun rememberNotificationPermission(): Pair<Boolean, () -> Unit> {
     return granted to request
 }
 
-// The app's notification settings, for when the permission was refused for good.
+// App notification settings, for a permission refused for good.
 fun notificationSettingsIntent(packageName: String): Intent =
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

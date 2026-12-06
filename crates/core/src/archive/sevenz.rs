@@ -748,7 +748,7 @@ impl Worker for SevenZWorker<'_> {
         if unit.encrypted && self.fmt.password.is_empty() {
             return Err(PasswordNeeded.into());
         }
-        // Single-threaded LZMA2 on Android streams bytes immediately and avoids multi-GB MT chunk buffers that trigger LMKD kills.
+        // Single-threaded LZMA2 on Android avoids huge buffers.
         let threads = if cfg!(target_os = "android") {
             1
         } else {

@@ -67,14 +67,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Where lines start in a big text file, kept for every [STEP]th line so even a multi-GB log costs little memory to index.
+// Every STEPth line start, so a huge log indexes cheaply.
 class TextLineIndex private constructor(
     private val file: File,
     val charset: Charset,
     private val starts: LongArray,
     val lineCount: Int,
 ) {
-    // Reads lines [from, from + count); a very long line is cut so one line can't fill the memory.
+    // Reads count lines from from; very long lines are cut.
     fun read(from: Int, count: Int): List<String> {
         if (from >= lineCount) return emptyList()
         val out = ArrayList<String>(count)
@@ -89,7 +89,7 @@ class TextLineIndex private constructor(
         return out
     }
 
-    // The first line at or after [from], going round to the top, that contains [query]; null when none does.
+    // Next line from from containing query, wrapping; null if none.
     fun find(query: String, from: Int): Int? {
         if (query.isEmpty() || lineCount == 0) return null
         val start = from.coerceIn(0, lineCount - 1)
@@ -105,7 +105,7 @@ class TextLineIndex private constructor(
         return scan(start, lineCount - 1) ?: if (start > 0) scan(0, start - 1) else null
     }
 
-    // Streams the file to [out] with [edits] applied (line to new lines, empty removes it); other lines pass through byte for byte, endings kept.
+    // Streams the file to out with edits; other lines pass unchanged.
     fun writeWithEdits(out: File, edits: Map<Int, List<String>>) {
         java.io.BufferedOutputStream(out.outputStream(), 1024 * 1024).use { output ->
             var line = 0
@@ -181,7 +181,7 @@ class TextLineIndex private constructor(
         const val STEP = 64
         private const val SCAN_CHUNK = 2048
         private const val MAX_LINE_BYTES = 16 * 1024
-        // Ends a line shown shortened; the zero-width space keeps it apart from a real "…" at a line's end.
+        // Ends a shortened line, unlike a real "…" in the text.
         const val CLIPPED = "…\u200B"
 
         fun isUtf16(file: File): Boolean {
@@ -190,13 +190,13 @@ class TextLineIndex private constructor(
             return n == 2 && ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) || (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))
         }
 
-        // Null for text this can't index by bytes: UTF-16, which the regular editor handles instead.
+        // Null for UTF-16, which the regular editor handles.
         fun build(file: File, onProgress: (Float) -> Unit = {}): TextLineIndex? {
             val total = file.length().coerceAtLeast(1)
             val head = ByteArray(minOf(total, 64 * 1024L).toInt())
             file.inputStream().use { it.read(head) }
             if (head.size >= 2 && ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) || (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))) return null
-            // Not UTF-8 is most often Windows text, which shows € and curly quotes; bytes Windows leaves undefined fall back to Latin-1, which keeps every byte.
+            // Non-UTF-8 is read as Windows text, else Latin-1.
             val windowsHoles = setOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)
             val charset = when {
                 isUtf8(head) -> Charsets.UTF_8
@@ -229,7 +229,7 @@ class TextLineIndex private constructor(
             return TextLineIndex(file, charset, starts.toArray(), lines)
         }
 
-        // Strict UTF-8 check on the start of the file; a cut-off character at the very end is allowed.
+        // Strict UTF-8 check; a cut character at the end is allowed.
         private fun isUtf8(bytes: ByteArray): Boolean {
             val decoder = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
@@ -252,7 +252,7 @@ class TextLineIndex private constructor(
 
 private const val PAGE = 200
 
-// A read-only viewer for text files too big to edit: line numbers, go to line, search and wrap, reading only the lines on screen.
+// Read-only viewer for huge text, reading only visible lines.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Unit) {
@@ -261,7 +261,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
     var progress by remember(path) { mutableStateOf(0f) }
     var index by remember(path) { mutableStateOf<TextLineIndex?>(null) }
     var failed by remember(path) { mutableStateOf(false) }
-    // UTF-16 text this large can't be read line by line here; it says so instead of a general error.
+    // Says plainly that big UTF-16 text can't be read here.
     var utf16 by remember(path) { mutableStateOf(false) }
     // Bumped after saving, so the file is indexed and read again.
     var version by remember(path) { mutableStateOf(0) }
@@ -275,7 +275,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
         }
     }
     val pages = remember(path, version) { LruCache<Int, List<String>>(40) }
-    // Line-by-line editing: only the changed lines are kept, and saving streams the file, so files of any size can be edited.
+    // Line-by-line editing; saving streams, so any size works.
     val canWrite by produceState(false, path) { value = editable && withContext(Dispatchers.IO) { file.canWrite() } }
     var editing by remember(path) { mutableStateOf(false) }
     val edits = remember(path, version) { androidx.compose.runtime.mutableStateMapOf<Int, List<String>>() }
@@ -444,7 +444,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                                     )
                                     .combinedClickable(
                                         onClick = {
-                                            // No edits while saving: the save renumbers the lines, and an edit made meanwhile would be lost.
+                                            // No edits while saving; they would be lost in renumbering.
                                             if (editing && text != null && !saving) {
                                                 // Saving a shortened line would cut the rest of it off the file.
                                                 if (text.orEmpty().endsWith(TextLineIndex.CLIPPED)) {
@@ -529,7 +529,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
     editLine?.let { line ->
         val original = remember(line) { pages.get(line / PAGE)?.getOrNull(line % PAGE) ?: "" }
         var draft by remember(line) { mutableStateOf(edits[line]?.joinToString("\n") ?: original) }
-        // A Latin or Windows file can't hold emoji or Chinese; such text would be saved as "?".
+        // A Latin or Windows file can't hold emoji; they'd become "?".
         val draftFits = remember(draft, index) { index?.charset?.newEncoder()?.canEncode(draft) ?: true }
         AlertDialog(
             onDismissRequest = { editLine = null },

@@ -55,7 +55,7 @@ impl Tree {
             folders: HashMap::from([(String::new(), 0)]),
         };
         let Some(job) = job else { return tree };
-        // Units run from the archive's end; reversed they show in the archive's own order.
+        // Reversed into the archive's own order.
         for item in job.units.iter().rev().flat_map(|u| &u.items) {
             let text = item.path.to_string_lossy();
             let parts: Vec<&str> = text

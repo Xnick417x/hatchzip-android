@@ -54,7 +54,7 @@ internal class TrashViewModel(
     private val _effects = Channel<BrowserMessage>(Channel.BUFFERED)
     val messages: Flow<BrowserMessage> = _effects.receiveAsFlow()
     private val mine = HashSet<Long>()
-    // Only the newest refresh reports; an older one finishing late can't show a stale error.
+    // Only the newest refresh reports.
     private var refreshJob: kotlinx.coroutines.Job? = null
 
     init {

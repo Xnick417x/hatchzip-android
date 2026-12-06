@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.update
 // What happens to one file that is already where the archive extracts to.
 enum class FileChoice { REPLACE, KEEP, BOTH }
 
-// The answer being put together for a replace question. While [perFile] is off every file gets [all]; once on, a file without its own choice still follows [all], so switching to "choose for each file" starts from whatever was picked for all of them.
+// The replace answer; per-file choices start from "all".
 data class ReplaceDraft(
     val all: FileChoice = FileChoice.REPLACE,
     val perFile: Boolean = false,
@@ -25,7 +25,7 @@ data class ReplaceDraft(
     fun choiceFor(path: String): FileChoice = if (perFile) choices[path] ?: all else all
 }
 
-// Files not named in either list are replaced, which is what the engine does with them.
+// Unlisted files are replaced, as the engine does.
 fun buildReplaceAnswer(question: ReplaceQuestion, draft: ReplaceDraft): ReplaceAnswer {
     val keep = ArrayList<String>()
     val both = ArrayList<String>()
@@ -45,9 +45,9 @@ data class PromptUiState(
     val draft: ReplaceDraft = ReplaceDraft(),
 )
 
-// Holds the prompt the running task waits on. The password itself never passes through here: it goes straight from the field to the repository, so it is not kept in any state that could be saved.
+// Holds the waiting prompt; passwords never pass through.
 class TaskPromptViewModel(private val tasks: TaskRepository) : ViewModel() {
-    // Tied to the question it answers, so a new question never inherits old choices.
+    // Tied to its question, so choices never carry over.
     private val draft = MutableStateFlow<Pair<TaskPrompt.Replace, ReplaceDraft>?>(null)
 
     val state: StateFlow<PromptUiState> = combine(tasks.prompt, draft) { prompt, d ->
@@ -72,7 +72,7 @@ class TaskPromptViewModel(private val tasks: TaskRepository) : ViewModel() {
     }
 
     fun submitPassword(taskId: Long, password: String) {
-        // An empty password is never right, and sending it would only bring the same question back.
+        // An empty password is never right; don't send it.
         if (password.isEmpty()) return
         tasks.answerPassword(taskId, password)
     }

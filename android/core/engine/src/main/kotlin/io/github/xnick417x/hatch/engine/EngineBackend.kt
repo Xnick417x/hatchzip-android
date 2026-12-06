@@ -17,7 +17,7 @@ internal val EngineJson = Json {
     classDiscriminator = "type"
 }
 
-// The engine as typed calls. [NativeEngineBackend] goes through JNI; tests use a fake.
+// The engine as typed calls: JNI here, a fake in tests.
 interface EngineBackend {
     fun init(stateDir: String): Result<EngineInfo>
     fun locate(path: String): Result<Located>

@@ -115,7 +115,7 @@ class TaskPromptViewModelTest {
         tasks.prompt.value = TaskPrompt.Replace(7, "big.zip", question)
         vm.chooseAll(FileChoice.KEEP)
         assertEquals(FileChoice.KEEP, vm.state.first { it.prompt != null }.draft.all)
-        // Same content, but a new question from a new run: the earlier answer must not carry over.
+        // A new question from a new run starts fresh.
         tasks.prompt.value = TaskPrompt.Replace(8, "big.zip", question.copy())
         val fresh = vm.state.first { (it.prompt as? TaskPrompt.Replace)?.taskId == 8L }
         assertEquals(ReplaceDraft(), fresh.draft)

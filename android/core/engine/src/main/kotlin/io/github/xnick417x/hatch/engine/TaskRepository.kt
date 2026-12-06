@@ -69,7 +69,7 @@ data class TaskState(
     val bytesTotal: Long = 0,
     // What is left of the archive on disk while it is extracted in place.
     val archiveLeft: Long = 0,
-    // The largest solid block still to do: its space and progress are only kept once all of it is out.
+    // Largest solid block left; its space and progress return only whole.
     val solidBlock: Long = 0,
     val readDone: Long = 0,
     val readTotal: Long = 0,
@@ -97,7 +97,7 @@ data class TaskState(
             else -> null
         }
 
-    // It can be run again and continue: paused, interrupted, out of space, or failed with progress kept.
+    // Can run again and continue: paused, stopped, out of space or failed.
     val canResume: Boolean
         get() = phase == TaskPhase.PAUSED || phase == TaskPhase.NO_SPACE ||
             (phase == TaskPhase.FAILED && (resumable || kind != TaskKind.RESTORE))
@@ -123,7 +123,7 @@ sealed interface TaskPrompt {
 // A task that ended, for notifications and messages.
 data class TaskEvent(val task: TaskState)
 
-// Extractions, tests and restores, run concurrently when their paths do not overlap.
+// Extractions, tests and restores, parallel when paths don't overlap.
 interface TaskRepository {
     val tasks: StateFlow<List<TaskState>>
 
@@ -131,13 +131,13 @@ interface TaskRepository {
     val prompt: StateFlow<TaskPrompt?>
     val finished: SharedFlow<TaskEvent>
 
-    // Queues a request and returns its id. An archive already queued or running returns that task.
+    // Queues a request; an archive already queued returns that task.
     fun submit(request: TaskRequest, name: String): Long
 
-    // Stops a running task at its next safe point, or takes a queued one off the queue.
+    // Stops a running task at its next safe point, or dequeues it.
     fun pause(id: Long)
 
-    // Runs a paused, interrupted or failed task again; it continues from its journal.
+    // Runs a stopped task again; it continues from its journal.
     fun resume(id: Long)
 
     // Turns the task's half-extracted archive back into a normal one.
@@ -150,10 +150,10 @@ interface TaskRepository {
     // Pauses everything, as when the system ends the foreground service.
     fun pauseAll()
 
-    // The task for [archive], if any. Notifications name tasks by archive, since ids are handed out again after the process restarts.
+    // The task for archive; ids change after a process restart.
     fun idOf(archive: String, fallback: Long = -1): Long? {
         val list = tasks.value
-        // The id in the notification still names the right task while the process lives.
+        // The notification's id stays right while the process lives.
         list.firstOrNull { it.id == fallback && it.request.archive == archive }?.let { return it.id }
         return list.lastOrNull { it.request.archive == archive && it.kind == TaskKind.EXTRACT }?.id
     }
@@ -178,12 +178,12 @@ class EngineTaskRepository(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val maxConcurrent: Int = MAX_CONCURRENT_TASKS,
 ) : TaskRepository {
-    // Whether a copy, move or delete is working on a path. An extraction never starts on an archive or into a folder that one is changing. Set by the app.
+    // Whether a copy, move or delete is using a path. Set by the app.
     @Volatile var fileBusy: (TaskState) -> Boolean = { false }
 
     private val restored = CompletableDeferred<Unit>()
 
-    // Asks for the state file to be written; declared before init, which starts its writer.
+    // Requests a state write; declared before init starts the writer.
     private val saves = Channel<Unit>(Channel.CONFLATED)
 
     override suspend fun awaitRestored() = restored.await()
@@ -199,10 +199,10 @@ class EngineTaskRepository(
     private val lock = Any()
     private val promptLock = Mutex()
 
-    // Active runs keyed by task id, each with its own native handle and prompt waiters.
+    // Active runs by task id, with native handle and prompt waiters.
     private val running = mutableMapOf<Long, Running>()
 
-    // [task] stays known while the engine winds down, even if the card was already dismissed.
+    // Kept while the engine winds down, even if the card is gone.
     private class Running(val taskId: Long, @Volatile var task: TaskState) {
         @Volatile var nativeId: Long = -1
         @Volatile var passwordAnswer: CompletableDeferred<String?>? = null
@@ -241,14 +241,14 @@ class EngineTaskRepository(
                 is TaskRequest.Restore -> TaskKind.RESTORE
             }
             val keep = (request as? TaskRequest.Extract)?.keepArchive ?: false
-            // Only a run that stopped halfway hands on where it was going; a finished or failed one says nothing about the next.
+            // Only a run stopped halfway passes on where it was going.
             val previous = _tasks.value.lastOrNull {
                 it.request.archive == request.archive && it.kind == kind && it.resumable &&
                     (it.phase == TaskPhase.PAUSED || it.phase == TaskPhase.NO_SPACE || it.phase == TaskPhase.FAILED)
             }
             // Known before the engine says so, so nothing moves the folder in the meantime.
             val output = (request as? TaskRequest.Extract)?.output ?: previous?.output
-            // A finished or paused entry for the same archive and kind is replaced, so the list shows one row per archive.
+            // One row per archive: an older entry of the same kind is replaced.
             _tasks.update { list ->
                 list.filterNot { it.request.archive == request.archive && it.kind == kind && !it.phase.isActive } +
                     TaskState(
@@ -300,7 +300,7 @@ class EngineTaskRepository(
         val task = find(id) ?: return
         if (task.phase.isActive) return
         val request = when (val r = task.request) {
-            // The journal says where it goes; naming the same folder again is what a resume that is not trusted yet needs.
+            // Naming the journal's folder again lets an untrusted resume go on.
             is TaskRequest.Extract -> r.copy(output = task.output ?: r.output, here = if (task.output != null) false else r.here)
             else -> r
         }
@@ -339,11 +339,11 @@ class EngineTaskRepository(
 
     private suspend fun loop() {
         while (scope.isActive) {
-            // Picked and marked running in one step, so a pause or cancel can't fall between.
+            // Picked and marked running at once, so pause can't fall between.
             val batch = synchronized(lock) {
                 buildList {
                     while (running.size < maxConcurrent) {
-                        // Until the engine has really ended, its archive stays busy: a paused card dismissed and continued at once must wait.
+                        // The archive stays busy until the engine has really ended.
                         val activeTasks = running.values.map { find(it.taskId) ?: it.task }
                         val next = _tasks.value.firstOrNull { candidate ->
                             candidate.phase == TaskPhase.QUEUED && activeTasks.none { conflictsWith(candidate, it) }
@@ -559,7 +559,7 @@ class EngineTaskRepository(
                 r.sawTerminal = true
                 update(id) {
                     it.copy(
-                        // A Pause tapped so early that the engine's next update overwrote "pausing" still ends as paused.
+                        // A very early Pause still ends as paused.
                         phase = if (r.stopRequested) TaskPhase.PAUSED else TaskPhase.FAILED,
                         message = update.message,
                         resumable = update.resumable,
@@ -626,14 +626,14 @@ class EngineTaskRepository(
         }
     }
 
-    // Asks for the state file to be written; one writer writes the latest state, in order.
+    // Requests a state write; one writer writes the latest, in order.
     private fun save() {
         if (stateFile != null) saves.trySend(Unit)
     }
 
     private suspend fun writer() {
         val file = stateFile ?: return
-        // Writing before the saved tasks are read back would overwrite them with nothing.
+        // Writing before saved tasks load would wipe them.
         restored.await()
         for (unused in saves) {
             val keep = _tasks.value.filter {

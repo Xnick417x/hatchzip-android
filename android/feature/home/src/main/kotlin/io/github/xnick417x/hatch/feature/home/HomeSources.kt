@@ -5,7 +5,7 @@ import io.github.xnick417x.hatch.files.TrashRepository
 import java.io.File
 import kotlinx.coroutines.flow.StateFlow
 
-// The part of the trash the home screen reads. [TrashRepository] is a class that touches real volumes, so the screen depends on this instead and tests hand it a fake.
+// The trash parts Home reads, faked in tests.
 interface TrashSource {
     val items: StateFlow<List<TrashItem>>
     suspend fun refresh()
@@ -18,7 +18,7 @@ fun TrashRepository.asTrashSource(): TrashSource = object : TrashSource {
     }
 }
 
-// Whether a bookmarked or recent path is still there. Called off the main thread.
+// Whether a bookmarked or recent path exists; off main.
 fun interface PathChecker {
     fun exists(path: String): Boolean
 

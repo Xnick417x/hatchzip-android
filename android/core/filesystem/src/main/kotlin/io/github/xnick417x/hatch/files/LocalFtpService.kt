@@ -31,7 +31,7 @@ class LocalFtpController(private val context: Context) {
 
     fun start(config: LocalFtpConfig) {
         pendingConfig = config
-        // Checked here so no foreground service is started that would have to stop before showing its notification.
+        // Checked here so no service starts only to stop at once.
         if (LocalFtpServer.findLanIpAddresses().isEmpty()) {
             _status.value = LocalFtpStatus(running = false, port = config.port, error = LocalFtpServer.NO_NETWORK_MESSAGE)
             return
@@ -57,11 +57,11 @@ class LocalFtpController(private val context: Context) {
     }
 }
 
-// Foreground service keeping the local Wi-Fi FTP server alive with a persistent Stop action.
+// Keeps the Wi-Fi FTP server alive with a Stop action.
 class LocalFtpService : Service() {
     private var server: LocalFtpServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    // Stopping only up to the newest start: a Stop followed at once by a Start (saving the setup) leaves the new start to run.
+    // Stops only up to the newest start, so Stop then Start runs.
     @Volatile private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -87,7 +87,7 @@ class LocalFtpService : Service() {
         }
         val started = ftp.start()
         if (started.isFailure) {
-            // Android kills the app if a service started with startForegroundService never calls startForeground.
+            // Android kills the app if startForeground is never called.
             runCatching {
                 ServiceCompat.startForeground(
                     this,
@@ -118,11 +118,11 @@ class LocalFtpService : Service() {
             setReferenceCounted(false)
             acquire(6L * 60 * 60 * 1000)
         }
-        // Never brought back by Android on its own: a restart would have no saved setup and come up open.
+        // Not restarted by Android: it would come up with no setup.
         return START_NOT_STICKY
     }
 
-    // The server already stopped and reported why; only the service is left to wind down, keeping that message on screen.
+    // The server already stopped; keep its message while winding down.
     private fun stoppedItself(ftp: LocalFtpServer) {
         if (server !== ftp) return
         server = null

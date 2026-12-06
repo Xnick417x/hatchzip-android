@@ -14,7 +14,7 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 
-// Builds `libhatchzip_android.so` for each ABI with cargo-ndk, into `outputDir/<abi>/`, which is added to the app as native libraries. The engine is always built optimised: an unoptimised zstd or LZMA decoder is too slow to use even while developing.
+// Builds the engine per ABI with cargo-ndk, always optimised.
 @CacheableTask
 abstract class CargoNdkTask @Inject constructor(
     private val exec: ExecOperations,
@@ -44,7 +44,7 @@ abstract class CargoNdkTask @Inject constructor(
     @get:Input
     abstract val ndkVersion: Property<String>
 
-    // Part of the cache key, so an engine built before symbols were kept is never reused from the build cache.
+    // In the cache key, so an engine without symbols isn't reused.
     @get:Input
     val keepsSymbols: Boolean = true
 
@@ -70,10 +70,10 @@ abstract class CargoNdkTask @Inject constructor(
             args(args)
             environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.absolutePath)
             environment("ANDROID_NDK_ROOT", ndkDirectory.get().asFile.absolutePath)
-            // The workspace's release profile strips symbols, which suits the desktop builds. Android keeps them so Gradle can pack them into the App Bundle for Play's crash reports, then strips the libraries it ships itself.
+            // Android keeps symbols for Play's crash reports, then strips.
             environment("CARGO_PROFILE_RELEASE_STRIP", (!keepsSymbols).toString())
         }
-        // cargo-ndk copies every .so in the target folder, which can include a dependency's own cdylib from an earlier build. Only the engine ships; its C++ runtime, for RAR, is linked into it (crates/android/build.rs).
+        // Only the engine ships; other .so files in target are skipped.
         val wanted = setOf("libhatchzip_android.so")
         out.walkTopDown().filter { it.isFile && it.name !in wanted }.forEach { it.delete() }
         abis.get().forEach { abi ->

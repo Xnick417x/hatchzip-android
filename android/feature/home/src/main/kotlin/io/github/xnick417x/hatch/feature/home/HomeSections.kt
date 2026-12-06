@@ -16,15 +16,15 @@ import io.github.xnick417x.hatch.files.StandardFolder
 import io.github.xnick417x.hatch.files.Volume
 import io.github.xnick417x.hatch.files.VolumeKind
 
-// What [buildHomeState] reads; one snapshot of every source the screen combines.
+// One snapshot of every source the screen combines.
 internal data class HomeInputs(
     val bookmarks: List<Bookmark>,
     val recents: List<Recent>,
-    // Paths checked so far. A path not in here is assumed to exist until the check comes back.
+    // Paths checked so far; unchecked ones count as present.
     val exists: Map<String, Boolean>,
-    // Journals read so far for recent archives; null values mean "not half extracted".
+    // Journals read for recent archives; null means none.
     val journals: Map<String, JournalRecord?>,
-    // Without all files access a check can't tell "gone" from "not allowed", so nothing is flagged.
+    // Without all files access, nothing is flagged as gone.
     val hasAccess: Boolean,
     val tasks: List<TaskState>,
     val operations: List<OperationState>,
@@ -70,7 +70,7 @@ internal fun storageVolumes(volumes: List<Volume>): List<Volume> {
     return real.ifEmpty { volumes }
 }
 
-// The running item goes first, whether a task or a file operation, since that is what the progress bar should follow. Queued items only count as "more".
+// The running item goes first; queued ones count as more.
 internal fun activeWork(tasks: List<TaskState>, operations: List<OperationState>): ActiveWork? {
     val activeTasks = tasks.filter { it.phase.isActive }
     val activeOps = operations.filter { it.isActive }
@@ -103,7 +103,7 @@ private fun OperationState.toWork(): WorkItem.Operation {
     return WorkItem.Operation(type = type, count = count, status = status, currentName = currentName, fraction = fraction)
 }
 
-// Extractions that stopped and can carry on. A failure only counts when the engine kept its journal: without one, running it again starts over, which is not "continue".
+// Stopped runs that can continue; failures need a journal.
 internal fun continueTasks(tasks: List<TaskState>, volumes: List<Volume>): List<ResumableTask> =
     tasks.asSequence()
         .filter { it.kind == TaskKind.EXTRACT && it.canResume }
@@ -137,7 +137,7 @@ internal fun halfExtracted(
     volumes: List<Volume>,
     missing: (String) -> Boolean,
 ): List<HalfExtracted> {
-    // Any task for the archive already shows it, in the continue list or the active card.
+    // Any task for the archive already shows it.
     val known = tasks.mapTo(HashSet()) { it.request.archive }
     return recents.asSequence()
         .filter { it.isArchive && it.path !in known && !missing(it.path) }
@@ -190,7 +190,7 @@ internal fun bookmarkEntries(
             b.isFile -> displayPath(parentOf(b.path), volumes)
             else -> displayPath(b.path, volumes)
         },
-        // A server or App Storage bookmark is gone once its server or granted folder is; while those lists are still empty nothing is flagged.
+        // A server or App Storage bookmark is gone with its source.
         missing = when {
             serverId != null -> servers.isNotEmpty() && server == null
             treeUri != null -> (appStorages.isNotEmpty() && appStorages.none { it.treeUri == treeUri }) || missing(b.path)
@@ -216,7 +216,7 @@ internal fun recentEntries(
     )
 }
 
-// A path with its volume's root swapped for the volume's name, so people see "Internal storage/Download" rather than "/storage/emulated/0/Download".
+// Volume root shown by name, like "Internal storage/Download".
 internal fun displayPath(path: String, volumes: List<Volume>): String {
     val volume = volumes
         .filter { it.kind != VolumeKind.SYSTEM }
@@ -227,7 +227,7 @@ internal fun displayPath(path: String, volumes: List<Volume>): String {
     return if (rest.isEmpty()) volume.label else "${volume.label}/$rest"
 }
 
-// Android paths always use "/", where java.io.File would use the separator of whatever machine runs the tests.
+// Strings with "/", not java.io.File, so tests agree.
 internal fun nameOf(path: String): String = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
 
 internal fun parentOf(path: String): String {
@@ -236,7 +236,7 @@ internal fun parentOf(path: String): String {
     return if (slash <= 0) "/" else trimmed.substring(0, slash)
 }
 
-// Which sections go where. [columns] is how many columns of at least the minimum width fit; the caller works it out from the real width, so a narrow "expanded" window still gets readable columns.
+// Which sections go where, by how many columns fit.
 internal fun homeArrangement(
     columns: Int,
     hasActive: Boolean,

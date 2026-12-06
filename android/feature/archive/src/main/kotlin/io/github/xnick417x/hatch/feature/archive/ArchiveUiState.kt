@@ -9,7 +9,7 @@ import io.github.xnick417x.hatch.engine.TaskState
 
 // Where a fresh extraction puts its files.
 enum class Destination {
-    // Next to the archive; only offered when everything sits under one name at its top.
+    // Beside the archive; offered only with one top item.
     HERE,
 
     // The folder named after the archive.
@@ -21,7 +21,7 @@ enum class Destination {
 
 // What the screen as a whole is showing.
 sealed interface ArchiveStatus {
-    // [fraction] is set while a compressed tar is read in full, null while it simply opens.
+    // Set while a compressed tar is read in full.
     data class Opening(val fraction: Float? = null) : ArchiveStatus
 
     data class Password(val wrong: Boolean) : ArchiveStatus
@@ -68,7 +68,7 @@ data class SearchState(
 data class ExtractOptions(
     val destination: Destination,
     val customFolder: String?,
-    // "Next to the archive" makes sense: the archive has one folder or file at its top.
+    // Beside the archive works when it has one top item.
     val hereAvailable: Boolean,
     // Where "Next to the archive" ends up, such as Download/Photos.
     val hereResult: String?,
@@ -167,7 +167,7 @@ sealed interface TestResult {
 sealed interface ArchiveEffect {
     data object Close : ArchiveEffect
     data class OpenTask(val id: Long) : ArchiveEffect
-    // After starting an extraction: the folder the files are going to, shown instead of the task list.
+    // After starting: the output folder, not the task list.
     data class OpenFolder(val path: String) : ArchiveEffect
     data class OpenFile(val path: String, val name: String, val openAsText: Boolean = false) : ArchiveEffect
     data class Message(val text: String) : ArchiveEffect

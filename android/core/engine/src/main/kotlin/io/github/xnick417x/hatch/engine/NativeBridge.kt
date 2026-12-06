@@ -1,6 +1,6 @@
 package io.github.xnick417x.hatch.engine
 
-// The functions in `crates/android/src/lib.rs`. Every call that can fail returns JSON, `{"ok": ...}` or `{"error": {"kind": ..., "message": ...}}`; [EngineBackend] reads it. Ids are table keys on the Rust side, so a stale one is an error rather than a crash.
+// JNI functions from lib.rs; failures return JSON errors.
 internal object NativeBridge {
     init {
         System.loadLibrary("hatchzip_android")
@@ -31,7 +31,7 @@ internal object NativeBridge {
     @JvmStatic external fun extractFolder(handle: Long, folderPath: String, destDir: String): String
 }
 
-// Called on the task's own native thread. [askPassword] and [confirmReplace] may block until the person answers; returning null means they gave up.
+// Called on the task's thread; may block for an answer.
 interface NativeListener {
     fun onUpdate(json: String)
     fun askPassword(wrong: Boolean): String?

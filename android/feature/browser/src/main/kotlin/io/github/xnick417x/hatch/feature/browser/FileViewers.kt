@@ -10,11 +10,11 @@ import io.github.xnick417x.hatch.files.mimeTypeOf
 import java.io.File
 import kotlinx.coroutines.flow.first
 
-// How Hatch opens a file in its own viewers from any screen (media viewer or player, text viewer, PDFs via Android); false means the caller decides.
+// Opens a file in Hatch's viewers; false lets the caller decide.
 object FileViewers {
     private val media = setOf(FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO)
 
-    // A file on the phone, such as a Home bookmark. App packages are left to the browser, which has the installer.
+    // A phone file; app packages go to the browser's installer.
     fun openLocal(context: Context, path: String): Boolean {
         val file = File(path)
         val name = file.name
@@ -33,7 +33,7 @@ object FileViewers {
         }
     }
 
-    // A document in a granted App Storage location, such as a Home bookmark into Termux.
+    // A document in a granted App Storage place, like Termux.
     fun openDocument(context: Context, treeUri: String, documentId: String, name: String): Boolean {
         val uri = runCatching { DocumentsContract.buildDocumentUriUsingTree(Uri.parse(treeUri), documentId) }.getOrNull() ?: return false
         val kind = FileKind.of(name, false)
@@ -56,7 +56,7 @@ object FileViewers {
         }
     }
 
-    // Text read and saved through a document link; Hatch holds the folder's grant, so the viewer can write it back.
+    // Text via a document link; Hatch's grant lets it save back.
     fun openDocumentText(context: Context, uri: Uri, html: Boolean) {
         val intent = Intent(context, TextViewerActivity::class.java)
             .setData(uri)
@@ -67,9 +67,9 @@ object FileViewers {
     }
 }
 
-// "Extract to ./<Archive name>/" from another app: extracts into a folder named after the archive, beside it, in the background; null if the engine can't run.
+// One-tap extract into an archive-named folder beside it.
 object QuickExtract {
-    // [outputParent] is where the named folder goes; null puts it beside the archive.
+    // Where the named folder goes; null puts it beside the archive.
     suspend fun start(context: Context, archivePath: String, outputParent: File? = null): String? {
         val engine = io.github.xnick417x.hatch.engine.EngineGraph.get(context)
         if (engine.loadError != null) return null
@@ -96,14 +96,14 @@ object QuickExtract {
     }
 }
 
-// A file:// path another app handed over: only shared storage, never Hatch's own (or any app's) private folders under /data.
+// A shared file:// path: shared storage only, never /data.
 internal fun isSharedStoragePath(path: String?): Boolean {
     if (path.isNullOrEmpty()) return false
     val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
     return !real.startsWith("/data/") && real != "/data"
 }
 
-// A name another app gave its file, made safe to use as one file name in Hatch's folders.
+// Another app's file name, made safe as one file name.
 internal fun safeFileName(name: String?, fallback: String): String {
     val base = name?.substringAfterLast('/')?.substringAfterLast('\\')?.replace("\u0000", "")?.trim().orEmpty()
     return if (base.isEmpty() || base == "." || base == "..") fallback else base

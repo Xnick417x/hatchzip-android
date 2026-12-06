@@ -77,7 +77,7 @@ import io.github.xnick417x.hatch.ui.components.rememberNotificationPermission
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import kotlinx.coroutines.delay
 
-// Every extraction and file operation, running or finished, with what can be done about each.
+// All extractions and file operations, with their actions.
 @Composable
 fun TasksScreen(
     onOpenFolder: (String) -> Unit,
@@ -102,7 +102,7 @@ fun TasksScreen(
     val openFolder by rememberUpdatedState(onOpenFolder)
     val openArchive by rememberUpdatedState(onOpenArchive)
     val resources = LocalResources.current
-    // The task whose pause waits for a yes, because it would throw away a solid block in progress.
+    // The task whose pause waits for a yes.
     var pausing by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(vm) {
         vm.effect.collect { effect ->
@@ -162,7 +162,7 @@ fun TasksScreen(
     }
 }
 
-// Everything the screen can ask for, grouped so the stateless content stays readable.
+// Everything the screen can ask for, grouped.
 class TasksCallbacks(
     val onTaskAction: (TaskCard, TaskAction) -> Unit,
     val onOperationAction: (OperationCard, OperationAction) -> Unit,
@@ -184,7 +184,7 @@ fun TasksContent(
     notificationsGranted: Boolean = true,
     onRequestNotifications: () -> Unit = {},
 ) {
-    // Kept here rather than in each layout, so turning the device doesn't flash the same card again.
+    // Kept here so turning the device doesn't flash a card.
     val handled = rememberSaveable { mutableStateOf<Long?>(null) }
     val highlight = Highlight(highlightTaskId, handled)
     Scaffold(
@@ -272,7 +272,7 @@ private fun TasksBody(
     }
 }
 
-// One list of cards: a single column on a phone, two columns when there is width for them.
+// One column on a phone, two when wide enough.
 @Composable
 private fun StackedBody(
     state: TasksUiState,
@@ -394,7 +394,7 @@ private fun ExpandedBody(
     }
 }
 
-// Centred when it fits, and still reachable by scrolling at large font sizes in landscape.
+// Centred when it fits, scrollable at big font sizes.
 @Composable
 private fun ScrollingEmptyState() {
     BoxWithConstraints(Modifier.fillMaxSize()) {

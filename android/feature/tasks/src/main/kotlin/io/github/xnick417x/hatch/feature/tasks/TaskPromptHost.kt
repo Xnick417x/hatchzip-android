@@ -66,7 +66,7 @@ import io.github.xnick417x.hatch.ui.components.WindowLayout
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import java.io.File
 
-// Shows whatever the running extraction is waiting on, wherever the person is in the app. Placed once, at the root.
+// Shows what the running extraction waits on, anywhere.
 @Composable
 fun TaskPromptHost() {
     val app = LocalContext.current.applicationContext
@@ -99,7 +99,7 @@ fun PasswordDialog(
     onSubmit: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    // Plain remember, not rememberSaveable: the saved state is written to disk, and a password must never be.
+    // Plain remember, so a password never reaches disk.
     var password by remember(prompt) { mutableStateOf("") }
     var visible by remember(prompt) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -170,7 +170,7 @@ fun ReplaceDialog(
     val count = question.existing.size
     val folderName = File(question.output).name.ifEmpty { question.output }
     val title = pluralStringResource(R.plurals.tasks_replace_title, count, count, folderName)
-    // A phone held sideways has too little height for a fixed heading, so it scrolls with the rest.
+    // Landscape scrolls the heading with the rest.
     val titleInList = layout.isCompact || layout.isShortLandscape
     val body: @Composable (Modifier, PaddingValues) -> Unit = { modifier, padding ->
         ReplaceBody(prompt, draft, titleInList, onChooseAll, onChoosePerFile, onChooseFile, modifier, padding)
@@ -204,7 +204,7 @@ fun ReplaceDialog(
     } else {
         Dialog(
             onDismissRequest = onCancel,
-            // Choices for thousands of files are too much to lose to a stray tap beside the dialog.
+            // Choices for many files shouldn't be lost to a stray tap.
             properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
         ) {
             Surface(
@@ -238,12 +238,12 @@ fun ReplaceDialog(
     }
 }
 
-// One lazy list for the explanation, the choices and the files, so a list of thousands only composes the rows on screen and the whole dialog scrolls as one.
+// One lazy list, so thousands of files compose on screen only.
 @Composable
 private fun ReplaceBody(
     prompt: TaskPrompt.Replace,
     draft: ReplaceDraft,
-    // The full-screen version has no room for the question in its top bar, so it heads the list.
+    // Full screen has no room up top, so the question heads the list.
     showTitle: Boolean,
     onChooseAll: (FileChoice) -> Unit,
     onChoosePerFile: () -> Unit,
@@ -353,7 +353,7 @@ private fun FileChoiceRow(path: String, choice: FileChoice, onChoose: (FileChoic
                     selected = choice == option,
                     onClick = { onChoose(option) },
                     shape = SegmentedButtonDefaults.itemShape(index, FileChoices.size),
-                    // The check mark would squeeze the labels at large font sizes; the fill already shows the choice.
+                    // No check mark at big fonts; the fill shows the choice.
                     icon = {},
                 ) {
                     Text(

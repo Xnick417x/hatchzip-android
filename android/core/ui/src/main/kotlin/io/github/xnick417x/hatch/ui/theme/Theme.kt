@@ -33,7 +33,7 @@ data class ThemeChoice(
     val highContrast: Boolean? = null,
 )
 
-// What the theme resolved to, for code that needs to know (status bar icons, image tints).
+// The resolved theme, for status bar icons and tints.
 @Immutable
 data class ResolvedTheme(val dark: Boolean, val dynamic: Boolean)
 

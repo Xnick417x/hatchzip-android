@@ -89,7 +89,7 @@ class HomeViewModel(
         networkServerStore?.servers ?: flowOf(emptyList())
     private val probedServers = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    // Probes run one at a time so a forced recheck never races a partial one into the cache.
+    // Probes run one at a time, so checks can't race.
     private val probeLock = Mutex()
     private var pendingRefreshes = 0
     private val measureJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -155,13 +155,13 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            // Restarted on retry along with the state, or one failed read would stop the checks for good.
+            // Restarted on retry, or one failure stops checks for good.
             attempt
                 .flatMapLatest { placesFlow.catch { } }
                 .collectLatest { probe(it, force = false) }
         }
         viewModelScope.launch {
-            // The trash lives on the volumes, so it can only be read once they are known, and again whenever a card is inserted or removed.
+            // Trash is read once volumes are known, and on card changes.
             volumes.volumes
                 .map { list -> list.map { it.path } }
                 .distinctUntilChanged()
@@ -201,7 +201,7 @@ class HomeViewModel(
         }
     }
 
-    // A server that didn't answer is asked again on the next refresh or return to Home, so one offline at start still gets its space bar.
+    // A silent server is asked again on refresh or return.
     private fun probeServerSpace(list: List<NetworkServer>) {
         val repo = networkRepo ?: return
         val store = networkServerStore ?: return
@@ -219,7 +219,7 @@ class HomeViewModel(
         }
     }
 
-    // Called when the screen comes back, as files may have changed while it was away.
+    // Called on return, as files may have changed.
     fun onResume() = reload(showIndicator = false)
 
     // Pull to refresh.
@@ -278,7 +278,7 @@ class HomeViewModel(
         }
     }
 
-    // Checks which bookmarked and recent paths still exist, and which recent archives are half extracted. Results are cached: without [force] only paths never checked are looked at.
+    // Checks bookmarks and recents; cached unless forced.
     private suspend fun probe(snapshot: Places, force: Boolean) = probeLock.withLock {
         val wanted = (snapshot.bookmarks.filter { it.isLocal }.map { it.path } + snapshot.recents.map { it.path }).distinct()
         val known = exists.value
@@ -287,7 +287,7 @@ class HomeViewModel(
             val found = withContext(io) { check.associateWith { path -> runCatching { paths.exists(path) }.getOrDefault(true) } }
             exists.update { current -> (if (force) current.filterKeys { it in wanted || it.startsWith("saf:") } else current) + found }
         }
-        // App Storage bookmarks: a folder or file deleted there shows as missing, like a local one.
+        // App Storage bookmarks show missing like local ones.
         val repo = appStorageRepo
         val safMarks = snapshot.bookmarks.filter { it.treeUri != null && !it.safTrail.isNullOrEmpty() }
         if (repo != null && safMarks.isNotEmpty()) {
@@ -418,7 +418,7 @@ class HomeViewModel(
         scheduleMeasureAppStorages(list, force = forceMeasure)
     }
 
-    // Measures only unmeasured granted SAF folders per URI so existing apps are never rescanned.
+    // Measures only unmeasured granted folders.
     private fun scheduleMeasureAppStorages(list: List<AppStorageProvider>, force: Boolean) {
         val repo = appStorageRepo ?: return
         val store = appStorageStore
@@ -438,7 +438,7 @@ class HomeViewModel(
                         }
                     }
                 }.getOrNull()
-                // Cancelled by a refresh: the new measurement owns this folder now, so this one leaves everything alone.
+                // Cancelled by a refresh, which owns the folder now.
                 if (job?.isActive != true) return@launch
                 appStorages.update { current ->
                     current.map { item ->
@@ -462,7 +462,7 @@ class HomeViewModel(
         }
     }
 
-    // Persists a newly granted SAF app folder and opens it immediately without rescanning existing apps.
+    // Saves a newly granted folder and opens it at once.
     fun onAppStorageGranted(uri: Uri, fallbackLabel: String?) {
         val repo = appStorageRepo ?: return
         val store = appStorageStore ?: return
@@ -537,7 +537,7 @@ class HomeViewModel(
                         bookmark.isFile,
                     ),
                 )
-                // App bundles are archives too, but a tap opens their installer, so they go through the folder like other files.
+                // App bundles open their installer, so go via the folder.
                 bookmark.isFile && Archives.canOpenAsArchive(nameOf(path)) && !isAppBundle(path) -> openPath(path, isArchive = true)
                 bookmark.isFile -> openPath(path, isArchive = false, isFile = true)
                 else -> openPath(path, isArchive = false)
@@ -547,7 +547,7 @@ class HomeViewModel(
 
     fun openRecent(path: String, isArchive: Boolean) = openPath(path, isArchive)
 
-    // Checks again before leaving: the cached answer may be minutes old, and opening a folder that is gone only to show an error is worse than saying so here.
+    // Checks again before leaving, since the cache may be stale.
     private fun isAppBundle(path: String): Boolean =
         path.lowercase(java.util.Locale.ROOT).let { p -> p.endsWith(".xapk") || p.endsWith(".apks") || p.endsWith(".apkm") }
 

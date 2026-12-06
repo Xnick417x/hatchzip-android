@@ -132,7 +132,7 @@ data class FileItem(
     val isArchive: Boolean get() = kind == FileKind.ARCHIVE
 
     companion object {
-        // Reads one file's details. Never throws: what can't be read reads as not readable.
+        // Reads one file's details; unreadable reads as not readable.
         fun from(file: File, countChildren: Boolean = true): FileItem {
             val nio = runCatching { file.toPath() }.getOrNull()
             val link = nio != null && runCatching { java.nio.file.Files.isSymbolicLink(nio) }.getOrDefault(false)
@@ -156,10 +156,10 @@ data class FileItem(
     }
 }
 
-// SIZE is the real size on storage, folders included once measured; ITEMS is a folder's number of entries.
+// SIZE is real size on storage; ITEMS is a folder's entry count.
 enum class SortField { NAME, SIZE, DATE, TYPE, ITEMS }
 
-// [field] and [descending] sort files, and folders too unless they have their own [folderField]; that only applies with [foldersFirst].
+// Sort for files, and folders unless they have their own field.
 data class SortOrder(
     val field: SortField = SortField.NAME,
     val descending: Boolean = false,
@@ -167,10 +167,10 @@ data class SortOrder(
     val folderField: SortField? = null,
     val folderDescending: Boolean = false,
 ) {
-    // Whether folders are ordered by their measured size, so the list must be sorted again as sizes come in.
+    // Folders by measured size, so sort again as sizes arrive.
     fun usesFolderSizes(): Boolean = (if (foldersFirst) folderField ?: field else field) == SortField.SIZE
 
-    // [folderSizes] holds the folders measured so far; the rest go last until they are.
+    // Folders not measured yet go last.
     fun comparator(folderSizes: Map<String, Long> = emptyMap()): Comparator<FileItem> = comparatorOf(
         isDirectory = { it.isDirectory },
         name = { it.name },
@@ -180,7 +180,7 @@ data class SortOrder(
         itemCount = { it.childCount?.toLong() },
     )
 
-    // The same order for any kind of listed item, phone, App Storage or server alike. A null size or count isn't known yet and sorts last either way.
+    // One order for phone, App Storage and server items; unknown last.
     fun <T> comparatorOf(
         isDirectory: (T) -> Boolean,
         name: (T) -> String,

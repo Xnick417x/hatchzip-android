@@ -7,13 +7,13 @@ import io.github.xnick417x.hatch.engine.TaskKind
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskState
 
-// Breadcrumbs inside an archive: its name for the top, then each folder down to [dir].
+// Archive breadcrumbs: its name, then each folder down to dir.
 fun archiveCrumbs(rootLabel: String, dir: String): List<Pair<String, String>> {
     val parts = dir.split('/').filter { it.isNotEmpty() }
     return listOf(rootLabel to "") + parts.mapIndexed { i, name -> name to parts.take(i + 1).joinToString("/") }
 }
 
-// A path as people read it: "Internal storage/Download/x" instead of "/storage/emulated/0/Download/x". Other volumes keep their full path, which is the only name they have here.
+// "Internal storage/Download/x" instead of the full path.
 fun displayPath(path: String, internalRoot: String, internalLabel: String): String {
     val root = internalRoot.trimEnd('/')
     return when {
@@ -24,14 +24,14 @@ fun displayPath(path: String, internalRoot: String, internalLabel: String): Stri
     }
 }
 
-// The extract panel needs about 360 dp, and the contents next to it at least 200.
+// Extract panel needs about 360 dp, contents at least 200.
 val TWO_PANE_MIN_WIDTH: Dp = 560.dp
 
-// Two panes when there is room for them. A phone's window never gets them, even a wide one in portrait; an embedded pane goes by its own width, since the browser next to it takes part of the window.
+// Two panes when there's room; never on a phone window.
 fun useTwoPanes(availableWidth: Dp, compactWindow: Boolean, embedded: Boolean): Boolean =
     availableWidth >= TWO_PANE_MIN_WIDTH && (embedded || !compactWindow)
 
-// The side panel grows with the screen, between what its controls need and what still reads well.
+// The side panel grows with the screen, within readable limits.
 fun panelWidth(availableWidth: Dp): Dp = (availableWidth * 0.4f).coerceIn(360.dp, 420.dp)
 
 @StringRes

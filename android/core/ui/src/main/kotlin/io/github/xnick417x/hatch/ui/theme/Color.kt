@@ -5,7 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-// Generated from the icon's amber (#F2B705) with Material's tonal palettes, for devices without dynamic color and for people who turn it off.
+// Amber palette for devices without dynamic color.
 
 internal val LightScheme: ColorScheme = lightColorScheme(
     primary = Color(0xFF785A00),

@@ -80,7 +80,7 @@ import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import java.io.File
 import kotlinx.coroutines.launch
 
-// An archive: what is inside it and how to extract it. [embedded] is the right pane next to the browser on a tablet: it gets a close button instead of a back arrow and lays itself out by its own width.
+// An archive's contents and extract options; embedded on tablets.
 @Composable
 fun ArchiveScreen(
     path: String,
@@ -110,7 +110,7 @@ fun ArchiveScreen(
     val activity = LocalActivity.current
     DisposableEffect(vm) {
         vm.onShown()
-        // A rotation comes straight back to the same ViewModel; reopening a large archive for it would be slow, so only a real departure lets the session go.
+        // A rotation reuses the session; only leaving closes it.
         onDispose { if (activity?.isChangingConfigurations != true) vm.onHidden() }
     }
     val access = rememberAllFilesAccess()
@@ -260,7 +260,7 @@ class ArchiveActions(
     val acceptOffer: (ModeOffer) -> Unit = {},
     val retryPlan: () -> Unit = {},
     val start: () -> Unit = {},
-    // Extracts with the remembered choices; false when the panel should open instead.
+    // Extracts with remembered choices; false opens the panel.
     val extractRemembered: () -> Boolean = { false },
     val test: () -> Unit = {},
     val restore: () -> Unit = {},

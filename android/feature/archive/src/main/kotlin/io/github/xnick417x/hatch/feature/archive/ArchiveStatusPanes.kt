@@ -84,7 +84,7 @@ fun OpeningPane(status: ArchiveStatus.Opening) {
     }
 }
 
-// Behind the password dialog: nothing is loading while it waits for the person, so no spinner.
+// Behind the password dialog: waiting, so no spinner.
 @Composable
 fun LockedPane() {
     MessagePane {
@@ -93,7 +93,7 @@ fun LockedPane() {
     }
 }
 
-// Asks for the archive's password. The text stays in the ViewModel's memory only.
+// Asks for the password; it stays in memory only.
 @Composable
 fun PasswordDialog(
     name: String,
@@ -108,7 +108,7 @@ fun PasswordDialog(
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onCancel,
-        // A stray tap outside shouldn't throw away the screen; Cancel and back still do.
+        // A stray outside tap shouldn't close it; Cancel and back do.
         properties = DialogProperties(dismissOnClickOutside = false),
         icon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         title = { Text(stringResource(R.string.archive_password_title)) },
@@ -188,7 +188,7 @@ fun UnavailablePane(status: ArchiveStatus.Unavailable) {
     }
 }
 
-// A task runs on this archive: its progress takes the place of the extract controls.
+// A running task's progress replaces the extract controls.
 @Composable
 fun TaskPane(
     info: ArchiveInfo?,
@@ -313,7 +313,7 @@ fun DonePane(
     }
 }
 
-// Centred text that scrolls, so nothing is cut off on short screens or with large fonts.
+// Centred scrolling text, so nothing is cut off.
 @Composable
 private fun MessagePane(content: @Composable ColumnScope.() -> Unit) {
     CenteredScroll {

@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// Renders the screen's states to catch layout crashes and missing wiring; the logic is tested on the ViewModel.
+// Renders states to catch layout crashes and wiring gaps.
 @RunWith(RobolectricTestRunner::class)
 class ArchiveContentTest {
     @get:Rule
@@ -50,7 +50,7 @@ class ArchiveContentTest {
     )
 
     private fun show(state: ArchiveUiState, layout: WindowLayout, embedded: Boolean = false, actions: ArchiveActions = ArchiveActions()) {
-        // Spinners and cursors never let the clock settle on their own; time moves only when a test says so.
+        // Time moves only when a test says so.
         compose.mainClock.autoAdvance = false
         compose.setContent {
             MaterialTheme {

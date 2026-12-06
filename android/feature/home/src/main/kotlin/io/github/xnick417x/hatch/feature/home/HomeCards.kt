@@ -125,7 +125,7 @@ private fun SectionCard(
     }
 }
 
-// A short empty message inside a section, smaller than a full screen empty state.
+// A short empty message inside a section.
 @Composable
 private fun SectionEmpty(icon: ImageVector, title: String, body: String) {
     Column(
@@ -462,7 +462,7 @@ internal fun StorageSection(
     }
 }
 
-// Storage bar row for a configured FTP/FTPS/SFTP server inside the main Storage card.
+// Storage bar for a saved server in the Storage card.
 @Composable
 private fun NetworkServerVolumeItem(
     server: NetworkServer,
@@ -558,7 +558,7 @@ private fun AppStorageVolumeItem(
 ) {
     val formats = rememberFormats()
     var menu by remember { mutableStateOf(false) }
-    // About the app's own files only; the phone's free space is on the Internal storage card.
+    // The app's own files only; free space is on its own card.
     val subtitle = when {
         provider.measuring && provider.usedBytes > 0L ->
             stringResource(R.string.home_app_storage_calculating_progress, formats.size(provider.usedBytes))
@@ -671,7 +671,7 @@ private fun VolumeKind.icon(): ImageVector = when (this) {
     VolumeKind.SYSTEM -> Icons.Outlined.Memory
 }
 
-// Compact 4-wide horizontally scrollable app storage footer embedded inside Quick access.
+// Scrollable App Storage row inside Quick access.
 @Composable
 private fun AppStorageFooter(
     providers: List<AppStorageProvider>,
@@ -751,7 +751,7 @@ internal fun QuickAccessSection(
     onAddAppStorage: () -> Unit = {},
 ) {
     SectionCard(stringResource(R.string.home_section_quick), modifier) {
-        // Tiles get wider as the text does, so large font sizes wrap to fewer per row instead of cutting the labels off.
+        // Tiles widen with the text, so big fonts wrap, not cut.
         val minTile = MIN_TILE_WIDTH * LocalDensity.current.fontScale.coerceIn(1f, 2f)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
             val gap = 8.dp

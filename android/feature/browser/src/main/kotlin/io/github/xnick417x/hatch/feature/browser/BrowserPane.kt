@@ -166,7 +166,7 @@ internal fun BrowserPane(
     val compressFallback = stringResource(R.string.browser_compress_fallback)
     val newFolderName = stringResource(R.string.browser_new_folder_default)
     val newFileName = stringResource(R.string.browser_new_file_default)
-    // One lambda for the pane's life, reading the latest state when called, so rows don't all recompose each time anything in the state changes.
+    // One lambda reading the latest state, so rows don't recompose.
     val onEvent: (PaneEvent) -> Unit = remember(vm, compressFallback, newFolderName, newFileName) {
         { event ->
             when (event) {
@@ -285,7 +285,7 @@ internal fun BrowserPane(
         }
     }
 
-    // Text opens in Hatch's own text screen, the same one other apps can open text with; it picks the large-file viewer itself.
+    // Text opens in Hatch's text screen, which picks the viewer.
     editorTarget.value?.let { (editorPath, htmlMode) ->
         val textContext = LocalContext.current
         LaunchedEffect(editorPath, htmlMode) {
@@ -295,13 +295,13 @@ internal fun BrowserPane(
         }
     }
 
-    // Photos, videos and audio open in Hatch's own viewer screen, the same one other apps can open files with.
+    // Media opens in Hatch's own viewer screen.
     mediaTarget.value?.let { (mediaItems, startIndex) ->
         val viewerContext = LocalContext.current
         LaunchedEffect(mediaItems, startIndex) {
             MediaViewerLauncher.open(viewerContext, mediaItems, startIndex, canDelete = state.writable)
             mediaTarget.value = null
-            // Opened from a Home bookmark: go back Home behind the viewer, so closing it lands there.
+            // From a Home bookmark: Home sits behind the viewer.
             BookmarkReturn.fileClosed()
         }
     }
@@ -403,7 +403,7 @@ private fun handleKey(e: KeyEvent, state: BrowserUiState, onEvent: (PaneEvent) -
     if (e.type != KeyEventType.KeyDown) return false
     val selected = state.selection.toList()
     val one = state.selectedItems.singleOrNull()
-    // Cut, Delete and Rename change the folder, so in a read-only one they do nothing, as their menu items are off.
+    // Cut, Delete and Rename do nothing in a read-only folder.
     return when {
         e.isCtrlPressed && e.key == Key.A -> onEvent(PaneEvent.SelectAll).let { true }
         e.isCtrlPressed && e.key == Key.C && selected.isNotEmpty() -> onEvent(PaneEvent.Act(ItemAction.COPY, selected)).let { true }
@@ -412,7 +412,7 @@ private fun handleKey(e: KeyEvent, state: BrowserUiState, onEvent: (PaneEvent) -
         e.key == Key.Delete && selected.isNotEmpty() && state.writable -> onEvent(PaneEvent.Act(ItemAction.DELETE, selected)).let { true }
         e.key == Key.F2 && one != null && state.writable -> onEvent(PaneEvent.Act(ItemAction.RENAME, listOf(one.path))).let { true }
         (e.key == Key.Backspace || (e.isAltPressed && e.key == Key.DirectionLeft)) && state.canGoUp -> onEvent(PaneEvent.GoUp).let { true }
-        // Only with one item picked; otherwise Enter stays with the focused row, which opens it.
+        // Only with one item picked; else Enter opens the focused row.
         (e.key == Key.Enter || e.key == Key.NumPadEnter) && one != null -> {
             onEvent(PaneEvent.ClearSelection)
             onEvent(PaneEvent.Open(one))
@@ -443,7 +443,7 @@ internal fun BrowserPaneContent(
     onSwitchLocation: (() -> Unit)? = null,
     showSnackbarHost: Boolean = true,
 ) {
-    // Keeps the last folder on screen for a moment while the next one lists, so a quick change goes straight from one listing to the other with no spinner between them.
+    // Keeps the last folder up briefly so changes skip the spinner.
     var shown by remember { mutableStateOf(state) }
     val holdUntil = remember(state.path) { SystemClock.uptimeMillis() + LOADING_HOLD_MS }
     LaunchedEffect(state, holdUntil) {
@@ -452,7 +452,7 @@ internal fun BrowserPaneContent(
         shown = state
     }
 
-    // Keyboard shortcuts need focus inside the pane, which touch alone never gives it.
+    // Keyboard shortcuts need focus, which touch never gives.
     val focus = remember { FocusRequester() }
     LaunchedEffect(active) { if (active) runCatching { focus.requestFocus() } }
 
@@ -466,7 +466,7 @@ internal fun BrowserPaneContent(
                 .onPreviewKeyEvent { handleKey(it, state, onEvent) }
                 .onFocusChanged { if (it.hasFocus) onEvent(PaneEvent.Focus) }
                 .pointerInput(Unit) {
-                    // Any touch in a pane makes it the one the app's actions and back apply to, without taking the touch away from the row under it.
+                    // A touch makes this the active pane without stealing it.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         onEvent(PaneEvent.Focus)
@@ -536,7 +536,7 @@ internal fun BrowserPaneContent(
 }
 
 
-// One folder's listing. A leaving folder keeps the state it had, so it slides out showing its own items, not the next folder's.
+// One folder's listing; a leaving folder keeps its own state.
 @Composable
 private fun FolderBody(
     folder: BrowserUiState,
@@ -548,7 +548,7 @@ private fun FolderBody(
     onEvent: (PaneEvent) -> Unit,
 ) {
     val showParentRow = directDualPane && folder.canGoUp
-    // Each folder gets its own scroll state, seeded from where it was left, so climbing back up lands where the person was.
+    // Each folder's own scroll state, seeded from where it was left.
     val listState = remember { scrollFor(folder.path).let { LazyListState(it.index, it.offset) } }
     val gridState = remember { scrollFor(folder.path).let { LazyGridState(it.index, it.offset) } }
     val usesGrid = folder.settings.viewMode != ViewMode.LIST

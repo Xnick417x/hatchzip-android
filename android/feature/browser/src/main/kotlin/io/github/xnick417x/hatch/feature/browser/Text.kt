@@ -3,7 +3,7 @@ package io.github.xnick417x.hatch.feature.browser
 import android.content.res.Resources
 import io.github.xnick417x.hatch.files.NameProblem
 
-// A snackbar's text, its action label when it has one, and a second action shown before it.
+// Snackbar text, its action, and an optional second action.
 internal data class SnackText(val text: String, val action: String? = null, val secondary: String? = null)
 
 internal fun nameProblemText(res: Resources, problem: NameProblem): String = res.getString(

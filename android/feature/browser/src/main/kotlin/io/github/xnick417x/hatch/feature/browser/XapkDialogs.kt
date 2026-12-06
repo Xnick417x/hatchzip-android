@@ -327,7 +327,7 @@ internal fun XapkInspectorDialog(
                             val srcFile = File(bundle.filePath)
                             val outDir = uniqueDir(srcFile.parentFile ?: File("/"), srcFile.nameWithoutExtension)
                             val entriesToExtract = selectedApks + selectedObbs
-                            // Marked busy before the tap returns, so a double tap can't start a second extraction into the same folder.
+                            // Busy before the tap returns, so double taps can't clash.
                             extracting = Triple(0, entriesToExtract.size, "")
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {

@@ -81,7 +81,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Maximum file size loaded into the built-in editor so giant logs never exhaust memory.
+// Largest file the editor loads, so big logs can't run out memory.
 const val MAX_EDITOR_BYTES = 2 * 1024 * 1024
 
 private val htmlExtensions = setOf("html", "htm", "xhtml", "svg")
@@ -127,7 +127,7 @@ data class EditorLoaded(
     val truncated: Boolean,
     val writable: Boolean,
     val error: String? = null,
-    // Not UTF-8 (Windows-1252, UTF-16…): shown read-only, since saving would replace its special characters.
+    // Not UTF-8: read-only, since saving would mangle characters.
     val notUtf8: Boolean = false,
 )
 
@@ -203,7 +203,7 @@ private fun saveLocalEditorFile(path: String, content: String): Result<Unit> = r
     val tmp = if (parent != null) File(parent, ".${target.name}.hatch-edit") else null
     if (tmp != null) {
         try {
-            // On disk before it replaces the file, so a power cut can't leave an empty file in its place.
+            // Synced before replacing, so a power cut can't empty the file.
             FileOutputStream(tmp).use { out ->
                 out.write(bytes)
                 out.fd.sync()
@@ -223,7 +223,7 @@ fun FileEditorDialog(
     initialHtmlPreview: Boolean,
     onOpenWith: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
-    // Where the file is, offered as Copy location; null where there is no real path.
+    // The file's location for Copy location; null if none.
     location: String? = null,
     onSaved: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -583,7 +583,7 @@ fun FileEditorDialog(
     }
 }
 
-// Offline, sandboxed WebView that tears down cleanly on dispose to prevent WebView leaks.
+// Offline sandboxed WebView, torn down cleanly to avoid leaks.
 @Composable
 private fun HtmlViewerPane(
     html: String,
@@ -614,7 +614,7 @@ private fun HtmlViewerPane(
         factory = { ctx ->
             WebView(ctx).apply {
                 settings.javaScriptEnabled = false
-                // Offline for real: a page from an archive can't fetch images or anything else from the internet.
+                // Offline for real: a page can't fetch anything from the internet.
                 settings.blockNetworkLoads = true
                 settings.allowFileAccess = true
                 settings.allowContentAccess = false

@@ -32,15 +32,15 @@ import kotlinx.coroutines.withContext
 class HatchZipApp : Application(), SingletonImageLoader.Factory {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // Things the app shell should do on its own, such as opening a finished extraction's folder.
+    // Things the shell does on its own, like opening a finished output.
     private val _requests = MutableSharedFlow<AppRequest>(extraBufferCapacity = 8)
     val requests: SharedFlow<AppRequest> = _requests.asSharedFlow()
 
     override fun onCreate() {
         super.onCreate()
-        // Debug builds keep the report of a freeze or crash from the last run in Download/Hatch-debug-logs.
+        // Debug builds keep the last freeze or crash report in Download.
         Thread { DebugExitLog.saveNewReports(this) }.start()
-        // Photos and videos from other apps show where they really are in their details, when it can be told and is on shared storage.
+        // Media from other apps shows its real location in details.
         io.github.xnick417x.hatch.feature.browser.MediaViewerLauncher.realPathOf = { ctx, uri ->
             UriResolver.pathOf(ctx, uri)?.takeIf { UriResolver.isSharedPath(it) }
         }
@@ -48,14 +48,14 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
         val files = FilesGraph.get(this)
         val data = DataGraph.get(this)
 
-        // Keeps saved network servers accessible to the filesystem graph and folder picker.
+        // Keeps saved servers available to the file graph and folder picker.
         val cachedServers = java.util.concurrent.atomic.AtomicReference<List<io.github.xnick417x.hatch.files.NetworkServer>>(emptyList())
         files.network.serversProvider = { cachedServers.get() }
         scope.launch {
             data.networkServers.servers.collect { cachedServers.set(it) }
         }
 
-        // Nothing may copy over, move or delete an archive while it is being extracted, or the folder it is extracting into; and no extraction starts on what a copy, move or delete is working on.
+        // No copy, move or delete touches an archive or output in use, and back.
         files.operations.busy = { touched ->
             engine.tasks.tasks.value.any { t -> t.phase.isActive && Busy.touches(t, touched) }
         }
@@ -66,7 +66,7 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
         scope.launch {
             engine.tasks.finished.collect { event ->
                 val t = event.task
-                // A private copy made for a one-tap extract goes once it is extracted or given up; a paused one stays so it can continue.
+                // A one-tap copy goes once extracted or given up; a paused one stays.
                 val quick = File(cacheDir, UriResolver.QUICK_EXTRACT_DIR)
                 val copy = File(t.request.archive)
                 if (copy.parentFile?.parentFile == quick && t.phase in setOf(TaskPhase.EXTRACTED, TaskPhase.CANCELLED, TaskPhase.FAILED)) {
@@ -78,7 +78,7 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
             }
         }
 
-        // One-tap extract copies left behind (an extraction never finished) are cleared after two days.
+        // Leftover one-tap copies are cleared after two days.
         scope.launch(Dispatchers.IO) {
             val cutoff = System.currentTimeMillis() - 2 * 24L * 60 * 60 * 1000
             File(cacheDir, UriResolver.QUICK_EXTRACT_DIR).listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
@@ -98,7 +98,7 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
 
     private fun publishShortcuts() {
         runCatching {
-            // Shortcuts return to the open Hatch screen rather than starting a second one over a viewer.
+            // Shortcuts return to the open screen instead of starting another.
             val launch = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val downloads = ShortcutInfoCompat.Builder(this, "downloads")

@@ -672,7 +672,7 @@ pub struct Punch {
     pub overlap: u64,
 }
 
-// Normalizes an archive entry path to forward-slash segments matching Tree::new.
+// Entry path as "/" segments, matching Tree::new.
 fn normalize_entry_path(raw: &str) -> String {
     raw.split(['/', '\\'])
         .filter(|p| !p.is_empty() && *p != ".")
@@ -813,7 +813,7 @@ impl Job {
         Ok(())
     }
 
-    // Extracts every file and subfolder under folder_path into dest_dir without modifying the archive.
+    // Extracts a folder into dest_dir without changing the archive.
     pub fn extract_folder(&self, folder_path: &str, dest_dir: &Path) -> Result<u64> {
         let prefix = normalize_entry_path(folder_path);
         if prefix.is_empty() {
@@ -2922,10 +2922,10 @@ impl Run<'_> {
         let damaged = self.job.take_found();
         // Skip per-batch fsync barriers when keeping the archive intact.
         if !self.journal.keep {
-            // The journal must never claim a file a power cut could take back, since its archive bytes are about to be cut.
+            // Synced before the journal claims files about to be cut.
             platform::sync_batch(out).context("flushing extracted files to disk")?;
             if platform::SYNC_EACH_FILE {
-                // New folders and their parents up to the output must reach the disk too, or a power cut loses the files the journal claims.
+                // New folders and parents must reach disk too.
                 let mut dirs: HashSet<PathBuf> = HashSet::new();
                 // An entry lost to damage wrote nothing, so its folder may not exist.
                 let lost = |it: &&Item| damaged.iter().any(|d| d.saved == 0 && d.path == it.path);
@@ -3756,7 +3756,7 @@ impl Run<'_> {
                 .format
                 .worker(1)
                 .map_err(|e| anyhow!("opening the archive: {e:#}"))?;
-            // Lowest first for serial formats (RAR); highest first keeps in-place order on sequential 7z.
+            // RAR goes lowest first; 7z highest first for in-place order.
             if self.job.format.serial() {
                 for unit in batch.iter().rev() {
                     match self.extract_unit(&mut *worker, unit, &mut sink) {

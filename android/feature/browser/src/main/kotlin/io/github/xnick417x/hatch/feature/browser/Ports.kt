@@ -5,7 +5,7 @@ import io.github.xnick417x.hatch.files.TrashItem
 import io.github.xnick417x.hatch.files.TrashRepository
 import kotlinx.coroutines.flow.StateFlow
 
-// Hands files to other apps. [FileOpener] needs a real Context, so the ViewModels see this instead and tests pass a fake.
+// Hands files to other apps; tests pass a fake.
 internal interface FileLauncher {
     // Opens with the default app; false when no app can.
     fun open(path: String): Boolean
@@ -23,7 +23,7 @@ internal class OpenerLauncher(private val opener: FileOpener) : FileLauncher {
     override fun share(paths: List<String>) = opener.share(paths)
 }
 
-// The parts of [TrashRepository] the screens use; it is a class, so tests need this seam.
+// The trash parts the screens use, as a seam for tests.
 internal interface TrashAccess {
     val items: StateFlow<List<TrashItem>>
     fun supports(path: String): Boolean

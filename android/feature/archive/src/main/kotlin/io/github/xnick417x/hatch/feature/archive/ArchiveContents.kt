@@ -62,7 +62,7 @@ import io.github.xnick417x.hatch.ui.components.FileIcon
 import io.github.xnick417x.hatch.ui.components.LazyListFastScrollbar
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 
-// The archive's folders, or what a search found. [showHeader] puts the archive's details on top.
+// Folders or search results; showHeader adds the details.
 @Composable
 fun ContentsPane(
     state: ArchiveUiState,
@@ -209,7 +209,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchItems(search: S
     }
 }
 
-// Archive entry row supporting folder navigation, direct file open/install, and single-file extract.
+// Entry row: open folders, open or install files, extract one.
 @Composable
 private fun EntryRow(
     entry: ArchiveEntry,
@@ -312,7 +312,7 @@ private fun EntryRow(
     )
 }
 
-// Name, format and sizes. [compact] keeps it to a few lines for short landscape screens.
+// Name, format and sizes; compact for short landscape screens.
 @Composable
 fun ArchiveHeader(info: ArchiveInfo, compact: Boolean, modifier: Modifier = Modifier) {
     val formats = rememberFormats()
@@ -372,7 +372,7 @@ private fun InlineLoading(text: String? = null) {
     }
 }
 
-// Empty and error states inside the list, so they scroll with the header on short screens.
+// Empty and error states scroll with the header.
 @Composable
 private fun InlineMessage(
     icon: ImageVector,
@@ -395,5 +395,5 @@ private fun InlineMessage(
     }
 }
 
-// Plural rules only need to tell small counts apart; huge ones all read as "other".
+// Plural rules only tell small counts apart.
 internal fun Long.toPluralCount(): Int = coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

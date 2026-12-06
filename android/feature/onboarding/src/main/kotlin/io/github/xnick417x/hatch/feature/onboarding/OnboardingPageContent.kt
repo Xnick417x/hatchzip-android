@@ -97,7 +97,7 @@ internal fun OnboardingPageBody(
     }
 }
 
-// Both halves scroll on their own and stay centered while they fit, so a short landscape window or a 200% font never cuts anything off.
+// Both halves scroll and centre, so nothing is cut off.
 @Composable
 private fun PageFrame(
     style: PageStyle,

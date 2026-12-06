@@ -18,7 +18,7 @@ pub use super::unix::{
     LINKS_COME_BACK, create_symlink, create_symlink_new, open_exclusive, symlink_is_ours,
 };
 
-// 32-bit Android has a 32-bit off_t, so only fallocate64 reaches past 2 GiB; musl dropped the 64 names.
+// 32-bit Android needs fallocate64 past 2 GiB.
 #[cfg(not(target_os = "android"))]
 use libc::fallocate as fallocate_64;
 #[cfg(target_os = "android")]

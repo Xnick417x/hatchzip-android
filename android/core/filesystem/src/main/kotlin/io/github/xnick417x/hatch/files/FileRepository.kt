@@ -41,7 +41,7 @@ data class FolderStats(
 // Free and total bytes of the volume holding a path.
 data class Space(val free: Long, val total: Long)
 
-// Reading and naming files. Copying, moving and deleting go through [OperationsRepository].
+// Reading and naming files; copying goes through Operations.
 interface FileRepository {
     suspend fun list(path: String, showHidden: Boolean): Result<List<FileItem>>
 
@@ -61,7 +61,7 @@ interface FileRepository {
     suspend fun sha256(path: String, onProgress: (Long, Long) -> Unit = { _, _ -> }): Result<String>
     fun space(path: String): Space?
 
-    // Why [name] can't be a file name in [parent], or null when it can; [taken] (lower-case names already known) spares a disk read per key.
+    // Why name can't be used in parent, or null if it can.
     fun nameProblem(parent: String, name: String, taken: Set<String>? = null): NameProblem?
 }
 
@@ -266,7 +266,7 @@ class LocalFileRepository(
             val parent = from.parentFile ?: throw IOException("This can't be renamed.")
             val trimmed = newName.trim()
             if (trimmed == from.name) return@runCatching FileItem.from(from)
-            // Changing only the case of a name on a case-insensitive volume finds "itself". On a volume that keeps case apart, a file with that name is another file.
+            // A case-only rename finds itself on case-insensitive volumes.
             val other = File(parent, trimmed)
             val caseOnly = trimmed.equals(from.name, ignoreCase = true) &&
                 (!other.exists() || runCatching { Files.isSameFile(other.toPath(), from.toPath()) }.getOrDefault(false))
@@ -274,7 +274,7 @@ class LocalFileRepository(
             if (from.isDirectory && HalfExtracted.within(from)) {
                 throw IOException("${from.name} holds a half-extracted archive. Finish or restore that extraction before renaming the folder.")
             }
-            // A half-extracted archive's progress is found by its name; renaming it would lose track of the files not extracted yet.
+            // Renaming a half-extracted archive would lose its progress.
             if (!from.isDirectory && HalfExtracted.isArchive(from)) {
                 throw IOException("${from.name} is half extracted. Finish or restore the extraction before renaming it.")
             }
@@ -352,7 +352,7 @@ class LocalFileRepository(
             return p.matches(Regex(".*/Android/(data|obb)(/.*)?$"))
         }
 
-        // Synthesizes existing child names for SELinux-restricted parents like / and /storage.
+        // Fakes child names for SELinux-locked folders like / and /storage.
         internal fun fallbackEntries(dir: File): Array<String>? {
             val norm = normalizeDir(dir.path)
             if (norm !in KNOWN_SYSTEM_CHILDREN && norm != "/apex" && norm != "/mnt") return null
@@ -372,7 +372,7 @@ class LocalFileRepository(
 
         private fun hasFallbackEntries(dir: File): Boolean = fallbackEntries(dir) != null
 
-        // Extracts direct child directory names under parentPath from /proc/mounts lines.
+        // Child folder names under parentPath from /proc/mounts.
         internal fun fallbackChildNamesFromMounts(parentPath: String, mountLines: Sequence<String>): Set<String> {
             val norm = normalizeDir(parentPath)
             val prefix = if (norm == "/") "/" else "$norm/"

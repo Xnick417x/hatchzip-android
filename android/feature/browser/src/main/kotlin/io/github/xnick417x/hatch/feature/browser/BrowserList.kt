@@ -385,7 +385,7 @@ private fun subtitleOf(item: FileItem, folderSize: Long?, formats: Formats): Str
     stringResource(R.string.browser_file_subtitle, formats.shortSize(item.size), formats.date(item.lastModified))
 }
 
-// Null when there is nothing to mark, so rows without badges skip the slot entirely.
+// Null when nothing to mark, so badge-less rows skip the slot.
 private fun rowBadges(item: FileItem, busy: Boolean, compact: Boolean): (@Composable () -> Unit)? {
     if (!item.halfExtracted && !busy && !item.isSymlink) return null
     return {
@@ -456,7 +456,7 @@ internal fun ActionMenu(
     }
 }
 
-// Centers [content] when it fits and scrolls it when it doesn't, as at large font sizes.
+// Centres content when it fits, scrolls when it doesn't.
 @Composable
 internal fun ScrollableCentered(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     BoxWithConstraints(modifier.fillMaxSize()) {

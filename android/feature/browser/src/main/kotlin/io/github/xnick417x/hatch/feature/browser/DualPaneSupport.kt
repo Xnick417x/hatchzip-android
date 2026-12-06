@@ -66,7 +66,7 @@ sealed interface BrowserOpenTarget {
     data class Network(val serverId: String) : BrowserOpenTarget
 }
 
-// Per-pane independent view mode and sizing used in Dual Pane Mode (Two column, Extra large list, and Large grid are disabled in dual pane).
+// Per-pane view mode and size in Dual Pane Mode.
 internal data class PaneViewConfig(
     val viewMode: ViewMode,
     val listSize: Int,

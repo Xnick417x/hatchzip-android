@@ -73,7 +73,7 @@ internal class SearchViewModel(
         delay(DEBOUNCE_MS)
         _state.update { it.copy(results = emptyList()) }
         val found = ArrayList<FileItem>()
-        // Shown in batches, at most about every 150 ms, so a broad search doesn't rebuild the list for every hit.
+        // Shown in batches every 150 ms or so.
         var lastShown = 0L
         files.search(root, q, showHidden, LIMIT).collect { item ->
             found += item

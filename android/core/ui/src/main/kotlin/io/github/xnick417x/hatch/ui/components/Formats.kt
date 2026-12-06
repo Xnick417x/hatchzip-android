@@ -39,7 +39,7 @@ class Formats(private val context: Context) {
     fun dateTime(millis: Long): String =
         if (millis <= 0) "" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-    // "1 hr, 5 min", "42 sec" in English; ICU picks the unit names and the separator for the device's language.
+    // "1 hr, 5 min"; ICU picks unit names for the language.
     fun duration(seconds: Long): String {
         if (seconds < 0) return ""
         val h = seconds / 3600

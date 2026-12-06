@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.hatchzip.application)
 }
 
-// The app's base version tracks Cargo.toml; Android-only feature releases add a letter suffix (a, b, ...).
+// Base version follows Cargo.toml; Android-only releases add a letter suffix.
 val workspaceVersion: String = run {
     val cargo = rootProject.layout.projectDirectory.file("../Cargo.toml").asFile.readText()
     Regex("""(?m)^version\s*=\s*"([^"]+)"""").find(cargo)?.groupValues?.get(1) ?: "0.0.0"
@@ -15,7 +15,7 @@ val versionParts = workspaceVersion.split('.', '-').mapNotNull { it.toIntOrNull(
 val computedVersionCode = versionParts[0] * 10_000_000 + versionParts[1] * 100_000 + versionParts[2] * 100 + suffixCode
 val computedVersionName = "$workspaceVersion$androidVersionSuffix"
 
-// Release signing comes from keystore.properties (kept out of git), or the HATCHZIP_KEYSTORE_* environment variables in CI, with the upload key that Play App Signing expects. Without either, the bundle is built unsigned, which checks that it builds but can't be uploaded.
+// Signing from keystore.properties or CI env vars; otherwise built unsigned.
 val keystore = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -31,22 +31,22 @@ android {
         versionName = computedVersionName
         vectorDrawables.useSupportLibrary = true
         ndk {
-            // The ABIs the engine is built for. AndroidX brings 32-bit x86 code of its own, which would let the app install where the engine can't load.
+            // Engine ABIs only: AndroidX's own x86 code would let it install unusable.
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
-    // The NDK that strips the engine and extracts its symbols, the same one cargo-ndk builds with.
+    // The NDK cargo-ndk builds with, used to strip the engine and keep symbols.
     ndkVersion = libs.versions.ndk.get()
 
     flavorDimensions += "distribution"
     productFlavors {
-        // Full build (Google Play & GitHub releases): includes UnRAR when built with -Phatchzip.rar=true.
+        // Full build (Play and GitHub): UnRAR with -Phatchzip.rar=true.
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FOSS_ONLY", "false")
         }
-        // Pure FOSS build (F-Droid): built with -Phatchzip.rar=false so no non-free UnRAR code is linked.
+        // FOSS build (F-Droid): -Phatchzip.rar=false links no UnRAR code.
         create("foss") {
             dimension = "distribution"
             buildConfigField("boolean", "FOSS_ONLY", "true")
@@ -76,7 +76,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
-            // Function names for the Rust engine go into the App Bundle's metadata, so Play Console can read native crashes and ANRs. Users never download them.
+            // Engine symbols go in the bundle so Play can read native crashes.
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }

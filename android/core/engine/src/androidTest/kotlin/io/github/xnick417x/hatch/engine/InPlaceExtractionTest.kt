@@ -18,7 +18,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// Real extractions through the native engine on a device: in the app's folder on shared storage, which Android serves through FUSE, and in its private folder on the internal file system. Every file is compared byte for byte and the archive must be gone afterwards.
+// Real extractions on shared and private storage, checked byte for byte.
 @RunWith(AndroidJUnit4::class)
 class InPlaceExtractionTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -40,7 +40,7 @@ class InPlaceExtractionTest {
     private fun scratch(base: File, name: String): File =
         File(base, "$name-${System.nanoTime()}").apply { mkdirs() }.also { dirs += it }
 
-    // A ZIP of [count] files, some stored and some deflated, a few large enough to span batches.
+    // A ZIP of count files, stored and deflated, some spanning batches.
     private fun makeZip(dir: File, count: Int = 40): Pair<File, Map<String, ByteArray>> {
         val files = linkedMapOf<String, ByteArray>()
         val zip = File(dir, "game.zip")

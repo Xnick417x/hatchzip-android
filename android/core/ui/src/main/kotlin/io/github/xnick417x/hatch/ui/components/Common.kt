@@ -95,7 +95,7 @@ fun LoadingPane(modifier: Modifier = Modifier, text: String? = null, fraction: F
     }
 }
 
-// A spinner that stays hidden for its first 400 ms and then fades in, so quick loads never flash one. Past about that point people notice a wait, which is when the spinner helps.
+// A spinner hidden for 400 ms, so quick loads never flash one.
 @Composable
 fun DelayedLoadingPane(modifier: Modifier = Modifier, text: String? = null) {
     var visible by remember { mutableStateOf(false) }
@@ -203,7 +203,7 @@ fun ConfirmDialog(
     )
 }
 
-// Asks for a name, such as for a new folder or a rename. [validate] returns why a name can't be used, or null. The part before the extension is selected, so typing replaces the name but keeps the type.
+// Asks for a name; the part before the extension is selected.
 @Composable
 fun NameDialog(
     title: String,

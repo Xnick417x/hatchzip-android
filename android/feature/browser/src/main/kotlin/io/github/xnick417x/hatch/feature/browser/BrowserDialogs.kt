@@ -78,7 +78,7 @@ internal class NameChecks(
     val compress: (String, ArchiveFormat) -> NameProblem?,
 )
 
-// Every dialog the pane can show. The properties sheet is left out when [propertiesInPanel] is true, because a wide pane shows it beside the list instead.
+// Every pane dialog; properties sit beside the list when wide.
 @Composable
 internal fun PaneDialogs(
     state: BrowserUiState,
@@ -606,7 +606,7 @@ private fun DeleteDialog(d: BrowserDialog.Delete, onConfirm: (permanent: Boolean
     )
 }
 
-// The properties of one or more items. Used in the bottom sheet and the side panel.
+// Properties of one or more items, in a sheet or side panel.
 @Composable
 internal fun PropertiesContent(
     state: PropertiesState,
@@ -754,7 +754,7 @@ private fun PropRow(label: String, value: String, mono: Boolean = false, trailin
 
 private const val MB = 1024L * 1024
 
-// Part sizes offered for a split archive; 4 GB stops just under what a FAT32 card holds in one file.
+// Split part sizes; 4 GB stays under FAT32's file limit.
 private enum class SplitSize(val bytes: Long?, val label: Int) {
     NONE(null, R.string.browser_compress_split_none),
     MB_100(100 * MB, R.string.browser_compress_split_100mb),

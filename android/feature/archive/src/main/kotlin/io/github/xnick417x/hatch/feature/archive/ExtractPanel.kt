@@ -48,7 +48,7 @@ import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.AllFilesAccessCard
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 
-// Where to, how, and whether it fits; or how to continue a half-extracted archive.
+// Where to, how and whether it fits, or how to continue.
 @Composable
 fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifier = Modifier) {
     val info = state.info ?: return
@@ -99,7 +99,7 @@ private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, act
         )
     }
 
-    // The switches sit right under the destinations, with one-line titles where the title says it all, so the panel fits a phone screen.
+    // Switches right under destinations, so it fits a phone.
     Column {
         SwitchRow(
             title = stringResource(R.string.archive_keep),
@@ -371,7 +371,7 @@ private fun SwitchRow(
     }
 }
 
-// Test, which turns green once the archive passed (nothing more to check) and shows why when it failed.
+// Test turns green on a pass and shows why on a failure.
 @Composable
 private fun TestButton(result: TestResult?, enabled: Boolean, onTest: () -> Unit) {
     val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -413,7 +413,7 @@ private fun TestButton(result: TestResult?, enabled: Boolean, onTest: () -> Unit
 
 @Composable
 private fun BlockReason(block: StartBlock?) {
-    // The verdict card already says why it doesn't fit; repeating it here would only add noise.
+    // The verdict card already says why it doesn't fit.
     if (block == null || block == StartBlock.NO_SPACE || block == StartBlock.REFUSED || block == StartBlock.PLANNING) return
     Text(
         stringResource(block.message()),
@@ -422,7 +422,7 @@ private fun BlockReason(block: StartBlock?) {
     )
 }
 
-// The phone layout's bottom line: the verdict in a few words and the button that opens the panel.
+// Phone layout: short verdict and the panel button.
 @Composable
 fun SummaryBar(state: ArchiveUiState, onOpen: () -> Unit) {
     val formats = rememberFormats()
@@ -447,7 +447,7 @@ fun SummaryBar(state: ArchiveUiState, onOpen: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                // The same insets BottomAppBar takes; they are already consumed when the app shell draws its own bar.
+                // BottomAppBar's insets, already used by the shell's bar.
                 .windowInsetsPadding(BottomAppBarDefaults.windowInsets)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

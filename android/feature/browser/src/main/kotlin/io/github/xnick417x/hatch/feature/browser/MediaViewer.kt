@@ -146,14 +146,14 @@ internal data class MediaEntry(
     val kind: FileKind,
     val size: Long,
     val lastModified: Long,
-    // Where a file another app handed over really is, shown in its details; it is still read through its link.
+    // A shared file's real location, shown in details.
     val shownPath: String? = null,
 )
 
 internal fun isViewableMedia(item: FileItem): Boolean =
     !item.isDirectory && (item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO)
 
-// Builds the swipeable playlist from sibling files in the folder in current sort order.
+// Builds the swipe playlist from sibling files in sort order.
 internal fun mediaPlaylistFor(target: FileItem, folderItems: List<FileItem>): Pair<List<MediaEntry>, Int> {
     val allowedKinds = if (target.kind == FileKind.AUDIO) {
         setOf(FileKind.AUDIO)
@@ -244,7 +244,7 @@ private fun loadMediaDetails(context: android.content.Context, entry: MediaEntry
     }
 }.getOrDefault(MediaDetails())
 
-// Full-screen Material 3 image, video, and audio viewer with folder swipe navigation.
+// Full-screen image, video and audio viewer with swiping.
 @Composable
 internal fun MediaViewer(
     items: List<MediaEntry>,
@@ -280,7 +280,7 @@ internal fun MediaViewer(
     val canSaveRotation = canDelete && !isContentSource(current.path) && current.kind == FileKind.IMAGE && isJpeg(current.name) &&
         (imageRotation.roundToInt() % 360) != 0
 
-    // Every few seconds the next photo; videos and audio are skipped, and the show stops at the last photo.
+    // Next photo every few seconds; stops at the last photo.
     LaunchedEffect(slideshow) {
         if (!slideshow) return@LaunchedEffect
         chromeVisible = false
@@ -761,10 +761,10 @@ private fun ZoomableImagePage(
             imageLoader = AnimatedImages.loader(context),
             model = ImageRequest.Builder(context)
                 .data(mediaModel(entry.path))
-                // A saved rotation changes the file; a new key makes the image load again with it.
+                // A saved rotation changes the file, so reload the image.
                 .memoryCacheKey("${entry.path}#$reloadKey")
                 .size(Size(4096, 4096))
-                // Never scaled up past the picture's own size: an animation scaled up redraws every frame at that size and stutters.
+                // Never upscaled: big animations stutter when redrawn.
                 .precision(coil3.size.Precision.INEXACT)
                 .crossfade(true)
                 .build(),
@@ -791,7 +791,7 @@ private fun ZoomableImagePage(
     }
 }
 
-// Native TextureView + MediaPlayer video playback with full controls and clean lifecycle teardown.
+// TextureView and MediaPlayer video with clean teardown.
 @Composable
 private fun VideoPlayerPage(
     entry: MediaEntry,
@@ -805,12 +805,12 @@ private fun VideoPlayerPage(
 ) {
     // Quarter turns applied to the picture, for videos recorded sideways.
     var videoRotation by remember(entry.path) { mutableIntStateOf(0) }
-    // The turn already written into the file; Save shows while the picture differs from it.
+    // The rotation already saved; Save shows while it differs.
     var savedVideoRotation by remember(entry.path) { mutableIntStateOf(0) }
     var savingVideoRotation by remember(entry.path) { mutableStateOf(false) }
     val videoSaveScope = androidx.compose.runtime.rememberCoroutineScope()
     val videoContext = LocalContext.current
-    // Something that finishes loading after the person switched apps waits instead of playing in the background.
+    // A late load after switching apps waits instead of playing.
     val videoLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val canSaveVideoRotation = remember(entry.path) {
         !isContentSource(entry.path) && isRotatableVideo(entry.name) && runCatching { File(entry.path).canWrite() }.getOrDefault(false)
@@ -833,7 +833,7 @@ private fun VideoPlayerPage(
     var errorText by remember(entry.path, active) { mutableStateOf<String?>(null) }
     var touchTick by remember { mutableIntStateOf(0) }
 
-    // Fits or fills the video in the view, turned by [videoRotation]; the picture is first sized as it will stand once turned.
+    // Fits or fills the video, sized as it will stand once turned.
     fun applyTextureMatrix(tv: TextureView?, vw: Int, vh: Int, fill: Boolean) {
         val view = tv ?: return
         if (vw <= 0 || vh <= 0 || view.width <= 0 || view.height <= 0) return
@@ -1098,7 +1098,7 @@ private fun VideoPlayerPage(
                             scrubbing = true
                             scrubMs = (frac * maxDur).toLong()
                             touchTick++
-                            // The picture follows the drag, a few times a second, so you can see where you'll land.
+                            // The picture follows the drag a few times a second.
                             val now = android.os.SystemClock.uptimeMillis()
                             if (now - lastScrubSeek > 200) {
                                 lastScrubSeek = now
@@ -1205,7 +1205,7 @@ private fun VideoPlayerPage(
     }
 }
 
-// Material 3 built-in audio player card with album art, scrubbing, loop, mute, and speed.
+// Built-in audio card with art, scrubbing, loop, mute and speed.
 @Composable
 private fun AudioPlayerPage(
     entry: MediaEntry,
@@ -1460,12 +1460,12 @@ private fun AudioPlayerPage(
     }
 }
 
-// Jumps to the nearest keyframe, which shows at once; finding the exact frame means decoding up to a second of video first.
+// Jumps to the nearest keyframe, which shows at once.
 private fun seekPlayer(mp: MediaPlayer, targetMs: Long) {
     mp.seekTo(targetMs.coerceIn(0L, Int.MAX_VALUE.toLong()), MediaPlayer.SEEK_CLOSEST_SYNC)
 }
 
-// Applying PlaybackParams resumes a paused MediaPlayer on Android, so restore pause when needed.
+// PlaybackParams resumes a paused player, so pause again.
 private fun applyPlaybackSpeed(mp: MediaPlayer, speed: Float) {
     runCatching {
         val wasPlaying = mp.isPlaying
@@ -1611,11 +1611,11 @@ private const val SLIDESHOW_MS = 3_000L
 
 private fun isJpeg(name: String): Boolean = name.lowercase(java.util.Locale.ROOT).let { it.endsWith(".jpg") || it.endsWith(".jpeg") }
 
-// Turns a JPEG by rewriting its EXIF orientation tag; the picture data is untouched, so nothing is lost. [degrees] is clockwise.
+// Turns a JPEG via its EXIF tag, losslessly; degrees clockwise.
 internal fun saveJpegRotation(path: String, degrees: Int): Boolean = runCatching {
     val turns = ((degrees / 90) % 4 + 4) % 4
     if (turns == 0) return@runCatching true
-    // Changed on a copy, then swapped in: if Hatch is stopped midway, the original photo is still whole.
+    // Changed on a copy then swapped, so the original stays whole.
     val original = java.io.File(path)
     val copy = java.io.File(original.parentFile, ".${original.name}.hatch-rotate")
     try {
@@ -1632,7 +1632,7 @@ internal fun saveJpegRotation(path: String, degrees: Int): Boolean = runCatching
     }
 }.getOrDefault(false)
 
-// EXIF orientation after [turns] quarter turns clockwise; mirrored values stay mirrored.
+// EXIF orientation after turns clockwise; mirrors stay mirrored.
 internal fun rotatedOrientation(orientation: Int, turns: Int): Int {
     val plain = listOf(1, 6, 3, 8)
     val mirrored = listOf(2, 7, 4, 5)
@@ -1641,7 +1641,7 @@ internal fun rotatedOrientation(orientation: Int, turns: Int): Int {
     return list[(start + turns) % 4]
 }
 
-// Android's "Use as" screen: wallpaper, contact photo and whatever else the phone offers.
+// Android's "Use as" screen: wallpaper, contact photo and more.
 private fun setImageAs(context: android.content.Context, entry: MediaEntry) {
     val uri = if (isContentSource(entry.path)) {
         android.net.Uri.parse(entry.path)
@@ -1667,7 +1667,7 @@ internal fun isContentSource(path: String): Boolean = path.startsWith("content:/
 // What the image loader reads: a link from another app, or a file on the phone.
 internal fun mediaModel(path: String): Any = if (isContentSource(path)) android.net.Uri.parse(path) else File(path)
 
-// The viewer's image loader: the app's, plus Android's animated image decoder, so GIF and animated WebP play; thumbnails stay still.
+// The viewer's loader plays GIF and animated WebP.
 internal object AnimatedImages {
     @Volatile private var loader: coil3.ImageLoader? = null
 
@@ -1683,7 +1683,7 @@ private fun MediaPlayer.setMediaSource(context: android.content.Context, path: S
     if (isContentSource(path)) setDataSource(context, android.net.Uri.parse(path)) else setDataSource(path)
 }
 
-// Copies the file's full path and says so, since the clipboard gives no sign of its own on every phone.
+// Copies the full path and says so.
 private fun copyLocation(context: android.content.Context, entry: MediaEntry) {
     context.getSystemService(android.content.ClipboardManager::class.java)
         ?.setPrimaryClip(android.content.ClipData.newPlainText(entry.name, entry.path))
@@ -1693,7 +1693,7 @@ private fun copyLocation(context: android.content.Context, entry: MediaEntry) {
 private fun isRotatableVideo(name: String): Boolean =
     name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp4", "m4v", "mov", "3gp")
 
-// Turns a video by rewriting its rotation tag: the streams are copied as they are into a new file, which then replaces the original. [degrees] is clockwise.
+// Turns a video via its rotation tag; streams copied, degrees clockwise.
 internal fun saveVideoRotation(path: String, degrees: Int): Boolean = runCatching {
     val turn = ((degrees % 360) + 360) % 360
     if (turn == 0) return@runCatching true

@@ -2,7 +2,7 @@ package io.github.xnick417x.hatch.engine
 
 import java.util.concurrent.ConcurrentHashMap
 
-// The extract screen's "Open folder when done" for one extraction, by archive path; without an entry the Settings choice applies.
+// Per-archive "Open folder when done"; else Settings decides.
 object OpenWhenDone {
     private val choices = ConcurrentHashMap<String, Boolean>()
 

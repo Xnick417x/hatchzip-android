@@ -58,7 +58,7 @@ import io.github.xnick417x.hatch.ui.components.rememberFormats
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.launch
 
-// Finds files and folders by name below [root]. Folders open with [onOpenFolder], archives with [onOpenArchive], anything else in another app.
+// Finds files and folders by name below root.
 @Composable
 fun SearchScreen(
     root: String,

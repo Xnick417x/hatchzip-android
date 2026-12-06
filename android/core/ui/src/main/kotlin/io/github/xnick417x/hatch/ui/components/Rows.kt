@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// One file in a list. Tap opens or toggles selection, long press starts selecting. [leading] is usually a [FileThumbnail]; [trailing] holds a menu button or a badge.
+// One file row: tap opens or selects, long press selects.
 @Composable
 fun FileRow(
     title: String,

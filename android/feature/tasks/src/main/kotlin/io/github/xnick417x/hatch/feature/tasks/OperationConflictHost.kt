@@ -35,7 +35,7 @@ import io.github.xnick417x.hatch.ui.components.Formats
 import io.github.xnick417x.hatch.ui.components.rememberFormats
 import java.io.File
 
-// Asks what to do when a copy or move finds something with the same name. Placed once, at the root, so it shows wherever the person is.
+// Asks what to do on a name clash, shown anywhere.
 @Composable
 fun OperationConflictHost() {
     val app = LocalContext.current.applicationContext
@@ -64,7 +64,7 @@ fun ConflictDialog(
     val c = ui.conflict
     val folder = File(c.target).parent.orEmpty()
     AlertDialog(
-        // The operation is paused until there is an answer, and both ways of dismissing are too easy to do by accident for something whose only neutral answer is to stop the whole operation.
+        // No easy dismiss: the only neutral answer stops it all.
         onDismissRequest = {},
         properties = DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false),
         title = { Text(stringResource(R.string.tasks_conflict_title, ui.name)) },

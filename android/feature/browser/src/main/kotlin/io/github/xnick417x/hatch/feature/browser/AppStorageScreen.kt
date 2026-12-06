@@ -230,7 +230,7 @@ internal fun AppStoragePane(
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    // The folder [items] and [error] belong to. Right after a folder change they still hold the last folder's, so the new one counts as loading until its own listing lands.
+    // A new folder counts as loading until its own listing lands.
     var listedFor by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -244,7 +244,7 @@ internal fun AppStoragePane(
     var propertiesTargets by remember { mutableStateOf<List<SafItem>>(emptyList()) }
     var folderCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var folderSizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    // The shared sort order. Folder sizes and counts come in as they are measured; while sorting by them, the list is sorted again as they do, and unmeasured folders go last.
+    // Shared sort; sizes arrive as measured, unmeasured folders last.
     val sortComparator = remember(appSettings.sort, if (appSettings.sort.usesFolderSizes() || appSettings.sort.folderField == SortField.ITEMS) Pair(folderSizes, folderCounts) else Unit) {
         appSettings.sort.comparatorOf<SafItem>(
             isDirectory = { it.isDirectory },
@@ -411,7 +411,7 @@ internal fun AppStoragePane(
         )
     }
 
-    // A bookmarked file whose folder listed empty or failed: there is nothing to open, so the cover goes at once.
+    // A bookmarked file's folder is empty or failed: drop the cover.
     LaunchedEffect(stack.lastOrNull()?.first, listedFor, loading, error, items.isEmpty()) {
         val (folderId, _) = BrowseMemory.safFilesToOpen[treeUri] ?: return@LaunchedEffect
         if (stack.lastOrNull()?.first != folderId || loading || listedFor != folderId) return@LaunchedEffect
@@ -421,9 +421,9 @@ internal fun AppStoragePane(
         }
     }
 
-    // Keyed on which folders are listed, not the list, so sorting by what was measured doesn't start measuring over.
+    // Keyed on the folders listed, so re-sorting doesn't re-measure.
     val measureKey = remember(items) { items.filter { it.isDirectory }.map { it.documentId }.toSet() }
-    // Lazily populates folder item counts and recursive sizes off the main thread with batched UI updates.
+    // Fills folder counts and sizes off main, in batched updates.
     LaunchedEffect(treeUri, measureKey, showHidden) {
         val dirs = items.filter { it.isDirectory }.take(200)
         if (dirs.isEmpty()) return@LaunchedEffect
@@ -1054,7 +1054,7 @@ internal fun AppStoragePane(
             val scrollMemory = remember(treeUri) { BrowseMemory.safScroll.getOrPut(treeUri) { HashMap() } }
             val view = SafFolderView(current?.first, stack.size, items, loading || listedFor != current?.first, error, folderCounts, folderSizes)
             FolderTransitionHost(view, keyOf = { it.docId }, depthOf = { it.depth }, loadingOf = { it.loading }, modifier = body) { folder ->
-                // Each folder starts where it was left, so climbing back up lands where the person was.
+                // Each folder starts where it was left.
                 val saved = scrollMemory[folder.docId.orEmpty()] ?: ScrollPosition()
                 val listState = remember { LazyListState(saved.index, saved.offset) }
                 val gridState = remember { LazyGridState(saved.index, saved.offset) }
@@ -1113,7 +1113,7 @@ internal fun AppStoragePane(
                                 FileViewers.openDocumentText(context, item.uri.toUri(), isHtmlFile(item.name))
                                 BookmarkReturn.fileClosed()
                             } else if (item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO) {
-                                // The folder's photos and videos (or its songs) swipe in the viewer, read through their document links.
+                                // The folder's media swipes in the viewer via document links.
                                 val kinds = if (item.kind == FileKind.AUDIO) setOf(FileKind.AUDIO) else setOf(FileKind.IMAGE, FileKind.VIDEO)
                                 val folderMedia = items.filter { !it.isDirectory && it.kind in kinds }
                                 MediaViewerLauncher.open(
@@ -1485,7 +1485,7 @@ internal fun AppStoragePane(
     }
 }
 
-// Properties dialog for a SAF file or folder with live recursive folder size calculation.
+// Properties for an App Storage item with live folder size.
 @Composable
 private fun AppStoragePropertiesDialog(
     treeUri: String,
@@ -1834,7 +1834,7 @@ private fun SafPropRow(label: String, value: String, trailing: (@Composable () -
     }
 }
 
-// One App Storage folder as its body draws it, kept per folder so a leaving folder still shows its own items while it animates out.
+// One folder's body, kept so a leaving folder shows its own items.
 private data class SafFolderView(
     val docId: String?,
     val depth: Int,
@@ -1845,12 +1845,12 @@ private data class SafFolderView(
     val sizes: Map<String, Long>,
 )
 
-// A photo or video frame read through the sharing app and shrunk on the way, the type icon otherwise.
+// A shrunk photo or video frame, else the type icon.
 @Composable
 private fun SafThumb(item: SafItem, size: androidx.compose.ui.unit.Dp, selected: Boolean, enabled: Boolean) {
     if (!selected && item.kind == FileKind.APK && item.size in 1..MAX_SAF_APK_ICON_BYTES) {
         val context = LocalContext.current
-        // Like phone folders, app icons show even with thumbnails off; the package is copied once to read its icon.
+        // App icons show even with thumbnails off, like phone folders.
         val icon by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, item.uri, item.size, item.lastModified) {
             value = apkIconViaCopy(context, item.name, "saf|${item.uri}|${item.size}|${item.lastModified}") { out ->
                 context.contentResolver.openInputStream(item.uri.toUri())?.use { input -> out.outputStream().use { input.copyTo(it) } }

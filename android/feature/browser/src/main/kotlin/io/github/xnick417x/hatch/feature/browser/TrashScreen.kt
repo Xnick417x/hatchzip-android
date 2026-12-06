@@ -96,7 +96,7 @@ fun TrashScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
-    // The ViewModel reads the trash when it starts; this catches what changed while away.
+    // Catches trash changes made while away.
     val resumed = remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (resumed.value) vm.refresh()

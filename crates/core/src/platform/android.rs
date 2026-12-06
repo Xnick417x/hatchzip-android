@@ -27,7 +27,7 @@ pub fn open_exclusive(path: &Path) -> io::Result<File> {
         match e.raw_os_error() {
             Some(libc::EINTR) => continue,
             Some(libc::EWOULDBLOCK) => return Err(io::ErrorKind::WouldBlock.into()),
-            // A file system without locks still works: the app runs one extraction of an archive at a time.
+            // No locks still works: one extraction per archive at a time.
             Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EINVAL) => return Ok(file),
             _ => return Err(e),
         }

@@ -36,7 +36,7 @@ internal enum class ItemAction {
 
 internal data class AvailableAction(val action: ItemAction, val enabled: Boolean = true)
 
-// The actions that make sense for [items], in menu order. Ones that would change or remove a busy item, or write into a folder that refuses it, stay listed but disabled, so people can see the action exists and why it is off.
+// Actions for items in menu order; blocked ones show disabled.
 internal fun availableActions(
     items: List<FileItem>,
     busy: Set<String>,
@@ -91,7 +91,7 @@ internal fun availableActions(
     }
 }
 
-// Only show "Edit as text" for text, code, HTML, and extensionless config files.
+// "Edit as text" only for text, code, HTML and bare config files.
 private fun canOfferTextEdit(item: FileItem): Boolean =
     isEditableTextFile(item.name) ||
         isHtmlFile(item.name) ||
@@ -99,5 +99,5 @@ private fun canOfferTextEdit(item: FileItem): Boolean =
         item.kind == FileKind.CODE ||
         item.extension.isEmpty()
 
-// Shown as buttons in the selection bar; everything else goes in its overflow menu.
+// Selection bar buttons; the rest go in its overflow menu.
 internal val primaryActions = listOf(ItemAction.COPY, ItemAction.CUT, ItemAction.DELETE, ItemAction.SHARE)

@@ -32,7 +32,7 @@ import io.github.xnick417x.hatch.ui.components.HatchSnackbarHost
 import io.github.xnick417x.hatch.ui.components.StorageDestination
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 
-// The file manager. [path] is the folder to open; [onExitRoot] is called when back is pressed at a volume's root (null lets the system handle back there). [onPathChanged] reports the active pane's folder. With [dualPane], two independent panes sit side by side, each with its own folder, storage source, and selection.
+// The file manager: one pane, or two side by side in dual pane.
 @Composable
 fun BrowserScreen(
     path: String,
@@ -73,7 +73,7 @@ fun BrowserScreen(
         }
     }
 
-    // Applied while composing, before the first frame: coming back to this tab from Home must open the new folder straight away, not draw the last one first. The pane ignores a request it already handled, so the effect below repeating it is harmless.
+    // Applied before the first frame, so the new folder opens at once.
     remember(openRequest) {
         val local = openTarget as? BrowserOpenTarget.Local ?: if (openTarget == null) BrowserOpenTarget.Local(path) else null
         if (openRequest > 0L && local != null) {
@@ -152,7 +152,7 @@ fun BrowserScreen(
     var pane1ExternalDest by remember { mutableStateOf<PaneDestination?>(null) }
     var switchingPane by remember { mutableStateOf<Int?>(null) }
 
-    // Independent view mode and list/grid size per pane in dual pane (Two column is disabled in dual pane).
+    // Per-pane view mode and size in dual pane.
     val defaultDualView = remember(firstState.settings.viewMode, firstState.settings.listSize, firstState.settings.gridSize) {
         PaneViewConfig(
             viewMode = if (firstState.settings.viewMode == ViewMode.DUAL_LIST) ViewMode.LIST else firstState.settings.viewMode,

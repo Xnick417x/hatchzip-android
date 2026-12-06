@@ -6,7 +6,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// The "space to keep free" control works in half gigabyte steps up to 20 GB. Gigabytes are decimal here because that is what Android's storage screens show, so the number people pick matches the number they see elsewhere.
+// Free-space control in half GB steps to 20 GB, decimal GB.
 object KeepFree {
     const val STEP: Long = 500_000_000L
     const val MAX: Long = 20_000_000_000L
@@ -23,13 +23,13 @@ object KeepFree {
         return ((clamped + STEP / 2) / STEP * STEP).coerceAtMost(MAX)
     }
 
-    // Slider position for a value, from 0 to [POSITIONS]. Values outside the range sit at an end.
+    // Slider position for a value, clamped to the ends.
     fun toPosition(bytes: Long): Float = bytes.coerceIn(0L, MAX).toFloat() / STEP
 
     fun fromPosition(position: Float): Long =
         position.roundToInt().coerceIn(0, POSITIONS).toLong() * STEP
 
-    // One step up or down. A value between steps, which only another version could have stored, moves to the neighbouring step rather than keeping its odd remainder forever.
+    // One step up or down; odd values snap to a neighbour.
     fun step(bytes: Long, delta: Int): Long {
         if (delta == 0) return bytes
         val base = bytes.coerceIn(0L, MAX)
@@ -56,7 +56,7 @@ object TrashDays {
     const val MIN = 1
     const val MAX = 365
 
-    // The choices to offer. A value outside the usual list stays visible and selected, so opening the menu never silently changes what was stored.
+    // An unusual stored value stays visible and selected.
     fun optionsFor(current: Int): List<Int> = (OPTIONS + current.coerceIn(MIN, MAX)).distinct().sorted()
 }
 

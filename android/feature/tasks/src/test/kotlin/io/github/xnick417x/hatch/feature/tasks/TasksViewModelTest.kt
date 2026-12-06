@@ -82,7 +82,7 @@ class TasksViewModelTest {
             vm.requestRestore(1)
             assertNotNull(vm.state.first { it.confirmRestore != null }.confirmRestore)
             assertTrue(tasks.calls.isEmpty())
-            // The question survives the view model being made again, as after process death.
+            // The question survives a recreated view model.
             assertEquals(1L, saved.get<Long>("restore"))
             vm.confirmRestore()
             assertEquals(listOf("restore 1"), tasks.calls)

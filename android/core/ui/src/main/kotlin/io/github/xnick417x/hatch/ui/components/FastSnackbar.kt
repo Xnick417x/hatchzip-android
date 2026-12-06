@@ -25,7 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Shows a snackbar that auto-dismisses slightly faster than Material's default Short (4s) and Long (10s) timings.
+// A snackbar that hides a bit faster than Material's defaults.
 suspend fun SnackbarHostState.showFastSnackbar(
     message: String,
     actionLabel: String? = null,
@@ -51,7 +51,7 @@ suspend fun SnackbarHostState.showFastSnackbar(
 
 enum class SnackbarChoice { PRIMARY, SECONDARY, DISMISSED }
 
-// A snackbar with a second action drawn before the main one, such as Open beside Show. Only [HatchSnackbarHost] draws the second button.
+// A snackbar with a second action, such as Open beside Show.
 class TwoActionSnackbarVisuals(
     override val message: String,
     override val actionLabel: String,
@@ -62,7 +62,7 @@ class TwoActionSnackbarVisuals(
     internal var secondaryChosen = false
 }
 
-// Like [showFastSnackbar], with two actions; a little longer on screen since there is more to read.
+// Two actions, so it stays a little longer.
 suspend fun SnackbarHostState.showTwoActionSnackbar(
     message: String,
     actionLabel: String,
@@ -84,7 +84,7 @@ suspend fun SnackbarHostState.showTwoActionSnackbar(
     }
 }
 
-// SnackbarHost that also draws [TwoActionSnackbarVisuals]; everything else looks like the stock snackbar.
+// Also draws the two-action snackbar; the rest is stock.
 @Composable
 fun HatchSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(hostState, modifier) { data ->

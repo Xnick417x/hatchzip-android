@@ -25,7 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-// Keeps copies, moves and deletes going in the background, with progress and Cancel.
+// Keeps copies, moves and deletes going, with progress and Cancel.
 class FileOperationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var watchJob: Job? = null

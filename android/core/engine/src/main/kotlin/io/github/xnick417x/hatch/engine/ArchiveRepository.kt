@@ -24,7 +24,7 @@ sealed interface OpenResult {
 interface ArchiveRepository {
     val info: EngineInfo
 
-    // Opens [path] for looking. [onReading] is called with bytes read and the total while a compressed tar is read in full, which takes a while for a large one.
+    // Opens path; onReading reports progress for compressed tars.
     suspend fun open(
         path: String,
         password: String? = null,
@@ -34,11 +34,11 @@ interface ArchiveRepository {
     // Where its first volume and journal are.
     suspend fun locate(path: String): Result<Located>
 
-    // What a half-extracted archive's journal says, or null when it isn't half extracted.
+    // A half-extracted archive's journal, or null.
     suspend fun progressOf(path: String): JournalRecord?
 }
 
-// An open archive. Close it when the screen showing it goes away, and before extracting it.
+// An open archive; close it on leaving and before extracting.
 interface ArchiveSession : AutoCloseable {
     val info: ArchiveInfo
 
@@ -48,7 +48,7 @@ interface ArchiveSession : AutoCloseable {
     // How much space extracting into [output] needs.
     suspend fun plan(output: String, keepArchive: Boolean, keepFree: Long): Result<SpacePlan>
 
-    // Extracts one file from the open archive session to destPath without modifying the archive.
+    // Extracts one file to destPath without changing the archive.
     suspend fun extractEntry(entryPath: String, destPath: String): Result<String> =
         Result.failure(UnsupportedOperationException("single-entry extraction unavailable"))
 
@@ -77,7 +77,7 @@ class EngineArchiveRepository(
             }
         }
         try {
-            // The native open can't be interrupted. If the screen went away meanwhile, withContext throws on the way out and the result is lost, so the handle is caught inside and closed here rather than left open.
+            // The open can't be interrupted, so a late handle is closed here.
             var opened: ArchiveInfo? = null
             val result = try {
                 withContext(io + NonCancellable) { backend.open(path, password, reads).also { opened = it.getOrNull() } }
@@ -173,7 +173,7 @@ object Archives {
         return endings.any { lower.endsWith(it) } || isVolume(lower)
     }
 
-    // Also opens as an archive when asked: ZIP based formats and self-extracting archives.
+    // Also opens ZIP-based formats and self-extracting archives.
     fun canOpenAsArchive(name: String): Boolean {
         val lower = name.lowercase(Locale.ROOT)
         return isArchive(lower) || openable.any { lower.endsWith(it) }
@@ -189,7 +189,7 @@ object Archives {
         return false
     }
 
-    // The format name shown to people, from a file name. Null when the name doesn't tell, and for split volumes too: their label has to be translated, so the UI checks [isVolume] itself.
+    // The format name from a file name; null if unknown or a volume.
     fun formatOf(name: String): String? {
         val lower = name.lowercase(Locale.ROOT)
         return when {

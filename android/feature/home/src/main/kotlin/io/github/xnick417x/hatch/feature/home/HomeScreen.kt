@@ -71,7 +71,7 @@ import io.github.xnick417x.hatch.ui.components.rememberAllFilesAccess
 import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import kotlinx.coroutines.launch
 
-// The start screen: storage, quick access, unfinished extractions, bookmarks and recent items.
+// Start screen: storage, quick access, tasks, bookmarks, recents.
 @Composable
 fun HomeScreen(
     onOpenFolder: (String) -> Unit,
@@ -96,7 +96,7 @@ fun HomeScreen(
     LaunchedEffect(hasAccess) { viewModel.onAccessChanged(hasAccess) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
-    // Kept across recreation, since Android may rebuild Home while its folder picker is open.
+    // Kept across recreation while the folder picker is open.
     var pendingAppLabel by rememberSaveable { mutableStateOf<String?>(null) }
     val grantTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val uri = if (res.resultCode == Activity.RESULT_OK) res.data?.data else null
@@ -193,7 +193,7 @@ fun HomeScreen(
     )
 }
 
-// Every event the home screen can send, so the stateless content takes one parameter for them.
+// Every Home event, passed as one parameter.
 class HomeActions(
     val openFolder: (String) -> Unit,
     val openArchive: (String) -> Unit,
@@ -239,7 +239,7 @@ fun HomeContent(
     } else {
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     }
-    // The title bar's connection goes on the list, inside the refresh box, so a pull at the top opens the collapsed title first and only then starts a refresh.
+    // A pull opens the collapsed title before refreshing.
     val listScroll = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     Scaffold(
         modifier = modifier,
@@ -474,7 +474,7 @@ private fun HomeDialogs(dialog: HomeDialog?, actions: HomeActions) {
     }
 }
 
-// Below this a section card's rows get cramped, so fewer columns are used instead.
+// Fewer columns below this, so rows don't get cramped.
 private val MIN_COLUMN_WIDTH = 300.dp
 
 // About the width a line of body text stays comfortable to read at.

@@ -1493,7 +1493,7 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    // Keeps the journal and tail intact when a half-extracted archive is moved away.
+    // Keeps the journal and tail when the archive is moved away.
     #[test]
     fn a_half_extracted_archive_moved_away_keeps_its_progress() {
         let dir = std::env::temp_dir().join(format!("hatchzip-moved-{}", std::process::id()));

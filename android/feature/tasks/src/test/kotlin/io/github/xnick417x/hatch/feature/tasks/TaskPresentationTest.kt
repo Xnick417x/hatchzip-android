@@ -152,7 +152,7 @@ class TaskPresentationTest {
         val ops = listOf(op(1, OperationStatus.WAITING), op(2, OperationStatus.DONE))
         assertEquals(3, activeWorkCount(tasks, ops))
         assertTrue(hasFinished(tasks, emptyList()))
-        // A paused extraction with progress is kept by clearFinished, so on its own it doesn't enable the button.
+        // A paused extraction with progress doesn't enable Clear.
         assertFalse(hasFinished(listOf(extractTask(1, phase = TaskPhase.PAUSED, resumable = true)), emptyList()))
         assertTrue(hasFinished(emptyList(), ops))
     }

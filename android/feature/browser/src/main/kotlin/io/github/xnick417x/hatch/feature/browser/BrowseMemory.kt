@@ -4,29 +4,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-// Where each App Storage location and network server was left, kept for this run of the app, so reopening one from Home picks up in the same folder at the same scroll position. Only touched from the main thread.
+// Where each App Storage place and server was left, this run.
 internal object BrowseMemory {
     val safStacks = HashMap<String, List<Pair<String, String>>>()
     val safScroll = HashMap<String, HashMap<String, ScrollPosition>>()
     val remotePaths = HashMap<String, String>()
-    // A folder a bookmark asked a server to open at; used once, ahead of the server's start folder.
+    // A bookmark's server folder, used once before the start folder.
     val remoteJumps = HashMap<String, String>()
-    // Files a bookmark asked to open once their folder has listed: a phone path, a server path per server, a document per App Storage location.
+    // Files a bookmark opens once their folder lists.
     var localFileToOpen: String? = null
     val remoteFilesToOpen = HashMap<String, String>()
     val safFilesToOpen = HashMap<String, Pair<String, String>>()
-    // Whether the pending file came from a Home bookmark, so closing it goes back to Home.
+    // Whether the pending file came from a Home bookmark.
     var pendingReturnsHome = false
     val remoteScroll = HashMap<String, HashMap<String, ScrollPosition>>()
 }
 
-// A file opened from a Home bookmark sends the person back to Home once it is closed, or once it is handed to another app.
+// A bookmarked file returns to Home once closed or handed off.
 object BookmarkReturn {
     // Set by the app to leave the browser for Home.
     var goHome: (() -> Unit)? = null
     private var armed = false
 
-    // True from the bookmark tap until the file is closed or can't be opened; the app covers the folder meanwhile, so it never flashes up.
+    // True until the file closes or fails; the folder stays covered.
     var covering by mutableStateOf(false)
         private set
 
@@ -65,7 +65,7 @@ object BookmarkReturn {
     }
 }
 
-// Where a server opens: a bookmark's folder first, else where it was left if that is inside its start folder, else the start folder.
+// Server opens at: bookmark, else where left, else start folder.
 internal fun remoteStartPath(serverId: String, initialPath: String?): String? {
     BrowseMemory.remoteJumps.remove(serverId)?.let { return it }
     val left = BrowseMemory.remotePaths[serverId]
@@ -74,13 +74,13 @@ internal fun remoteStartPath(serverId: String, initialPath: String?): String? {
     return if (inside) left else initial
 }
 
-// Sets the folder a server or App Storage browser opens at next, so a bookmark lands where it points.
+// The folder a server or App Storage browser opens next.
 object BrowseStart {
     fun remote(serverId: String, path: String) {
         BrowseMemory.remoteJumps[serverId] = io.github.xnick417x.hatch.files.RemotePaths.normalize(path)
     }
 
-    // [trail] runs from the App Storage root to the folder, as (document id, name) pairs.
+    // App Storage trail from root, as (document id, name) pairs.
     fun appStorage(treeUri: String, trail: List<Pair<String, String>>) {
         if (trail.isNotEmpty()) BrowseMemory.safStacks[treeUri] = trail
     }

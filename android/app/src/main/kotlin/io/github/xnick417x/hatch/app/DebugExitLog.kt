@@ -10,7 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Debug builds only: saves Android's report of a freeze or crash from an earlier run, with the stuck or failing code, to Download/Hatch-debug-logs.
+// Debug only: saves an earlier freeze or crash report to Download.
 object DebugExitLog {
     private const val PREFS = "debug_exit_log"
     private const val LAST_SEEN = "last_seen"

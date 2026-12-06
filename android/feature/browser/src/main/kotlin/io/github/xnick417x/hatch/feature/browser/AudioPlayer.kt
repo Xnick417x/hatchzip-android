@@ -93,14 +93,14 @@ import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// Plays songs in the background with notification, lock screen and headphone controls; it outlives the player screen until stopped.
+// Plays in the background with notification and headset controls.
 class HatchAudioService : MediaSessionService() {
     private var session: MediaSession? = null
     private val idle = android.os.Handler(android.os.Looper.getMainLooper())
 
-    // Paused for a long time: stop, so the player leaves the notification shade and quick settings by itself.
+    // Paused a long time: stop, so the player leaves by itself.
     private val stopIdle: Runnable = Runnable {
-        // Not while the player screen is open: its controls would go dead under the person's finger; checked again later.
+        // Not while the player screen is open; checked again later.
         if (AudioPlayerActivity.shown > 0) {
             idle.postDelayed(stopIdleAgain, IDLE_STOP_MS)
             return@Runnable
@@ -123,7 +123,7 @@ class HatchAudioService : MediaSessionService() {
         stopSelf()
     }
 
-    // Only playing music holds the foreground; paused, the notification is no longer pinned and can be dismissed where Android allows.
+    // Only playback holds the foreground; paused can be dismissed.
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         super.onUpdateNotification(session, startInForegroundRequired && session.player.isPlaying)
     }
@@ -150,7 +150,7 @@ class HatchAudioService : MediaSessionService() {
                 NowPlaying.update(player)
             }
 
-            // Nothing left to play (stopped, or backed out while paused): shut down so the player leaves quick settings and the lock screen.
+            // Nothing left to play: shut down and leave quick settings.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (timeline.isEmpty) idle.post(shutDown)
             }
@@ -166,7 +166,7 @@ class HatchAudioService : MediaSessionService() {
         setMediaNotificationProvider(DismissStopsPlayback(this, androidx.media3.session.DefaultMediaNotificationProvider(this)))
     }
 
-    // Swiping the player away (some phones allow it even while playing) stops the music and closes the player.
+    // Swiping the player away stops the music and closes it.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISMISSED) {
             session?.player?.run {
@@ -180,7 +180,7 @@ class HatchAudioService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    // Swiped away from recents while paused: nothing left to play, so stop; while playing, keep going.
+    // Swiped from recents: stop if paused, keep going if playing.
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
@@ -199,7 +199,7 @@ class HatchAudioService : MediaSessionService() {
     }
 }
 
-// Hatch Audio Player: a full-screen player for a folder's songs, or one song from another app, controlling the background service.
+// Hatch Audio Player, full screen, driving the background service.
 private const val SKIP_MS = 10_000L
 private const val ACTION_DISMISSED = "io.github.xnick417x.hatch.audio.DISMISSED"
 
@@ -234,7 +234,7 @@ class AudioPlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Recreated (rotation, font size): the song is already playing, so it isn't started again from 0:00.
+        // Recreated: the song is already playing, so don't restart it.
         if (savedInstanceState == null) takeRequest(intent)
         val settings = DataGraph.get(this).settings.settings
         setContent {
@@ -296,7 +296,7 @@ class AudioPlayerActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    // Leaving the screen lets go of the controls and the service keeps playing; backing out of a paused song ends it.
+    // Leaving keeps playback; backing out of a paused song ends it.
     override fun onStop() {
         if (isFinishing) {
             controller?.takeIf { !it.isPlaying }?.run {
@@ -304,7 +304,7 @@ class AudioPlayerActivity : ComponentActivity() {
                 clearMediaItems()
             }
         }
-        // Releasing the future also lets go of a connection still being made when the screen is left at once.
+        // Also drops a connection still being made.
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         controller = null
@@ -313,7 +313,7 @@ class AudioPlayerActivity : ComponentActivity() {
     }
 
     companion object {
-        // How many player screens are on screen; the service doesn't idle-stop under one.
+        // Open player screens; the service won't idle-stop under one.
         @Volatile var shown = 0
     }
 
@@ -325,7 +325,7 @@ class AudioPlayerActivity : ComponentActivity() {
         c.play()
     }
 
-    // A folder's songs from inside Hatch, or one song another app handed over; opened from the notification, there is nothing new to load.
+    // A folder's songs, or one shared song; nothing new from the notification.
     private fun takeRequest(intent: Intent?) {
         val request = MediaViewerLauncher.take(intent?.getStringExtra(MediaViewerLauncher.EXTRA_TOKEN))
         if (request != null) {
@@ -348,7 +348,7 @@ class AudioPlayerActivity : ComponentActivity() {
             pendingIndex = 0
             return
         }
-        // Android's right to read the link ends with this screen; a copy in the cache keeps playing, seeking and repeating after it closes.
+        // The read grant ends with the screen; a cache copy keeps playing.
         val app = applicationContext
         lifecycleScope.launch {
             val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -381,7 +381,7 @@ class AudioPlayerActivity : ComponentActivity() {
 
 @Composable
 private fun PlayerScreen(controller: MediaController?, onCollapse: () -> Unit, onStop: () -> Unit) {
-    // Player state changes arrive as events; [tick] makes the screen read them again.
+    // State changes come as events; tick makes the screen reread.
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(controller) {
         val listener = object : Player.Listener {
@@ -495,7 +495,7 @@ private fun PlayerScreen(controller: MediaController?, onCollapse: () -> Unit, o
                         tint = if (shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // Previous restarts the song once it is a few seconds in, else goes to the one before.
+                // Previous restarts after a few seconds, else goes back.
                 IconButton(onClick = { controller?.seekToPrevious() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.audio_previous), modifier = Modifier.size(32.dp))
                 }
@@ -548,7 +548,7 @@ private fun PlayerScreen(controller: MediaController?, onCollapse: () -> Unit, o
     }
 }
 
-// What the background player is playing, for the mini player above the tabs; only touched on the main thread.
+// What's playing, for the mini player; main thread only.
 object NowPlaying {
     data class Info(val title: String, val artist: String?, val art: ByteArray?, val playing: Boolean)
 
@@ -593,7 +593,7 @@ object NowPlaying {
     }
 }
 
-// The bar above the tabs while a song is loaded: art, scrolling title, play or pause, stop, and progress; tapping it opens the player.
+// The bar above the tabs while a song is loaded; tap opens it.
 @Composable
 fun MiniPlayerBar(modifier: Modifier = Modifier) {
     val info by NowPlaying.info.collectAsState()
@@ -613,7 +613,7 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
             }
         }
         val art = remember(now.art) { now.art?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-        // Paused, the bar swipes away sideways to stop and close the player; while playing it stays put.
+        // Paused, the bar swipes away to stop; playing, it stays.
         var swipe by remember { mutableFloatStateOf(0f) }
         var barWidth by remember { mutableFloatStateOf(1f) }
         androidx.compose.material3.Surface(
@@ -626,7 +626,7 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
                 .draggable(
                     orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
                     enabled = !now.playing,
-                    // The bar follows the finger directly; a fifth of the width or a quick flick is enough to dismiss it.
+                    // Follows the finger; a fifth of the width or a flick dismisses.
                     state = androidx.compose.foundation.gestures.rememberDraggableState { delta -> swipe += delta },
                     onDragStopped = { velocity ->
                         val start = swipe
@@ -684,7 +684,7 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
     }
 }
 
-// Next is always offered in the notification and lock screen: past the last song it goes back to the first, as the person expects a Next button to be there.
+// Next is always offered; past the last song it wraps.
 private class AlwaysNextPlayer(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
     private val extra = intArrayOf(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
 

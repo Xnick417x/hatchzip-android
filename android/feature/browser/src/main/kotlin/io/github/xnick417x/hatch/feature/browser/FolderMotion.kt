@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
 internal const val LOADING_HOLD_MS = 160L
 private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
-// Into a subfolder ([direction] > 0) the new listing slides in from the right, back up (< 0) it comes from the left, and a jump elsewhere (0) just fades. Short, decelerating moves so fast tapping never waits on an animation.
+// Into a folder slides right, up slides left, else fades.
 internal fun folderTransition(direction: Int): ContentTransform {
     if (direction == 0) {
         return fadeIn(tween(180, delayMillis = 40)) togetherWith fadeOut(tween(90))
@@ -38,7 +38,7 @@ internal fun folderTransition(direction: Int): ContentTransform {
     return ContentTransform(targetContentEnter = enter, initialContentExit = exit, sizeTransform = SizeTransform(clip = false))
 }
 
-// Folder change motion for the App Storage and network browsers, matching the main browser. [view] carries everything one folder's body draws, so a leaving folder keeps its own items while the next slides in, and the last listing stays up briefly while the next one loads.
+// Folder change motion for App Storage and server browsers.
 @Composable
 internal fun <T> FolderTransitionHost(
     view: T,

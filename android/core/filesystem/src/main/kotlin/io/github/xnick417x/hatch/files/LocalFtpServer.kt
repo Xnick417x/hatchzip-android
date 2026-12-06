@@ -33,9 +33,9 @@ data class LocalFtpConfig(
     val password: String = "",
     val rootPath: String = "",
     val readOnly: Boolean = false,
-    // The saved password could not be decrypted; the server won't start until a new one is set.
+    // The saved password can't be decrypted; set a new one to start.
     val passwordUnreadable: Boolean = false,
-    // The address to serve on when the phone is on two Wi-Fi networks at once; empty picks one itself.
+    // Address to serve on with two Wi-Fi networks; empty picks one.
     val preferredAddress: String = "",
 )
 
@@ -49,11 +49,11 @@ data class LocalFtpStatus(
     val anonymous: Boolean = true,
     val username: String = "Hatch",
     val error: String? = null,
-    // Running but Wi-Fi and hotspot are both gone; nothing is listening until one comes back.
+    // Running, but no Wi-Fi or hotspot to listen on yet.
     val waitingForNetwork: Boolean = false,
 )
 
-// Pure-Kotlin RFC-959 FTP server exposing device storage over the local Wi-Fi network.
+// Kotlin FTP server sharing storage over local Wi-Fi.
 class LocalFtpServer(
     private val config: LocalFtpConfig,
     // Servable addresses, best first; tests pass loopback here.
@@ -66,7 +66,7 @@ class LocalFtpServer(
     private val activeClients = AtomicInteger(0)
     // Open control connections, closed all at once by stop.
     private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
-    // Wrong passwords per device across all its connections, and until when a device is locked out.
+    // Wrong passwords per device, and lockout end times.
     private val failuresByDevice = java.util.concurrent.ConcurrentHashMap<InetAddress, Int>()
     private val lockedUntil = java.util.concurrent.ConcurrentHashMap<InetAddress, Long>()
     @Volatile private var idleSince = System.currentTimeMillis()
@@ -74,7 +74,7 @@ class LocalFtpServer(
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     @Volatile private var boundIp: String? = null
-    // Stop and a rebind after a Wi-Fi change take turns, so a rebind can't open a socket after Stop closed the last one.
+    // Stop and rebind take turns, so no socket opens after Stop.
     private val socketLock = Any()
     @Volatile private var boundPort: Int = config.port.coerceIn(1024, 65535)
 
@@ -100,7 +100,7 @@ class LocalFtpServer(
         )
     }
 
-    // reason is shown on the server card, e.g. when the server stops itself after going unused.
+    // Shown on the server card, such as stopping when unused.
     fun stop(reason: String? = null) {
         synchronized(socketLock) {
             running = false
@@ -124,7 +124,7 @@ class LocalFtpServer(
         )
     }
 
-    // Listens on the Wi-Fi or hotspot address only; the wildcard address would also serve mobile data, which can be reachable from the internet.
+    // Listens on Wi-Fi or hotspot only, never on mobile data.
     private fun bindTo(ip: String) {
         val socket = ServerSocket().apply {
             reuseAddress = true
@@ -142,7 +142,7 @@ class LocalFtpServer(
         }
     }
 
-    // The bound address dies with its network, so follow Wi-Fi as it drops and comes back.
+    // The bound address dies with its network, so follow Wi-Fi.
     private fun watchNetwork() {
         while (running) {
             try {
@@ -214,7 +214,7 @@ class LocalFtpServer(
         }
     }
 
-    // Reads one command line, refusing lines longer than any real FTP command so a client can't fill memory.
+    // Reads one command line, refusing overlong ones.
     private fun readCommand(reader: BufferedReader): String? {
         val line = StringBuilder()
         while (true) {
@@ -238,7 +238,7 @@ class LocalFtpServer(
             if (listener != null) {
                 pasvServer = null
                 return try {
-                    // Only the logged-in client may take the data connection, so another device can't race it to the port.
+                    // Only the logged-in client may take the data connection.
                     var accepted: Socket? = null
                     repeat(PASSIVE_ACCEPT_TRIES) {
                         if (accepted != null) return@repeat
@@ -304,7 +304,7 @@ class LocalFtpServer(
                         } else {
                             authed = false
                             failedLogins++
-                            // Counted per device too, so opening many connections doesn't give more guesses.
+                            // Counted per device, so more connections don't give more guesses.
                             val total = failuresByDevice.merge(clientAddress, 1) { a, b -> a + b } ?: 1
                             if (total >= MAX_FAILED_LOGINS_PER_DEVICE) {
                                 lockedUntil[clientAddress] = System.currentTimeMillis() + LOCKOUT_MS
@@ -391,7 +391,7 @@ class LocalFtpServer(
                                 pasvServer = null
                                 val parsed = parsePortArg(arg)
                                 if (parsed != null && parsed.address != clientAddress) {
-                                    // Connecting to any other host would let a client use this phone to reach it (FTP bounce).
+                                    // Any other host would allow an FTP bounce through this phone.
                                     send("504 PORT must point to your own address")
                                 } else if (parsed != null) {
                                     activeDataTarget = parsed
@@ -599,7 +599,7 @@ class LocalFtpServer(
     }
 
     companion object {
-        // Parses an RFC-959 PORT h1,h2,h3,h4,p1,p2 argument into an active-mode socket address.
+        // Parses a PORT argument into an active-mode address.
         fun parsePortArg(arg: String): InetSocketAddress? {
             val parts = arg.trim().split(',').mapNotNull { it.trim().toIntOrNull() }
             if (parts.size != 6) return null
@@ -609,7 +609,7 @@ class LocalFtpServer(
             return InetSocketAddress("${parts[0]}.${parts[1]}.${parts[2]}.${parts[3]}", port)
         }
 
-        // Resolves an FTP client argument against cwd into a normalized virtual POSIX path.
+        // Resolves a client path against cwd into a clean virtual path.
         fun resolveVirtualPath(cwd: String, arg: String): String {
             val trimmed = arg.trim()
             if (trimmed.isEmpty()) return RemotePaths.normalize(cwd)
@@ -666,18 +666,18 @@ class LocalFtpServer(
         private const val MAX_CLIENTS = 8
         private const val MAX_COMMAND_CHARS = 4096
 
-        // Wi-Fi, hotspot, Ethernet and USB tethering; mobile data (rmnet, ccmni, clat) and VPN (tun) interfaces are never served.
+        // LAN interfaces only; mobile data and VPN are never served.
         private val WIFI_PREFIXES = listOf("wlan", "swlan", "ap", "softap")
         private val LAN_INTERFACE_PREFIXES = listOf("wlan", "swlan", "ap", "softap", "wigig", "eth", "rndis", "usb", "ncm")
 
         fun isLanInterface(name: String): Boolean =
             LAN_INTERFACE_PREFIXES.any { name.startsWith(it, ignoreCase = true) }
 
-        // A private IPv4 address on a LAN interface; carrier NAT (100.64/10) and public addresses are refused.
+        // A private IPv4 LAN address; carrier NAT and public are refused.
         fun isServableAddress(interfaceName: String, address: InetAddress): Boolean =
             address is Inet4Address && address.isSiteLocalAddress && isLanInterface(interfaceName)
 
-        // Addresses the server may listen on, Wi-Fi and hotspot first; empty when there is none.
+        // Addresses to listen on, Wi-Fi and hotspot first.
         fun pickLanAddresses(candidates: List<Pair<String, InetAddress>>): List<String> =
             candidates.filter { (name, addr) -> isServableAddress(name, addr) }
                 .sortedBy { (name, _) -> if (WIFI_PREFIXES.any { name.startsWith(it, ignoreCase = true) }) 0 else 1 }

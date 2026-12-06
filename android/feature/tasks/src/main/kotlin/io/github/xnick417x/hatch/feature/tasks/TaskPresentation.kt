@@ -7,7 +7,7 @@ import io.github.xnick417x.hatch.files.FileOperation
 import io.github.xnick417x.hatch.files.OperationState
 import io.github.xnick417x.hatch.files.OperationStatus
 
-// What a task card says it is doing. Kept apart from [TaskPhase] because the same phase reads differently depending on the kind of task and on what the engine has reported so far.
+// What a task card says, by phase and kind of task.
 enum class PhaseLabel {
     QUEUED,
     CHECKING,
@@ -66,7 +66,7 @@ enum class TaskAction {
     DISMISS,
 }
 
-// Which actions make sense for [task] right now. [outputExists] and [archiveExists] come from the disk, since an in-place run deletes the archive and the person may have moved the output.
+// Actions that make sense now, given what's on disk.
 fun taskActions(
     task: TaskState,
     outputExists: Boolean,
@@ -92,7 +92,7 @@ fun taskActions(
         if (task.canRestore) actions += TaskAction.RESTORE
     }
     if (task.output != null && outputExists) actions += TaskAction.OPEN_FOLDER
-    // Opening an archive that is being cut down underneath would show entries that are about to go.
+    // Opening a shrinking archive would show doomed entries.
     if (archiveExists && !phase.isActive) actions += TaskAction.OPEN_ARCHIVE
     if (!phase.isActive) actions += TaskAction.DISMISS
     return actions
@@ -106,25 +106,25 @@ fun showsArchiveLeft(task: TaskState): Boolean =
     task.kind == TaskKind.EXTRACT && !task.keepArchive && task.archiveLeft > 0 &&
         (task.phase == TaskPhase.WORKING || task.phase == TaskPhase.PAUSING || task.phase == TaskPhase.PAUSED)
 
-// Solid blocks this big make "Archive left" sit still for a long time, and a pause throws away real work.
+// Big solid blocks stall "Archive left" and pause loses work.
 private const val BIG_SOLID_BLOCK = 256L * 1024 * 1024
 
-// Whether the extraction has a solid block big enough to mention on the card and before a pause.
+// Whether a solid block is big enough to mention.
 fun hasBigSolidBlock(task: TaskState): Boolean =
     task.kind == TaskKind.EXTRACT && !task.keepArchive && task.solidBlock >= BIG_SOLID_BLOCK
 
-// Whether Pause should ask first, since the block in progress would be redone from its start.
+// Whether Pause asks first, since the block would be redone.
 fun pauseLosesWork(task: TaskState): Boolean = task.phase == TaskPhase.WORKING && hasBigSolidBlock(task)
 
 enum class OperationAction { CANCEL, SHOW, DISMISS }
 
-// The folder "Show" opens: where a copy or move went, or the folder a new ZIP sits in.
+// The folder Show opens: copy target or new ZIP's folder.
 fun showFolder(op: OperationState): String? = when (val o = op.operation) {
     is FileOperation.Compress -> parentOf(o.zipPath)
     else -> op.destination
 }
 
-// Android paths always use `/`; spelled out so the tests on a desktop JVM agree with the device.
+// Spelled with "/" so desktop tests agree with the device.
 internal fun parentOf(path: String): String? {
     val slash = path.trimEnd('/').lastIndexOf('/')
     return when {
@@ -145,13 +145,13 @@ fun operationActions(op: OperationState): List<OperationAction> {
     return actions
 }
 
-// Where an extraction put the files it replaced, matching `replace::folder` in the engine.
+// Where replaced files went, matching replace::folder.
 fun replacedFolder(output: String): String = output.trimEnd('/') + "/.hatchzip-replaced"
 
 // For the badge on the navigation item.
 fun activeWorkCount(tasks: List<TaskState>, operations: List<OperationState>): Int =
     tasks.count { it.phase.isActive } + operations.count { it.isActive }
 
-// Whether "Clear finished" has anything to clear, matching what the repositories remove.
+// Whether Clear finished has anything to clear.
 fun hasFinished(tasks: List<TaskState>, operations: List<OperationState>): Boolean =
     tasks.any { !it.phase.isActive && !(it.canResume && it.resumable) } || operations.any { !it.isActive }

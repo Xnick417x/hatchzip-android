@@ -29,7 +29,7 @@ fn main() {
     // The sysroot names 32-bit ARM by its ABI rather than Rust's triple.
     let triple = target.replace("armv7-linux-androideabi", "arm-linux-androideabi");
     let lib = host.join("sysroot/usr/lib").join(&triple);
-    // Only the runtime is copied: the sysroot folder would make the linker pick its static libc.a over libc.so.
+    // Only the runtime is copied, so the linker keeps libc.so.
     for name in ["libc++_static.a", "libc++abi.a"] {
         std::fs::copy(lib.join(name), out.join(name))
             .unwrap_or_else(|e| panic!("copying {} from {}: {e}", name, lib.display()));

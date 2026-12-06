@@ -62,7 +62,7 @@ class HomeViewModelTest {
         io = dispatcher,
     )
 
-    // Keeps the state flow subscribed, as the screen does, and returns the view model.
+    // Keeps the state subscribed, as the screen does.
     private fun TestScope.started(engineAvailable: Boolean = true): HomeViewModel {
         val vm = viewModel(engineAvailable)
         backgroundScope.launch { vm.state.collect {} }
@@ -255,7 +255,7 @@ class HomeViewModelTest {
 
         assertEquals(listOf(true, false), state.bookmarks.map { it.missing })
         assertTrue(state.recents.single().missing)
-        // A missing archive is not offered as half extracted, and its journal is not read.
+        // A missing archive isn't offered, and its journal isn't read.
         assertTrue(state.halfExtracted.isEmpty())
         assertFalse("$ROOT/old.zip" in archives.progressCalls)
     }
@@ -427,7 +427,7 @@ class HomeViewModelTest {
     fun `a failure shows an error that retry clears`() = runTest(dispatcher) {
         places.failNext = true
         val vm = viewModel()
-        // The view model's own probe collects first; make the screen's collection the one that fails.
+        // Make the screen's collection the one that fails.
         advanceUntilIdle()
         places.failNext = true
         backgroundScope.launch { vm.state.collect {} }

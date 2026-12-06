@@ -40,9 +40,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.xnick417x.hatch.ui.components.FileEditorDialog as SharedFileEditorDialog
 
-// Opens Hatch's text editor and viewer as its own screen, from anywhere in Hatch.
+// The text editor and viewer as its own screen.
 object TextViewerLauncher {
-    // Paths from inside Hatch wait here under a token; another app can't name a path, only hand over a link.
+    // Paths wait here under a token; other apps give links.
     private val pending = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     internal fun open(context: Context, path: String, htmlPreview: Boolean) {
@@ -61,12 +61,12 @@ object TextViewerLauncher {
     internal const val EXTRA_HTML = "io.github.xnick417x.hatch.text.HTML"
 }
 
-// Hatch Text Viewer: the editor for normal files and the large-file viewer over 2 MB, offered to other apps for text too.
+// Hatch Text Viewer: editor, or large-file viewer over 2 MB.
 class TextViewerActivity : ComponentActivity() {
-    // A big file from another app is copied here, because the large-file viewer reads it in pieces; removed when the screen closes.
+    // A big shared file is copied, since the viewer reads in pieces.
     private var tempCopy: File? = null
 
-    // The phone file being shown, if it is one; saved so a recreated screen shows it again.
+    // The phone file shown, saved for a recreated screen.
     private var shownPath: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,7 +131,7 @@ class TextViewerActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun LocalText(path: String, html: Boolean) {
-        // Checked in the background: a file's size on shared storage can take seconds to answer right after an update.
+        // Checked off main: sizes can be slow right after an update.
         val large by androidx.compose.runtime.produceState<Boolean?>(null, path) {
             value = withContext(Dispatchers.IO) { !html && isLargeTextFile(path) }
         }
@@ -153,7 +153,7 @@ class TextViewerActivity : ComponentActivity() {
         }
     }
 
-    // A file another app handed over: read through its link, saved back only when that app allowed writing.
+    // A shared file, saved back only if that app allows writing.
     @androidx.compose.runtime.Composable
     private fun LinkedText(uri: Uri, html: Boolean, canWrite: Boolean) {
         var info by remember(uri) { mutableStateOf<Pair<String, Long>?>(null) }
@@ -171,7 +171,7 @@ class TextViewerActivity : ComponentActivity() {
             LaunchedEffect(uri) {
                 largeCopy = withContext(Dispatchers.IO) {
                     runCatching {
-                        // Its own folder per copy, and the sender's name made safe, so the copy can't land anywhere else.
+                        // Own folder per copy and a safe name, so it can't escape.
                         val out = File(File(cacheDir, "text_viewer/${java.util.UUID.randomUUID()}").apply { mkdirs() }, safeFileName(name, "text.txt"))
                         contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
                         tempCopy = out
@@ -194,7 +194,7 @@ class TextViewerActivity : ComponentActivity() {
                 load = {
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            // A file whose size the sender didn't say is read up to the editor's limit only; past it, it opens read-only, cut short.
+                            // Unknown size: read up to the limit, then read-only.
                             val buffer = java.io.ByteArrayOutputStream()
                             val chunk = ByteArray(64 * 1024)
                             contentResolver.openInputStream(uri)?.use { input ->
@@ -246,7 +246,7 @@ class TextViewerActivity : ComponentActivity() {
         )
     }
 
-    // Whether the sending app really lets Hatch write the file: opening it for reading and writing changes nothing, and fails without that right.
+    // Opening for read and write tells if writing is allowed.
     private fun canWriteTo(uri: Uri): Boolean = runCatching {
         contentResolver.openFileDescriptor(uri, "rw")?.use { true } ?: false
     }.getOrDefault(false)

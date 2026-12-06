@@ -153,15 +153,15 @@ fun HatchZipShell(
     val destination = entry?.destination
     val activeWork = rememberActiveWorkCount()
     val start: Any = remember { if (settings.onboardingDone) HomeRoute else OnboardingRoute }
-    // There is one browser, under the Files tab. Opening a folder from anywhere switches to it and moves it there, numbered so the same folder can be opened twice in a row.
+    // One browser under Files; numbered so a folder can open twice.
     var browseTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var browseOpenKind by rememberSaveable { mutableStateOf("L") }
     var browseOpenValue by rememberSaveable { mutableStateOf<String?>(null) }
     var browseOpenLabel by rememberSaveable { mutableStateOf("") }
     var browseRequest by rememberSaveable { mutableLongStateOf(0L) }
-    // The server left by tapping another tab; the Network tab reopens it, at the folder BrowseMemory kept.
+    // The server left via another tab; Network reopens it.
     var resumeServer by rememberSaveable { mutableStateOf<String?>(null) }
-    // A file opened from a Home bookmark returns here when closed: close any server or App Storage folder it was opened in, then show Home.
+    // A file opened from a Home bookmark returns to Home when closed.
     DisposableEffect(nav) {
         BookmarkReturn.goHome = {
             while (nav.currentDestination?.let { d -> d.hasRoute(RemoteFolderRoute::class) || d.hasRoute(AppFolderRoute::class) } == true) {
@@ -171,12 +171,12 @@ fun HatchZipShell(
         }
         onDispose { BookmarkReturn.goHome = null }
     }
-    // Resets the "Don't ask again" move confirmation checkbox whenever Dual Pane Mode is turned off.
+    // Resets the move confirmation when Dual Pane Mode turns off.
     var skipDualPaneMoveConfirm by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(settings.dualPaneMode) {
         if (!settings.dualPaneMode) skipDualPaneMoveConfirm = false
     }
-    // The task to point at in the list. Kept here rather than in the route, since a tab that comes back restores its old route and would drop it.
+    // The task to point at, kept out of the route so it survives.
     var highlight by rememberSaveable { mutableStateOf<Long?>(null) }
     val openTasks: (Long?) -> Unit = { id ->
         highlight = id
@@ -245,7 +245,7 @@ fun HatchZipShell(
         layoutType = suiteType,
         navigationSuiteItems = {
             visibleTopLevels.forEach { top ->
-                // A server's folders belong to the Network tab and App Storage folders to Home, where they are opened from.
+                // Server folders belong to Network, App Storage folders to Home.
                 val inServer = top.routeClass == NetworkRoute::class && destination?.hierarchy?.any { it.hasRoute(RemoteFolderRoute::class) } == true
                 val inAppStorage = top.routeClass == HomeRoute::class && destination?.hierarchy?.any { it.hasRoute(AppFolderRoute::class) } == true
                 val selected = inServer || inAppStorage || destination?.hierarchy?.any { it.hasRoute(top.routeClass) } == true
@@ -255,7 +255,7 @@ fun HatchZipShell(
                         val leftServer = nav.currentBackStackEntry
                             ?.takeIf { it.destination.hasRoute(RemoteFolderRoute::class) }
                             ?.toRoute<RemoteFolderRoute>()?.serverId
-                        // Server and App Storage folders sit on top of the tab they were opened from; close them first, or that tab's saved state brings them back.
+                        // Close these folders first, or the tab's state brings them back.
                         while (nav.currentDestination?.let { d -> d.hasRoute(RemoteFolderRoute::class) || d.hasRoute(AppFolderRoute::class) } == true) {
                             if (!nav.popBackStack()) break
                         }
@@ -285,7 +285,7 @@ fun HatchZipShell(
             }
         },
     ) {
-        // The bar or rail already pads itself for the system bars on its side; the screens must not pad for them again.
+        // The bar pads itself for system bars; screens must not again.
         val consumed = when (suiteType) {
             NavigationSuiteType.NavigationBar -> WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
             NavigationSuiteType.NavigationRail, NavigationSuiteType.NavigationDrawer ->
@@ -330,7 +330,7 @@ fun HatchZipShell(
     OperationConflictHost()
 }
 
-// Hides the folder a bookmarked file is opened from, with the same fade as a tab change, until the file shows on top or can't be opened.
+// Hides the bookmarked file's folder until the file shows.
 @Composable
 private fun BookmarkCover() {
     val covering = BookmarkReturn.covering
@@ -432,7 +432,7 @@ private fun AppNavHost(
                     }
                 },
                 onOpenAppStorageFolder = { uri, label, trail, isFile ->
-                    // A bookmarked file opens straight in Hatch's viewer over Home; only app packages still go through their folder.
+                    // Bookmarked files open in the viewer; apps go via their folder.
                     val file = trail.lastOrNull()
                     val opened = isFile && file != null && FileViewers.openDocument(context, uri, file.first, file.second)
                     if (!opened) {
@@ -445,7 +445,7 @@ private fun AppNavHost(
                     }
                 },
                 onOpenLocalFile = { path ->
-                    // Opened straight over Home in Hatch's viewers; app packages need their folder's installer.
+                    // Opened over Home in the viewers; apps need their installer.
                     if (!FileViewers.openLocal(context, path)) {
                         BrowseStart.localFile(path, returnHome = true)
                         openFolder(path.substringBeforeLast('/'))
@@ -517,7 +517,7 @@ private fun AppNavHost(
                 onClose = { if (!nav.popBackStack()) nav.navigateTopLevel(HomeRoute) },
                 onOpenFolder = openFolder,
                 onOpenTask = { id ->
-                    // The archive is used up or busy now; coming back to its tab should show the folder, not a screen about an archive that is gone.
+                    // The archive is gone or busy; the tab shows the folder instead.
                     nav.popBackStack()
                     openTasks(id)
                 },
@@ -579,11 +579,11 @@ private fun AppNavHost(
     }
 }
 
-// How to make HatchZip the default, since Android offers no file manager role to ask for.
+// How to make HatchZip the default; Android has no role for it.
 @Composable
 private fun DefaultAppHint(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    // Counted as shown once it is on screen, so it never comes back, however it is closed.
+    // Counted once on screen, so it never comes back.
     LaunchedEffect(Unit) { DataGraph.get(context).settings.update { it.copy(defaultAppHintShown = true) } }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -596,7 +596,7 @@ private fun DefaultAppHint(onDismiss: () -> Unit) {
 
 private val ScreenEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
-// A quick fade-through for every tab and screen change, timed like the folder transition: the old screen is gone before the new one shows, so nothing stale lingers.
+// A quick fade-through for every tab and screen change.
 private fun screenEnter(): EnterTransition =
     fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
         scaleIn(tween(300, delayMillis = 90, easing = ScreenEasing), initialScale = 0.96f)

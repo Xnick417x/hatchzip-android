@@ -10,7 +10,7 @@ import io.github.xnick417x.hatch.files.FilesGraph
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-// Running and queued extractions plus file operations, for a badge on the navigation item. Only the count is passed on, so the progress ticks of a running task don't recompose the navigation bar.
+// Running and queued work count for the nav badge.
 @Composable
 fun rememberActiveWorkCount(): Int {
     val app = LocalContext.current.applicationContext

@@ -23,7 +23,7 @@ data class TrashItem(
     val isDirectory: Boolean,
 )
 
-// A trash folder at the top of each volume, so putting something in it is a rename that costs no space or time. Galleries skip it (`.nomedia`).
+// A trash folder per volume, so trashing is a free rename.
 class TrashRepository(private val volumes: VolumeRepository) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _items = MutableStateFlow<List<TrashItem>>(emptyList())
@@ -47,7 +47,7 @@ class TrashRepository(private val volumes: VolumeRepository) {
         val stored = File(files, id)
         val size = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() } else file.length()
         val item = TrashItem(id, file.name, file.path, stored.path, System.currentTimeMillis(), size, file.isDirectory)
-        // The record is written first: a file in the trash without one could not be found or restored, while a record without its file is simply skipped.
+        // Record written before the move, so no file goes unfindable.
         val record = File(info, "$id.json")
         val tmp = File(info, "$id.json.tmp")
         tmp.writeText(json.encodeToString(TrashItem.serializer(), item))
@@ -59,7 +59,7 @@ class TrashRepository(private val volumes: VolumeRepository) {
             record.delete()
             throw IOException("it could not be moved to the trash")
         }
-        // A half-extracted archive's progress goes along, so a restore brings it back whole.
+        // Progress files go along, so a restore brings it back whole.
         listOf(".hatchzip", ".hatchzip-tail").forEach { suffix ->
             val side = File(file.path + suffix)
             if (side.exists()) side.renameTo(File(files, id + suffix))
@@ -94,7 +94,7 @@ class TrashRepository(private val volumes: VolumeRepository) {
                 val trashFiles = runCatching { File(v.path, "$TRASH_DIR/files").canonicalFile }.getOrNull()
                 info.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
                     runCatching { json.decodeFromString(TrashItem.serializer(), f.readText()) }.getOrNull()
-                        // The record is a file anyone with storage access can edit; emptying the trash deletes only what really sits in its files folder.
+                        // Emptying deletes only what really sits in the trash folder.
                         ?.takeIf { item -> runCatching { File(item.storedPath).parentFile?.canonicalFile }.getOrNull() == trashFiles }
                         ?.takeIf { File(it.storedPath).exists() }
                 }

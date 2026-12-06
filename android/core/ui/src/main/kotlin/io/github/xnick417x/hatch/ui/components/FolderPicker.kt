@@ -70,14 +70,14 @@ import io.github.xnick417x.hatch.ui.R
 import java.io.File
 import kotlinx.coroutines.launch
 
-// Destination chosen in FolderPickerDialog across local, external, app, and network storages.
+// Destination chosen in the folder picker, any storage.
 sealed interface StorageDestination {
     data class Local(val path: String) : StorageDestination
     data class AppStorage(val treeUri: String, val documentId: String, val label: String) : StorageDestination
     data class Network(val serverId: String, val path: String, val label: String) : StorageDestination
 }
 
-// Destination folder picker supporting local volumes, external storage, and granted SAF app storage.
+// Folder picker for volumes, external and App Storage folders.
 @Composable
 fun FolderPickerDialog(
     title: String,

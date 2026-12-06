@@ -43,7 +43,7 @@ pub struct TaskState {
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A poisoned table is still consistent, since every change is one insert or remove.
+    // A poisoned table is still consistent.
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -263,7 +263,7 @@ pub fn search(handle: i64, query: &str, limit: usize) -> Result<Vec<Entry>> {
     Ok(opened(handle)?.tree.search(query, limit))
 }
 
-// Extracts one file entry from an open archive session without modifying the archive.
+// Extracts one file without changing the archive.
 pub fn extract_entry(handle: i64, entry_path: &str, dest_path: &str) -> Result<String> {
     let opened = opened(handle)?;
     let guard = lock(&opened.job);
@@ -274,7 +274,7 @@ pub fn extract_entry(handle: i64, entry_path: &str, dest_path: &str) -> Result<S
     Ok(dest_path.to_string())
 }
 
-// Extracts one folder subtree from an open archive session without modifying the archive.
+// Extracts one folder without changing the archive.
 pub fn extract_folder(handle: i64, folder_path: &str, dest_dir: &str) -> Result<u64> {
     let opened = opened(handle)?;
     let guard = lock(&opened.job);
@@ -517,10 +517,10 @@ pub fn task_new() -> (i64, Arc<TaskState>) {
 
 // Runs a request to its end on this thread.
 pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listener) {
-    // The three callbacks share the listener and run one at a time on this thread, so a RefCell is enough.
+    // The callbacks share the listener on this thread via RefCell.
     let listener = std::cell::RefCell::new(listener);
     let fallback_failed: std::cell::RefCell<Option<Update>> = std::cell::RefCell::new(None);
-    // The fallback is only for archives the engine can't open; once it opens, asks or checks one, a cancel or failed check stands.
+    // Fallback only for archives the engine can't open.
     let got_past_open = std::cell::Cell::new(false);
     let can_fallback = matches!(request, Request::Extract { archive, .. } if crate::compress::is_compressed_tar(archive));
     let send = |u: Update| {

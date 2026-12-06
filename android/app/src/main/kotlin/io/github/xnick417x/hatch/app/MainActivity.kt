@@ -37,13 +37,13 @@ class MainActivity : ComponentActivity() {
     private val destinations = MutableSharedFlow<AppRequest>(replay = 1, extraBufferCapacity = 8)
     private val settings = MutableStateFlow<Settings?>(null)
 
-    // Whether to explain how to make HatchZip the default. Kept apart from [destinations], which holds only the latest request until the shell starts listening, so the hint can't push out the folder or archive it follows.
+    // Kept apart from destinations so the hint can't push out its target.
     private val defaultHint = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        // The splash stays until the settings are read, so the first frame has the right theme and the right start screen.
+        // Splash holds until settings load, so the first frame is right.
         splash.setKeepOnScreenCondition { settings.value == null }
         val data = DataGraph.get(this)
         lifecycleScope.launch { data.settings.settings.collect { settings.value = it } }
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent ?: return
-        // Reopened from Recents, the task brings back the intent that started it; the archive it named was opened then and may be extracted and gone by now.
+        // From Recents the old intent returns; its archive may be gone now.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent.getBooleanExtra(ExtractionService.EXTRA_OPEN_TASKS, false)) {
             val id = intent.getLongExtra(ExtractionService.EXTRA_TASK, -1).takeIf { it >= 0 }
@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
             if (UriResolver.isSharedPath(it)) destinations.tryEmit(AppRequest.OpenFolder(it))
             return
         }
-        // Read now: Android only reports the sender of a new intent while onNewIntent runs.
+        // Android only reports the sender while onNewIntent runs.
         val fromSelf = referrer?.host == packageName
         if (intent.action == DownloadManager.ACTION_VIEW_DOWNLOADS) {
             lifecycleScope.launch {
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (uri == null) {
-            // A folder type with no link to the folder: matched by type, but nothing to show.
+            // A folder type with no link: nothing to show.
             if (view && intent.type in UriResolver.FOLDER_TYPES) {
                 destinations.tryEmit(AppRequest.Message(getString(R.string.app_open_folder_failed)))
             }
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             if (view) {
-                // Another app asking to show a folder, by type or by a link that turns out to be one.
+                // Another app asking to show a folder.
                 val folder = withContext(Dispatchers.IO) { UriResolver.folderOf(this@MainActivity, uri) }
                 if (folder != null) {
                     settings.first { it != null }
@@ -144,14 +144,14 @@ class MainActivity : ComponentActivity() {
                     offerDefaultHint(intent, fromSelf)
                     return@launch
                 }
-                // A sender may give only the link; Android then matched on the provider's type, which the intent does not carry. A folder must not reach the archive copy.
+                // Type may be missing from the intent; a folder must not be copied.
                 val type = intent.type ?: withContext(Dispatchers.IO) { runCatching { contentResolver.getType(uri) }.getOrNull() }
                 if (type in UriResolver.FOLDER_TYPES) {
                     destinations.tryEmit(AppRequest.Message(getString(R.string.app_open_folder_failed)))
                     return@launch
                 }
             }
-            // Copying a shared stream can take a while; say so first. The lookup queries other apps' providers, which never happens on the main thread.
+            // Copying a stream takes time; the provider lookup stays off main.
             val direct = withContext(Dispatchers.IO) { UriResolver.pathOf(this@MainActivity, uri) }
             if (direct == null) destinations.tryEmit(AppRequest.Message(getString(R.string.app_open_copying)))
             when (val r = UriResolver.resolve(this@MainActivity, uri)) {
@@ -178,17 +178,17 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    // Android has no default file manager to ask for; it remembers a default per kind of file when the person taps Always. So the first time another app opens HatchZip without it being the default for what was opened, the shell explains how, once.
+    // Explains once how to make HatchZip the default for a file kind.
     private suspend fun offerDefaultHint(intent: Intent, fromSelf: Boolean) {
         val s = settings.first { it != null } ?: return
-        // During onboarding the hint would sit on top of the permission steps; it waits.
+        // Waits until onboarding is done.
         if (s.defaultAppHintShown || !s.onboardingDone) return
         if (fromSelf) return
         if (withContext(Dispatchers.IO) { opensByDefault(intent) }) return
         defaultHint.value = true
     }
 
-    // Whether Android sends what [intent] opened straight to HatchZip. Without a default it resolves to its own chooser; with another app's default, to that app.
+    // Whether Android sends this intent straight to HatchZip.
     private fun opensByDefault(intent: Intent): Boolean = runCatching {
         val probe = Intent(intent.action).setDataAndType(intent.data, intent.type)
         val info = if (Build.VERSION.SDK_INT >= 33) {

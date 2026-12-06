@@ -51,7 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
-// Segmented buttons stop fitting three labels on a phone somewhere past this font scale.
+// Past this font scale three segments stop fitting.
 private const val LARGE_FONT_SCALE = 1.5f
 
 private const val DISABLED_ALPHA = 0.38f
@@ -140,7 +140,7 @@ internal fun <T> ChoiceRow(
     }
 }
 
-// A short set of exclusive choices. At large font sizes the segments would cut their labels off, so the same choices turn into a radio list instead.
+// Exclusive choices; big fonts turn them into a radio list.
 @Composable
 internal fun <T> SegmentedRow(
     title: String,
@@ -232,7 +232,7 @@ internal fun SliderRow(
                 valueRange = 0f..positions.toFloat(),
                 steps = (positions - 1).coerceAtLeast(0),
                 enabled = enabled,
-                // Forty half-gigabyte stops drawn as dots crowd the track; the value is shown as text above, so the ticks are left out.
+                // Forty stops crowd the track, so ticks are left out.
                 colors = SliderDefaults.colors(
                     activeTickColor = Color.Transparent,
                     inactiveTickColor = Color.Transparent,

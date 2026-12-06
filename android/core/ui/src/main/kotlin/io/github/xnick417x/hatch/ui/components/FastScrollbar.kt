@@ -74,7 +74,7 @@ fun LazyListFastScrollbar(
             )
         }
     }
-    // The latest place the finger asked for; the list jumps there once a frame, skipping the steps in between, so it keeps up with a fast drag.
+    // Jumps once a frame to the latest finger position.
     var target by remember(state) { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(state) {
         snapshotFlow { target }.filterNotNull().collectLatest { (idx, offset) -> state.scrollToItem(idx, offset) }
@@ -214,9 +214,9 @@ private fun FastScrollbarOverlay(
             .onSizeChanged { trackHeightPx = it.height },
         contentAlignment = Alignment.TopEnd,
     ) {
-        // Only the thumb takes touches, and only while it shows: a full-height strip here caught taps meant for the rows' menu buttons along the edge.
+        // Only the visible thumb takes touches, so row menus stay tappable.
         val grabSlopPx = with(density) { 12.dp.toPx() }.roundToInt()
-        // Where the grab area was last placed in the track; a touch's position plus this is where the finger is on the track, however the area moves under it.
+        // Last grab area position, to find the finger on the track.
         val grabTop = remember { IntArray(1) }
         val currentFraction by rememberUpdatedState(activeFraction)
     val dragTo by rememberUpdatedState(onDragFraction)
@@ -233,13 +233,13 @@ private fun FastScrollbarOverlay(
                         Modifier.pointerInput(metrics.totalItems, usableTrackPx, thumbHeightPx) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                // The finger keeps its spot on the thumb, so the list doesn't jump when it is grabbed.
+                                // The finger keeps its spot on the thumb, so nothing jumps.
                                 val grip = (grabTop[0] + down.position.y) - currentFraction * usableTrackPx
                                 dragFraction = currentFraction
                                 dragging = true
                                 visible = true
                                 down.consume()
-                                // Ended even when the list changes mid-drag and this gesture is restarted, so the thumb never stays grabbed.
+                                // Ends even if the list changes mid-drag, so it never sticks.
                                 try {
                                     do {
                                         val event = awaitPointerEvent()

@@ -113,7 +113,7 @@ fun LicensesContent(
     modifier: Modifier = Modifier,
 ) {
     val selected = state.selected
-    // On a phone the license text replaces the list, so back returns to the list first.
+    // On a phone the text replaces the list; back returns to it.
     val showingDetailAlone = layout.isCompact && selected != null
     BackHandler(enabled = showingDetailAlone, onBack = onClose)
 
@@ -227,7 +227,7 @@ private fun LicenseDetail(
             action = { Button(onClick = onRetry) { Text(stringResource(R.string.settings_retry)) } },
         )
         is LicenseDocument.Loaded -> Box(modifier, contentAlignment = Alignment.TopCenter) {
-            // Keyed so a different entry starts at the top instead of the old scroll offset.
+            // Keyed so a new entry starts at the top.
             key(entry.id) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),

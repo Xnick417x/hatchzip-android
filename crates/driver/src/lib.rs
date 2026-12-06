@@ -214,7 +214,7 @@ fn open(
         &counters.reading,
         secret.ask,
     );
-    // Extraction reads through the same counter; what follows the open is not part of it.
+    // Extraction reads through the same counter.
     counters.reading.reset();
     let (state, used) = opened?;
     if let Some(p) = used
@@ -250,11 +250,11 @@ fn extract(
     } = choices;
     send(Update::Checking);
     let (primary, paths) = session::locate(archive)?;
-    // Refused before the writable open, which would finish a truncation the last run left pending.
+    // Refused before the writable open finishes a pending cut.
     if keep_archive && paths.exists() {
         session::keeps_archive(&Journal::load(&paths)?.0, true)?;
     }
-    // "Extract here" starts in the archive-named folder and moves beside the archive once its contents allow.
+    // Extract here starts in the named folder, then moves beside.
     let output = if here {
         Output::Default
     } else {
@@ -342,7 +342,7 @@ fn extract(
         block,
     });
 
-    // What the journal holds: work after the last commit is redone on resume, so a pause shows only this.
+    // The journal's progress: a pause shows only this.
     let saved = Arc::new(AtomicU64::new(counters.done.load(Ordering::Relaxed)));
     let (c1, c2, s2) = (counters.clone(), counters.clone(), saved.clone());
     let run = Run {
@@ -540,7 +540,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let archive = make_zip(dir.path(), None);
         let counters = Arc::new(Counters::default());
-        // Paused before the first batch: the journal exists, so the archive counts as half extracted.
+        // Paused before the first batch, but the journal exists.
         let request = extract(&archive, Some(dir.path().join("out")), false);
         counters.stop.store(true, Ordering::Relaxed);
         collect(&request, &counters);
@@ -750,7 +750,7 @@ mod tests {
         );
         assert!(dir.path().join("data/file19.bin").exists());
 
-        // Asked again once every file would land on an existing one, with the real count; no changes nothing.
+        // Asked again with the real count; no changes nothing.
         std::fs::write(dir.path().join("data/file3.bin"), b"old").unwrap();
         let again = make_zip(dir.path(), None);
         let request = extract(&again, Some(dir.path().to_path_buf()), false);

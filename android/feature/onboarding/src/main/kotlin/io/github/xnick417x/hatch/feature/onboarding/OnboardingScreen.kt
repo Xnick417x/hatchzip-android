@@ -72,7 +72,7 @@ import io.github.xnick417x.hatch.ui.components.rememberWindowLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// The first-run introduction. Start and Skip both remember it was seen, then call [onDone].
+// First-run intro; Start and Skip both mark it seen.
 @Composable
 fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val app = LocalContext.current.applicationContext
@@ -123,14 +123,14 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     )
 }
 
-// Whether the system will no longer show the notification dialog. It is only judged while this screen is in front: during the dialog the activity is paused, and judging then would flash the "turned off" text behind it.
+// Judged only in front, so no wrong text flashes.
 @Composable
 private fun rememberNotificationsBlocked(granted: Boolean, asked: Boolean, requests: Int): Boolean {
     if (Build.VERSION.SDK_INT < NOTIFICATION_PERMISSION_SDK) return false
     val activity = LocalActivity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var blocked by remember { mutableStateOf(false) }
-    // The very first request always shows the dialog, so the quick look below would only catch the moment before it appears and flash the wrong text.
+    // The first request always shows the dialog.
     val askedBefore = remember { asked }
     fun judge() {
         val context = activity ?: return
@@ -140,7 +140,7 @@ private fun rememberNotificationsBlocked(granted: Boolean, asked: Boolean, reque
         blocked = notificationsBlocked(nowGranted, asked, rationale)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { judge() }
-    // A permission refused for good gets no dialog and so no pause and resume; look again shortly after the request in case nothing appeared.
+    // Refused for good shows nothing; look again shortly after.
     LaunchedEffect(requests) {
         if (requests == 0 || (requests == 1 && !askedBefore)) return@LaunchedEffect
         delay(REQUEST_SETTLE_MS)
@@ -179,7 +179,7 @@ internal fun OnboardingContent(
     val current = pages[pagerState.currentPage.coerceIn(0, pages.lastIndex)]
     val isLast = pagerState.currentPage >= pages.lastIndex
     val canGoOn = canAdvance(current, access.storageGranted, state.storageDeferred)
-    // The settled page, not the current one, decides swiping: the current page flips halfway through a drag, and turning scrolling off mid-drag would strand the pager between two pages.
+    // The settled page decides swiping, so drags don't strand.
     val settled = pages[pagerState.settledPage.coerceIn(0, pages.lastIndex)]
     val swipeable = canAdvance(settled, access.storageGranted, state.storageDeferred)
 
@@ -187,7 +187,7 @@ internal fun OnboardingContent(
         scope.launch { pagerState.animateScrollToPage(index.coerceIn(0, pages.lastIndex)) }
     }
 
-    // Back steps through the pages; on the first page it leaves the screen as usual.
+    // Back steps through pages; on the first it leaves.
     BackHandler(enabled = pagerState.currentPage > 0) { goTo(pagerState.currentPage - 1) }
 
     val actions = remember(onAllowStorage, onDeferStorage, onAllowNotifications, onOpenNotificationSettings) {
@@ -237,7 +237,7 @@ internal fun OnboardingContent(
     }
 }
 
-// Back, the page dots and Next. Not a BottomAppBar: its fixed height clips the buttons at large font sizes. The insets padding only adds what nothing above this screen has consumed yet, the same way the Material bars do it.
+// Back, dots and Next; not a BottomAppBar, which clips text.
 @Composable
 private fun Controls(
     index: Int,
@@ -254,7 +254,7 @@ private fun Controls(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             contentAlignment = Alignment.Center,
         ) {
-            // With large text the two buttons need the whole width, so the dots move to a line of their own instead of squeezing the labels.
+            // Big text gives the buttons the full width; dots move down.
             val stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
             Column(
                 Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

@@ -26,14 +26,14 @@ data class ConflictUi(
     val applyToAll: Boolean,
 )
 
-// The first operation waiting on a conflict; the rest wait their turn, as the operations run one at a time.
+// The first operation in conflict; the rest wait their turn.
 fun waitingConflict(operations: List<OperationState>): Pair<Long, Conflict>? =
     operations.firstNotNullOfOrNull { op ->
         op.conflict?.takeIf { op.status == OperationStatus.WAITING }?.let { op.id to it }
     }
 
 class ConflictViewModel(private val operations: OperationsRepository) : ViewModel() {
-    // Reset for each new conflict, so one "do this for all" never carries over to another operation.
+    // Reset per conflict, so "for all" never carries over.
     private val applyToAll = MutableStateFlow<Pair<Pair<Long, Conflict>, Boolean>?>(null)
 
     private val waiting = operations.operations.map(::waitingConflict).distinctUntilChanged()
@@ -51,7 +51,7 @@ class ConflictViewModel(private val operations: OperationsRepository) : ViewMode
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    // The conflict for [operationId] if it is still the one waiting, so a stale tap never answers another one.
+    // The conflict for this id only if still waiting.
     private fun waitingFor(operationId: Long): Pair<Long, Conflict>? =
         waitingConflict(operations.operations.value)?.takeIf { it.first == operationId }
 

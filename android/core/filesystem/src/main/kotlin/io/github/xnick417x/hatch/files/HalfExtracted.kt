@@ -9,12 +9,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-// Finds archives halfway through an extraction in place. Such an archive is truncated, and its index lives in the progress files beside it, which only work at the archive's own path, so it may not be moved, renamed or copied apart from them.
+// Finds half-extracted archives, which must stay with their files.
 object HalfExtracted {
     private const val JOURNAL = ".hatchzip"
     private const val TAIL = ".hatchzip-tail"
 
-    // Whether [file] is part of an archive halfway through an extraction: its first volume, with the journal beside it, or any other volume of that set.
+    // Whether file is part of a half-extracted set.
     fun isArchive(file: File): Boolean {
         if (!file.isFile) return false
         if (File(Archives.journalOf(file.path)).exists()) return true
@@ -26,10 +26,10 @@ object HalfExtracted {
         }
     }
 
-    // Whether [file] carries its set's journal, so moving it to the trash takes the journal along.
+    // Whether file holds its set's journal, so trash takes it too.
     fun carriesJournal(file: File): Boolean = File(Archives.journalOf(file.path)).exists()
 
-    // Whether [name] belongs to the archive whose first volume is [primary]: the archive, its progress files, or another volume named the way that format names them. Matching on the naming scheme rather than a shared stem keeps `game.zip` apart from `game.7z.001`.
+    // Whether name belongs to the archive at primary, by naming scheme.
     fun inSet(primary: String, name: String): Boolean {
         if (name.equals(primary, ignoreCase = true)) return true
         if (name.equals(primary + JOURNAL, ignoreCase = true) || name.equals(primary + TAIL, ignoreCase = true)) return true
@@ -42,7 +42,7 @@ object HalfExtracted {
         return false
     }
 
-    // Whether a journal that still matters is anywhere inside [dir]. Looks at up to [limit] entries, and answers yes when it can't finish, which errs on the side of refusing.
+    // Whether a live journal is inside dir; unsure answers yes.
     fun within(dir: File, limit: Int = 50_000): Boolean {
         var seen = 0
         val queue = ArrayDeque<File>()
@@ -58,7 +58,7 @@ object HalfExtracted {
         return false
     }
 
-    // A journal matters while its archive is there, and also when the archive is gone but the run is not finished: the saved tail is then the only way back to the rest, if the archive is put back. Only a finished run's leftovers guard nothing.
+    // A journal matters while its run is unfinished, archive or not.
     private fun matters(journal: File): Boolean {
         if (File(journal.parentFile, journal.name.removeSuffix(JOURNAL)).exists()) return true
         val record = runCatching { Json.parseToJsonElement(journal.readText()).jsonObject }.getOrNull() ?: return true

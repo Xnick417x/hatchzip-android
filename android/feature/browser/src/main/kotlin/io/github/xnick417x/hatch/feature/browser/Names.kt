@@ -6,7 +6,7 @@ import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.Volume
 import java.util.Locale
 
-// Pure rules about paths and names. They live outside the ViewModel so they can be tested on the JVM without any fake.
+// Pure path and name rules, testable on the JVM.
 
 // True when [path] is [folder] itself or anything below it.
 internal fun isSameOrInside(path: String, folder: String): Boolean {
@@ -15,7 +15,7 @@ internal fun isSameOrInside(path: String, folder: String): Boolean {
     return path.startsWith(prefix)
 }
 
-// Android paths always use "/", so these work on strings rather than java.io.File, which would also turn them into backslashes when the tests run on Windows.
+// Strings with "/", not java.io.File, so Windows tests agree.
 
 internal fun parentOf(path: String): String? {
     val trimmed = path.trimEnd('/')
@@ -33,17 +33,17 @@ internal fun childOf(parent: String, name: String): String = if (parent.endsWith
 
 private val otherAppsData = Regex(".*/Android/(data|obb)(/.*)?$")
 
-// Another app's private folders, which no app may read or write on Android 11 and later.
+// Other apps' private folders, closed since Android 11.
 internal fun isOtherAppsData(path: String): Boolean = otherAppsData.matches(path)
 
-// The top a pane can go up to: the volume's root, or the device root for system folders.
+// The top a pane can go up to.
 internal fun rootOf(volume: Volume?): String = volume?.path ?: "/"
 
-// "photo.jpg" gives "photo"; folders and names starting with a dot keep their whole name.
+// "photo.jpg" gives "photo"; dot names keep their whole name.
 internal fun stemOf(name: String, isDirectory: Boolean): String {
     if (isDirectory) return name
     val lower = name.lowercase(Locale.ROOT)
-    // A double extension belongs together; "logs.tar.gz" should not become "logs.tar.zip".
+    // Double extensions stay together: "logs.tar.gz".
     for (ending in listOf(".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar.lz4")) {
         if (lower.endsWith(ending) && name.length > ending.length) return name.dropLast(ending.length)
     }
@@ -78,7 +78,7 @@ private val archiveFolderSuffixes = listOf(
 
 private val streamLayerSuffixes = listOf(".xz", ".gz", ".bz2", ".zst", ".lz4")
 
-// Folder name for "Extract to folder", stripping split-volume and archive extensions cleanly.
+// Folder name for Extract to folder, without archive extensions.
 internal fun archiveFolderName(fileName: String): String {
     var base = fileName
     val lastDot = base.lastIndexOf('.')
@@ -127,7 +127,7 @@ internal fun withArchiveExtension(name: String, format: ArchiveFormat): String {
     return if (trimmed.lowercase(Locale.ROOT).endsWith(ext)) trimmed else "$trimmed$ext"
 }
 
-// Replaces an existing known archive extension when switching formats in the compress dialog.
+// Swaps a known archive extension when the format changes.
 internal fun swapArchiveExtension(name: String, format: ArchiveFormat): String {
     val trimmed = name.trim()
     val lower = trimmed.lowercase(Locale.ROOT)
@@ -139,7 +139,7 @@ internal fun swapArchiveExtension(name: String, format: ArchiveFormat): String {
     return "$base${format.extension}"
 }
 
-// Picks the archive filename when switching formats, keeping the full source name for single-file streams like .tar -> .tar.xz.
+// Archive name on a format switch; single streams keep .tar.
 internal fun archiveNameForFormat(
     currentName: String,
     previousFormat: ArchiveFormat,
@@ -171,7 +171,7 @@ private fun defaultArchiveNameForSingle(sourceName: String, format: ArchiveForma
     return "$base${format.extension}"
 }
 
-// The name offered when compressing: one item is named after itself, several after the folder they are in. [fallback] covers the device root, which has no name of its own.
+// The compress name: the item, or the folder for several.
 internal fun defaultZipName(
     selected: List<Pair<String, Boolean>>,
     folderName: String,
@@ -185,7 +185,7 @@ internal fun defaultZipName(
     return withZipExtension(stem)
 }
 
-// [name] if nothing in [existing] has it, otherwise "name (2).ext", "name (3).ext" and so on. Shared storage ignores case, so neither does this.
+// name, else "name (2).ext" and on; case is ignored.
 internal fun uniqueName(name: String, existing: Set<String>, isDirectory: Boolean = false): String {
     val taken = existing.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
     if (name.lowercase(Locale.ROOT) !in taken) return name
@@ -204,7 +204,7 @@ internal sealed interface PasteProblem {
     // A folder can't go inside itself or one of its own subfolders.
     data class IntoItself(val name: String) : PasteProblem
 
-    // Moving things to the folder they are already in does nothing. [count] picks the wording.
+    // Moving into the same folder does nothing.
     data class SameFolder(val count: Int) : PasteProblem
 }
 

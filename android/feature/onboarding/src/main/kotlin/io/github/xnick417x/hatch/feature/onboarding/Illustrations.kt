@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-// A large icon on a tinted disc; vectors only, so it stays sharp at every size. Purely decorative: the page title next to it already says the same thing.
+// A large decorative icon on a tinted disc.
 @Composable
 internal fun IconIllustration(
     icon: ImageVector,
@@ -54,7 +54,7 @@ internal fun IconIllustration(
     }
 }
 
-// The idea of the app in one picture: as the archive bar empties, the output bar fills by the same amount, so the total space taken never grows much.
+// As the archive bar empties, the output bar fills.
 @Composable
 internal fun HatchBarsIllustration(description: String, archiveLabel: String, outputLabel: String, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "hatch")

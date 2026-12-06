@@ -123,12 +123,12 @@ internal const val ANDROID_REPO_URL = "https://github.com/Xnick417x/hatchzip-and
 internal const val WEBSITE_URL = "https://hatchzip.dev"
 internal const val SOURCE_URL = "https://github.com/xevrion/hatchzip"
 
-// Where the permissions stand, read by the stateful wrapper so the content stays testable.
+// Permission state, read by the wrapper for testability.
 @Immutable
 data class PermissionState(
     val allFiles: Boolean,
     val notifications: Boolean,
-    // Android only shows its own prompt on 13 and later; elsewhere the answer lives in system settings.
+    // Android 13+ shows its own prompt; else system settings.
     val canPromptNotifications: Boolean,
 )
 
@@ -211,12 +211,12 @@ fun SettingsScreen(
     val allFiles = rememberAllFilesAccess()
     val requestAllFiles = rememberRequestAllFilesAccess()
     val (notificationsGranted, requestNotifications) = rememberNotificationPermission()
-    // The runtime permission can be granted while the user turned notifications off for the app, so both count.
+    // Both the permission and app notification switch count.
     var notificationsEnabled by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
-    // After a refusal Android may not show its prompt again, so the second tap goes to system settings.
+    // After a refusal the second tap goes to system settings.
     var askedNotifications by rememberSaveable { mutableStateOf(false) }
     val permissions = PermissionState(
         allFiles = allFiles,
@@ -282,7 +282,7 @@ fun SettingsScreen(
 }
 
 private suspend fun readAbout(context: Context): AboutInfo = withContext(Dispatchers.Default) {
-    // The app builds the graph at startup, so this normally returns the existing one.
+    // The app builds the graph at startup, so this reuses it.
     val engine = EngineGraph.get(context)
     AboutInfo(
         appVersion = appVersion(context),
@@ -314,7 +314,7 @@ fun SettingsContent(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    // A phone on its side has little height, so the bar slides away while scrolling.
+    // Landscape phones hide the bar while scrolling.
     val scrollBehavior = if (layout.isShortLandscape) {
         TopAppBarDefaults.enterAlwaysScrollBehavior()
     } else {
@@ -401,7 +401,7 @@ private fun TwoPane(
         }
         VerticalDivider()
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-            // A fresh scroll position per category, so switching never lands halfway down another list.
+            // A fresh scroll position per category.
             key(state.category) {
                 Column(
                     Modifier
@@ -495,7 +495,7 @@ private fun AppearanceSection(state: SettingsUiState, actions: SettingsActions, 
             icon = Icons.Outlined.DarkMode,
         )
         if (dynamicColorAvailable) {
-            // High contrast replaces wallpaper colors in the theme, so the switch says why it has no effect.
+            // High contrast overrides wallpaper colors; say why.
             SwitchRow(
                 title = stringResource(R.string.settings_dynamic_color),
                 summary = stringResource(
@@ -591,7 +591,7 @@ private fun ExtractionSection(state: SettingsUiState, actions: SettingsActions) 
             onCheckedChange = actions.setOpenWhenDone,
             icon = Icons.Outlined.FolderOpen,
         )
-        // The extract screen's "Remember these choices"; tapping clears it, so every archive asks fresh again.
+        // Clears "Remember these choices", so archives ask again.
         val remembered = s.extractDestination
         LinkRow(
             title = stringResource(R.string.settings_extract_remembered),
@@ -701,7 +701,7 @@ private fun FilesSection(state: SettingsUiState, actions: SettingsActions) {
             icon = Icons.Outlined.History,
             enabled = s.useTrash,
         )
-        // Still offered with the trash off: things deleted earlier can be waiting there.
+        // Still offered with trash off: old items may wait there.
         LinkRow(
             title = stringResource(R.string.settings_open_trash),
             onClick = actions.openTrash,
@@ -786,7 +786,7 @@ private fun AboutSection(state: SettingsUiState, actions: SettingsActions) {
             },
             icon = Icons.Outlined.Memory,
         )
-        // Without a loaded engine there is no way to know, so the row stays out rather than guessing.
+        // Without the engine it can't be known, so the row hides.
         if (about != null && about.engineAvailable) {
             InfoRow(
                 title = stringResource(R.string.settings_rar_support),

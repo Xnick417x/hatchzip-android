@@ -1,4 +1,4 @@
-// Writing an archive straight into numbered parts (name.zip.001, .002, ...), the layout 7-Zip makes and HatchZip extracts.
+// Writes an archive straight into numbered parts, 7-Zip style.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 // The smallest part size accepted, so a slip can't make thousands of files.
 pub const MIN_PART: u64 = 64 * 1024;
 
-// One file seen as a run of parts of `size` bytes each; only the last may be shorter.
+// One file as a run of equal parts; only the last is shorter.
 pub struct PartWriter {
     base: PathBuf,
     size: u64,
@@ -17,7 +17,7 @@ pub struct PartWriter {
     pos: u64,
 }
 
-// Part `index` (from 0) of the temporary output: the base name itself, then base.002 and on.
+// Temp part index: the base itself, then base.002 and on.
 pub fn part_path(base: &Path, index: usize) -> PathBuf {
     if index == 0 {
         return base.to_path_buf();
@@ -35,7 +35,7 @@ pub fn final_part(output: &Path, index: usize) -> PathBuf {
 }
 
 impl PartWriter {
-    // Starts the output at `base`, split every `split` bytes when given, after clearing parts a stopped run left.
+    // Starts the output, split if asked, clearing old parts.
     pub fn create(base: &Path, split: Option<u64>) -> io::Result<Self> {
         remove_parts(base, 1);
         let first = File::create(base)?;
@@ -113,7 +113,7 @@ pub fn remove_parts(base: &Path, from: usize) {
     }
 }
 
-// Gives the finished output its name: one part keeps the plain name, more become output.001 and on, and leftover parts of an older set are removed.
+// Names the output: one part plain, more as .001 and on.
 pub fn finish(base: &Path, output: &Path) -> Result<PathBuf> {
     let parts = parts_of(base);
     if parts.len() <= 1 {

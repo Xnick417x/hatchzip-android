@@ -10,7 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
 
-// "All files access", which in-place extraction needs: it shrinks the archive file itself.
+// All files access, which in-place extraction needs.
 object StorageAccess {
     fun hasAllFilesAccess(): Boolean = Environment.isExternalStorageManager()
 
@@ -30,9 +30,9 @@ class FileOpener(private val context: Context) {
 
     fun uriFor(path: String): Uri = FileProvider.getUriForFile(context, authority, File(path))
 
-    // Opens with the default app; routes APK installs through Android's unknown-sources gate when needed.
+    // Opens with the default app; APKs go through the install gate.
     fun open(path: String, mimeType: String = mimeTypeOf(File(path).name)): Boolean {
-        // A path Hatch can't hand out (outside storage and cache) gets "no app" instead of a crash.
+        // A path Hatch can't share gets "no app" instead of a crash.
         val uri = runCatching { uriFor(path) }.getOrElse { return false }
         if (mimeType.equals(APK_MIME, ignoreCase = true)) return installApk(uri)
         val intent = Intent(Intent.ACTION_VIEW)
@@ -41,9 +41,9 @@ class FileOpener(private val context: Context) {
         return start(intent) || start(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    // Always asks which app, as "Open with" does; falls back to */* if no app handles the exact MIME type.
+    // Always asks which app; falls back to */* for unknown types.
     fun openWith(path: String, mimeType: String = mimeTypeOf(File(path).name), title: CharSequence? = null): Boolean {
-        // A path Hatch can't hand out (outside storage and cache) gets "no app" instead of a crash.
+        // A path Hatch can't share gets "no app" instead of a crash.
         val uri = runCatching { uriFor(path) }.getOrElse { return false }
         if (mimeType.equals(APK_MIME, ignoreCase = true) && !context.packageManager.canRequestPackageInstalls()) {
             return openUnknownSourcesSettings()

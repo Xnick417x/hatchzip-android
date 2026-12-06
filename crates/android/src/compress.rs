@@ -94,7 +94,7 @@ fn state_for(id: i64) -> Arc<CompressState> {
         })
 }
 
-// Never ErrorKind::Interrupted: std::io::copy, read_exact and the tar/7z/xz readers retry on it forever, which froze cancelled tasks.
+// Never Interrupted: io::copy retries that forever.
 fn cancelled() -> io::Error {
     io::Error::other("Cancelled")
 }
@@ -692,7 +692,7 @@ fn extract_stream_reader<'a>(
     let mut n = read_up_to(&mut *stream, &mut head)?;
     head.truncate(n);
 
-    // Unwrap nested stream compression layers (e.g. .tar.xz.gz) up to 3 levels deep.
+    // Unwraps nested stream layers, up to three deep.
     for _ in 0..3 {
         if let Some(inner_codec) = detect_stream_magic(&head) {
             let chained: Box<dyn Read + 'a> = Box::new(Cursor::new(head).chain(stream));
@@ -784,7 +784,7 @@ impl<R: Read> Read for CounterReader<R> {
     }
 }
 
-// Fallback streaming extractor for compressed tars that hatchzip-core refuses (e.g. SHA-256 or multi-stream xz).
+// Streams compressed tars the engine refuses.
 pub fn extract_compressed_tar_fallback(
     archive: &Path,
     out_dir: &Path,
@@ -818,7 +818,7 @@ pub fn extract_compressed_tar_fallback(
 mod tests {
     use super::*;
 
-    // io::copy retries ErrorKind::Interrupted forever, so a stopped reader must surface a different kind or cancel hangs.
+    // A stopped reader must not report Interrupted, or cancel hangs.
     #[test]
     fn stopped_reader_ends_io_copy() {
         let (tx, rx) = std::sync::mpsc::channel();
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(compress_run(&base_req, id2).is_err());
         op_free(id2);
 
-        // With overwrite: true, even compressing dup.zip over dup.zip succeeds atomically.
+        // With overwrite, compressing dup.zip over itself still works.
         let overwrite_req = serde_json::json!({
             "sources": [zip_out.to_string_lossy()],
             "output": zip_out.to_string_lossy(),

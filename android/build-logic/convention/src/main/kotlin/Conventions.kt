@@ -50,7 +50,7 @@ private fun Project.composeOptIns() {
 
 private fun Project.testDependencies() {
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-        // Robolectric's API 36 runtime reaches into java.base, which newer JDKs keep closed.
+        // Robolectric's API 36 runtime needs java.base opened.
         jvmArgs(
             "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
             "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
@@ -84,7 +84,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 targetCompatibility = JavaVersion.VERSION_17
             }
             testOptions {
-                // Robolectric runs at the test target SDK, which would otherwise be the compile SDK; it has no Android 37 runtime that Espresso works on yet.
+                // Robolectric has no Android 37 runtime yet, so pin the SDK.
                 targetSdk = libs.version("targetSdk").toInt()
                 unitTests {
                     isIncludeAndroidResources = true

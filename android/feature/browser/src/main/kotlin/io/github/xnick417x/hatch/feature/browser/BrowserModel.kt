@@ -32,7 +32,7 @@ internal data class BrowserUiState(
     val items: List<FileItem> = emptyList(),
     val refreshing: Boolean = false,
     val selection: Set<String> = emptySet(),
-    // Paths an extraction or operation holds, which must not be moved or deleted now.
+    // Paths a task holds, which can't be moved or deleted now.
     val busy: Set<String> = emptySet(),
     val settings: Settings = Settings(),
     val clip: ClipContent? = null,
@@ -58,7 +58,7 @@ internal data class BrowserUiState(
 }
 
 internal sealed interface BrowserDialog {
-    // [suggested] is free in the folder, so the dialog can be confirmed as it opens.
+    // A free suggested name, so the dialog can confirm at once.
     data class NewItem(val folder: Boolean, val suggested: String) : BrowserDialog
     data class Rename(val item: FileItem) : BrowserDialog
     data class Compress(
@@ -92,7 +92,7 @@ internal sealed interface BrowserDialog {
     ) : BrowserDialog
     data class PickExtractDestination(val archives: List<String>, val start: String) : BrowserDialog
 
-    // [bytes] is counted in the background for a permanent delete; [counting] stays true until every folder is walked.
+    // Bytes counted in the background for a permanent delete.
     data class Delete(
         val paths: List<String>,
         val toTrash: Boolean,
@@ -150,7 +150,7 @@ internal fun touches(op: FileOperation, folder: String): Boolean = when (op) {
     is FileOperation.ExtractExtra -> op.outputDir == folder || parentOf(op.archivePath) == folder
 }
 
-// Something to tell the person in a snackbar. The screen turns it into text from resources; the ViewModel never holds strings.
+// A snackbar message; the screen turns it into text.
 internal sealed interface BrowserMessage {
     // No app takes this type; the action offers every app.
     data class NoAppToOpen(val path: String) : BrowserMessage
@@ -162,7 +162,7 @@ internal sealed interface BrowserMessage {
     // "Show" opens the folder holding it.
     data class Compressed(val zipPath: String) : BrowserMessage
 
-    // An extraction this pane started finished; "Open" goes into [folder], "Show" points it out in its parent.
+    // An extraction finished; Open goes in, Show points it out.
     data class Extracted(val folder: String) : BrowserMessage
 
     // Some items failed while the rest went on; "Details" lists them.

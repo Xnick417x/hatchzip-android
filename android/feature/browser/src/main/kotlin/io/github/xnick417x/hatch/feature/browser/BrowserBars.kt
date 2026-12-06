@@ -81,7 +81,7 @@ import io.github.xnick417x.hatch.files.SortOrder
 import io.github.xnick417x.hatch.ui.components.Breadcrumbs
 import io.github.xnick417x.hatch.ui.components.crumbs
 
-// The folder's title: the volume's label at its root, the device for "/", the name elsewhere.
+// Title: volume label at root, the device for "/", else the name.
 @Composable
 internal fun folderTitle(state: BrowserUiState): String = when {
     state.isVolumeRoot -> state.volume?.label.orEmpty()
@@ -153,7 +153,7 @@ internal fun PaneTopBar(
                 colors = colors,
                 windowInsets = barInsets,
                 title = {
-                    // A phone on its side has little height, so the path takes the title's place instead of a row of its own.
+                    // Landscape phones show the path in place of the title.
                     if (shortHeight) {
                         Breadcrumbs(segments = segments, onClick = { onEvent(PaneEvent.Navigate(it)) })
                     } else if (onSwitchLocation != null) {
@@ -463,7 +463,7 @@ internal fun ViewModeMenu(
     }
 }
 
-// The sort button for every browser: phone, App Storage and servers share one sort order.
+// One sort button shared by phone, App Storage and servers.
 @Composable
 internal fun SortOrderButton(sort: SortOrder, onChange: (SortOrder) -> Unit, compact: Boolean = false) {
     var open by remember { mutableStateOf(false) }
@@ -527,7 +527,7 @@ private fun MenuLabel(text: String) {
     )
 }
 
-// One option of a group where exactly one is on; TalkBack reads it as a radio button, selected or not.
+// A radio option; TalkBack reads it as a radio button.
 @Composable
 private fun CheckedItem(text: String, checked: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
@@ -544,7 +544,7 @@ private fun CheckedItem(text: String, checked: Boolean, onClick: () -> Unit) {
     )
 }
 
-// An on or off option. The whole row carries the checkbox state for TalkBack; the checkbox itself is only drawn, so it isn't a second focus stop.
+// A checkbox row; the whole row carries the state for TalkBack.
 @Composable
 private fun CheckboxItem(
     text: String,
@@ -596,7 +596,7 @@ private fun SelectionTopBar(
     )
 }
 
-// The selection's buttons and overflow, in the top bar on wide panes and the bottom bar otherwise.
+// Selection buttons: top bar on wide panes, else the bottom bar.
 @Composable
 private fun SelectionActions(
     state: BrowserUiState,
@@ -724,7 +724,7 @@ internal fun PaneBottom(
 
 @Composable
 internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit, compactPane: Boolean = false) {
-    // Loading keeps the buttons: readOnly still holds the last listed folder's answer, so quick in and out of folders doesn't blink them away and back.
+    // Buttons stay while loading, so quick hops don't blink them.
     if (state.selecting || state.content is FolderContent.Failed) return
     val clip = state.clip
     if (clip != null) {
@@ -742,7 +742,7 @@ internal fun PaneFab(state: BrowserUiState, onEvent: (PaneEvent) -> Unit, compac
                 onClick = { onEvent(PaneEvent.Paste) },
                 icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
                 text = { Text(label) },
-                // The button's animated text is not read out by accessibility services on its own, as checked with a UI Automator dump on Android 16, so it carries a label.
+                // Animated text isn't read out, so the button carries a label.
                 modifier = Modifier.semantics { contentDescription = label },
             )
         }

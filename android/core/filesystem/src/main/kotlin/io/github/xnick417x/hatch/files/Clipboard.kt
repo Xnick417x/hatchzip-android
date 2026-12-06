@@ -28,7 +28,7 @@ data class ClipContent(
         }
 }
 
-// Process-wide file clipboard surviving navigation across local, app, and network storages.
+// File clipboard for the whole app, across all storage kinds.
 class Clipboard {
     private val _content = MutableStateFlow<ClipContent?>(null)
     val content: StateFlow<ClipContent?> = _content.asStateFlow()
@@ -82,12 +82,12 @@ class Clipboard {
         _content.value = null
     }
 
-    // Clears a cut clipboard once pasted while keeping copied items available for reuse.
+    // Clears a cut after pasting; copied items stay for reuse.
     fun pasted() {
         if (_content.value?.mode == ClipMode.CUT) clear()
     }
 
-    // Drops local paths that no longer exist on disk while preserving SAF clipboard entries.
+    // Drops local paths that no longer exist; keeps App Storage ones.
     fun prune() {
         val c = _content.value ?: return
         if (c.source !is ClipSource.Local) return

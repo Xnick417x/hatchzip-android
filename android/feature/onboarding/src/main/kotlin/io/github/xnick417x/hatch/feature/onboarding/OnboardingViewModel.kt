@@ -17,11 +17,11 @@ import kotlinx.coroutines.launch
 data class OnboardingUiState(
     val pages: List<OnboardingPage>,
     val formats: List<FormatLabel>,
-    // False when the native engine failed to load; extraction is then off everywhere.
+    // False when the engine failed to load; extraction is off.
     val engineAvailable: Boolean,
     // The person chose "Not now" for All files access and has seen what that costs.
     val storageDeferred: Boolean = false,
-    // The notification request was made at least once, so a refusal can be told apart from "not asked yet".
+    // Asked at least once, so a refusal differs from "not asked".
     val notificationsAsked: Boolean = false,
     // Saving the finished flag is in flight; buttons stay disabled so it runs once.
     val finishing: Boolean = false,
@@ -73,7 +73,7 @@ class OnboardingViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // A settings file that cannot be written must not trap the person on this screen; the worst case is seeing the introduction again.
+                // An unwritable settings file must not trap the person here.
             }
             _effects.send(OnboardingEffect.Done)
         }

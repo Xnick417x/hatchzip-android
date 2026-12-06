@@ -30,7 +30,7 @@ data class AppStorageUsage(
     val totalBytes: Long,
 )
 
-// Represents an app exposing local storage through Android's DocumentsProvider API.
+// An app exposing storage through Android's DocumentsProvider.
 data class AppStorageProvider(
     val id: String,
     val label: String,
@@ -65,7 +65,7 @@ data class SafItem(
     val kind: FileKind,
 )
 
-// Where a document from an App Storage location really is on the phone, for providers whose document IDs say so; null when it can't be known, never a guess.
+// Real phone path of an App Storage document; null if unknown.
 object SafRealPath {
     private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
     private const val TERMUX = "com.termux.documents"
@@ -77,7 +77,7 @@ object SafRealPath {
             // Termux names every document by its absolute path inside its own home.
             TERMUX -> documentId.takeIf { it.startsWith("/") }
             EXTERNAL_STORAGE -> externalStoragePath(documentId)
-            // Other apps: only an ID that is an absolute path, and one that is there or inside an app's own data folder, which Hatch can't look into.
+            // Other apps: only an absolute-path ID that exists or is in app data.
             else -> documentId.takeIf { id ->
                 id.startsWith("/") && !id.contains("/../") && (exists(id) || appDataFolder.matches(id))
             }
@@ -86,7 +86,7 @@ object SafRealPath {
 
     private val appDataFolder = Regex("^/data/(data|user/\\d+)/[A-Za-z0-9_.]+(/.*)?$")
 
-    // "primary:Download/a.txt" is on internal storage, "1A2B-3C4D:Music" on that SD card or USB drive.
+    // "primary:" is internal storage; "1A2B-3C4D:" is that SD or USB.
     private fun externalStoragePath(documentId: String): String? {
         val volume = documentId.substringBefore(':', missingDelimiterValue = "")
         if (volume.isEmpty()) return null
@@ -101,7 +101,7 @@ object SafRealPath {
     }
 }
 
-// Discovers and accesses app-exposed SAF document providers (Termux, emulators, etc.).
+// Finds and opens app-exposed storage (Termux, emulators, etc.).
 class AndroidAppStorageRepository(
     private val context: Context,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -136,7 +136,7 @@ class AndroidAppStorageRepository(
     fun cachedFolderSize(treeUri: String, documentId: String): Long? =
         folderSizeCache["$treeUri::$documentId"]
 
-    // Discovers installed third-party DocumentsProviders and merges with granted URIs.
+    // Finds installed DocumentsProviders and merges granted URIs.
     suspend fun discover(
         saved: List<Pair<String, String>>,
         savedUsage: Map<String, Long> = emptyMap(),
@@ -155,7 +155,7 @@ class AndroidAppStorageRepository(
         val persistedByAuth = persisted.associateBy { it.authority.orEmpty() }
         val savedByUri = saved.toMap()
         val (deviceFree, deviceTotal) = deviceSpace()
-        // Pre-seed in-memory cache from persisted sizes unless that URI was invalidated.
+        // Seeds the cache from saved sizes unless that URI was invalidated.
         for ((uriStr, used) in savedUsage) {
             if (used >= 0L && !usageCache.containsKey(uriStr) && uriStr !in dirtyUris) {
                 usageCache[uriStr] = AppStorageUsage(used, deviceFree, deviceTotal)
@@ -172,7 +172,7 @@ class AndroidAppStorageRepository(
             if (authority in SYSTEM_AUTHORITIES || SYSTEM_PREFIXES.any { authority.startsWith(it) }) continue
             if (provider.packageName == app.packageName) continue
             val grantedUri = persistedByAuth[authority]
-            // Cloud-only providers (Proton Drive, MEGA, etc.) omit FLAG_SUPPORTS_IS_CHILD so Android hides them from ACTION_OPEN_DOCUMENT_TREE.
+            // Cloud-only providers hide from the tree picker without this flag.
             if (grantedUri == null && NON_TREE_CLOUD_PREFIXES.any { authority.startsWith(it) || provider.packageName.startsWith(it) }) continue
             val grantedStr = grantedUri?.toString()
             val cached = grantedStr?.let { usageCache[it] }
@@ -191,7 +191,7 @@ class AndroidAppStorageRepository(
                 measuring = grantedUri != null && cached == null,
             )
         }
-        // Include any user-picked SAF trees whose authority wasn't in the discovered list.
+        // Adds picked trees whose authority wasn't discovered.
         for ((uriStr, label) in saved) {
             val uri = runCatching { uriStr.toUri() }.getOrNull() ?: continue
             val auth = uri.authority.orEmpty()
@@ -216,7 +216,7 @@ class AndroidAppStorageRepository(
         result.values.sortedWith(compareByDescending<AppStorageProvider> { it.granted }.thenBy { it.label.lowercase() })
     }
 
-    // Measures used bytes inside a granted SAF tree against available device or provider space.
+    // Used bytes in a granted tree against free space.
     suspend fun measureUsage(
         treeUri: String,
         authority: String,
@@ -238,7 +238,7 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Counts files, subfolders, and total bytes under a SAF folder for the Properties dialog.
+    // Counts files, folders and bytes under a folder for Properties.
     suspend fun folderStats(treeUri: String, documentId: String): FolderStats = withContext(io) {
         val uri = treeUri.toUri()
         val (_, deviceTotal) = deviceSpace()
@@ -289,7 +289,7 @@ class AndroidAppStorageRepository(
         }.getOrNull()
     }
 
-    // Walks a SAF tree while skipping Wine/Termux symlink bridges and deduplicating linked files.
+    // Walks a tree, skipping Wine and Termux link bridges.
     private suspend fun walkTreeStats(
         tree: Uri,
         startDocId: String?,
@@ -381,7 +381,7 @@ class AndroidAppStorageRepository(
         val lastModified: Long,
     )
 
-    // Skips known symlink bridges (Termux ~/storage, Wine dosdevices/users, Linux usrmerge & virtual dirs).
+    // Skips known link bridges (Termux, Wine, usrmerge, virtual dirs).
     private fun shouldSkipSymlinkBridge(
         authority: String,
         rootDocId: String,
@@ -438,7 +438,7 @@ class AndroidAppStorageRepository(
         }.getOrDefault(-1L to -1L)
     }
 
-    // Returns all persisted SAF trees currently accessible to HatchZip for destination pickers.
+    // All persisted trees still accessible, for destination pickers.
     suspend fun grantedTrees(): List<AppStorageProvider> = withContext(io) {
         val persisted = app.contentResolver.persistedUriPermissions
             .filter { it.isReadPermission }
@@ -458,7 +458,7 @@ class AndroidAppStorageRepository(
         }.sortedBy { it.label.lowercase() }
     }
 
-    // Builds an ACTION_OPEN_DOCUMENT_TREE intent optionally hinting at a provider's roots.
+    // The tree picker intent, hinting at a provider's roots if given.
     fun grantIntent(authority: String?): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
         addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -471,7 +471,7 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Persists read/write SAF permission for a selected tree URI and resolves its display label.
+    // Persists read and write access to a picked tree and names it.
     fun persistTree(uri: Uri, fallbackLabel: String? = null): Triple<String, String, String> {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { app.contentResolver.takePersistableUriPermission(uri, flags) }
@@ -485,7 +485,7 @@ class AndroidAppStorageRepository(
         return Triple(label, authority, resolvePackage(authority))
     }
 
-    // Whether Android really kept Hatch's access to [uri] after the picker; without it the folder can't be opened later.
+    // Whether access to uri was really kept after the picker.
     fun isPersisted(uri: Uri): Boolean =
         app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
 
@@ -570,7 +570,7 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Renames a SAF file or folder, falling back to copy-and-delete when a provider lacks renameDocument support.
+    // Renames, or copies and deletes when the provider can't rename.
     suspend fun rename(
         treeUri: String,
         documentId: String,
@@ -646,7 +646,7 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Copies or moves multiple SAF items into a local directory, deleting sources only after success.
+    // Copies or moves items to a local folder; sources go after success.
     suspend fun exportItemsToLocal(
         treeUri: String,
         items: List<SafItem>,
@@ -673,7 +673,7 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Copies or moves local files or folders recursively into a SAF app storage folder.
+    // Copies or moves local files into an App Storage folder.
     suspend fun importLocalPaths(
         treeUri: String,
         parentDocId: String,
@@ -723,7 +723,7 @@ class AndroidAppStorageRepository(
         fillDocument(created, "${source.name}") { FileInputStream(source) }
     }
 
-    // Copies or moves SAF items within the same app storage or across two different app storages.
+    // Copies or moves items within or between App Storage locations.
     suspend fun transferSafItems(
         srcTreeUri: String,
         items: List<SafItem>,
@@ -789,7 +789,7 @@ class AndroidAppStorageRepository(
         fillDocument(created, "$targetName") { app.contentResolver.openInputStream(item.uri.toUri()) ?: throw IOException("Could not read $targetName.") }
     }
 
-    // Fills a document just created; if that fails, the document is removed rather than left cut off under its real name.
+    // Fills a new document; on failure it's removed, not left cut off.
     private fun fillDocument(created: Uri, name: String, open: () -> java.io.InputStream) {
         try {
             open().use { input ->
@@ -848,10 +848,10 @@ class AndroidAppStorageRepository(
         }
     }
 
-    // Whether a bookmarked App Storage folder or file is still there; null when it can't be told (no access, provider asleep), which counts as there.
+    // Whether a bookmarked item is still there; unknown counts as yes.
     fun documentExists(treeUri: String, documentId: String): Boolean? = try {
         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri.toUri(), documentId)
-        // Android's storage providers answer a missing document with no result at all rather than an error.
+        // A missing document comes back as no result, not an error.
         app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } ?: false
     } catch (_: java.io.FileNotFoundException) {
         false

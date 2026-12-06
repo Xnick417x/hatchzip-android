@@ -31,11 +31,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-// Keeps extractions running with the screen off or the app in the background. A run can always be stopped here and continued later: the journal on disk is the only state that matters, so when the system ends the service (Android 15 limits data sync services to about six hours a day) the tasks are paused, not lost.
+// Keeps extractions running in the background; stops just pause.
 class ExtractionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
-    // Stopping only up to the newest start: a start already on its way still gets its foreground call, so Android never reports it late.
+    // Stops only up to the newest start, so none is reported late.
     @Volatile private var latestStartId = 0
     private var foreground = false
     private var watchJob: Job? = null
@@ -54,7 +54,7 @@ class ExtractionService : Service() {
     }
 
     private fun act(action: String?, archive: String?, fallback: Long) {
-        // With an archive named, only its own task may be acted on; after a restart the bare id can belong to another archive.
+        // With an archive named, only its own task is acted on.
         val id = if (archive != null) graph.tasks.idOf(archive, fallback) ?: return else fallback
         when (action) {
             ACTION_PAUSE -> graph.tasks.pause(id)
@@ -72,7 +72,7 @@ class ExtractionService : Service() {
         val archive = intent?.getStringExtra(EXTRA_ARCHIVE)
         val fallback = intent?.getLongExtra(EXTRA_TASK, -1) ?: -1
         scope.launch {
-            // After a restart the saved tasks come back with new ids, so the archive names the task, and they must be back before it can be found. The action runs before the idle watch starts, or the service would stop itself first.
+            // Tasks come back with new ids, so the archive names the task.
             graph.tasks.awaitRestored()
             act(action, archive, fallback)
             if (graph.tasks.tasks.value.none { it.phase.isActive }) {
@@ -103,7 +103,7 @@ class ExtractionService : Service() {
                     if (graph.tasks.tasks.value.any { it.phase.isRunning }) holdWakeLock()
                 }
             }
-            // Each task that starts renews the wake lock's time limit, so a long queue never outlives it.
+            // Each start renews the wake lock's time limit.
             launch {
                 graph.tasks.tasks
                     .map { list -> list.filter { it.phase.isRunning }.map { it.id } }
@@ -125,7 +125,7 @@ class ExtractionService : Service() {
             )
             foreground = true
         } catch (e: Exception) {
-            // Started from the background, where Android 12 and later refuse a foreground service. The tasks still run while the app process lives.
+            // Android 12+ refuses a background start; tasks still run.
             stopSelf()
         }
     }
@@ -246,7 +246,7 @@ class ExtractionService : Service() {
             setReferenceCounted(false)
         }
         wakeLock = lock
-        // Acquiring a lock that isn't reference counted again starts its time limit over, which is long enough for a very large archive on a slow card.
+        // Reacquiring restarts the time limit, long enough for big archives.
         lock.acquire(WAKE_LOCK_MS)
     }
 
@@ -300,7 +300,7 @@ class ExtractionService : Service() {
             try {
                 ContextCompat.startForegroundService(context, Intent(context, ExtractionService::class.java))
             } catch (e: Exception) {
-                // Not allowed from the background on Android 12 and later; the task runs anyway while the process lives, and the next start from the app brings the service up.
+                // Not allowed in the background on Android 12+; tasks still run.
             }
         }
 
@@ -347,7 +347,7 @@ class ExtractionService : Service() {
             )
         }
 
-        // Tells the media store about every file in [output] and that [archive] may be gone.
+        // Tells the media store about output and the gone archive.
         fun scanForMedia(context: Context, output: String?, archive: String) {
             val paths = mutableListOf(archive)
             if (output != null) {

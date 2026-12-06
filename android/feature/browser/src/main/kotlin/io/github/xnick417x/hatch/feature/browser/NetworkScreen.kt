@@ -96,7 +96,7 @@ import io.github.xnick417x.hatch.ui.components.rememberFormats
 import io.github.xnick417x.hatch.ui.components.showFastSnackbar
 import kotlinx.coroutines.launch
 
-// Network hub showing the local Wi-Fi FTP server and saved FTP/FTPS/SFTP connections.
+// Network hub: Wi-Fi FTP server and saved connections.
 @Composable
 fun NetworkScreen(
     onOpenServer: (String) -> Unit,
@@ -106,7 +106,7 @@ fun NetworkScreen(
     val data = remember(context) { DataGraph.get(context) }
     val files = remember(context) { FilesGraph.get(context) }
     val servers by data.networkServers.servers.collectAsState(initial = emptyList())
-    // Null until the saved setup has loaded, so Start never runs with the open default setup.
+    // Null until the saved setup loads, so Start can't run open.
     val savedFtpConfig by data.networkServers.localFtpConfig.collectAsState(initial = null)
     val ftpConfig = savedFtpConfig ?: LocalFtpConfig()
     val ftpStatus by files.localFtp.status.collectAsState()
@@ -213,7 +213,7 @@ fun NetworkScreen(
     }
 
     if (creatingServer || editingServer != null) {
-        // A new server's blank form is kept across rotation and theme changes, so typing isn't lost.
+        // A new server's form survives rotation and theme changes.
         val blank = remember(creatingServer) { NetworkServer() }
         val initial = editingServer ?: blank
         ServerEditorDialog(
@@ -347,7 +347,7 @@ private fun LocalFtpCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        // The scheme is dimmed so the address itself stands out; copying copies only the address.
+                        // The scheme is dimmed; copying takes only the address.
                         val dimmed = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.5f)
                         Text(
                             androidx.compose.ui.text.buildAnnotatedString {
@@ -631,7 +631,7 @@ private fun ServerEditorDialog(
                             selected = protocol == p,
                             onClick = {
                                 val oldDefault = protocol.defaultPort.toString()
-                                // An SFTP key and an FTPS certificate are different things; switching asks again.
+                                // An SFTP key and FTPS certificate differ; switching asks again.
                                 if (p != protocol) hostKey = ""
                                 protocol = p
                                 if (portText.isBlank() || portText == oldDefault) {
@@ -804,7 +804,7 @@ private fun LocalFtpConfigDialog(
     var portText by remember(initial) { mutableStateOf(initial.port.toString()) }
     var anonymous by remember(initial) { mutableStateOf(initial.anonymous) }
     var username by remember(initial) { mutableStateOf(initial.username.ifBlank { "Hatch" }) }
-    // Shown only when the phone is on more than one Wi-Fi network (dual Wi-Fi), so the person can pick the one their computer uses.
+    // Shown only with dual Wi-Fi, to pick the computer's network.
     val addresses = remember { runCatching { LocalFtpServer.findLanIpAddresses() }.getOrDefault(emptyList()) }
     var preferredAddress by remember(initial) { mutableStateOf(initial.preferredAddress) }
     var password by remember(initial) { mutableStateOf(initial.password) }
@@ -861,7 +861,7 @@ private fun LocalFtpConfigDialog(
                                 )
                             }
                         },
-                        // A password-protected server needs a password; an empty one would let anyone in.
+                        // A protected server needs a password; empty lets anyone in.
                         isError = password.isEmpty(),
                         supportingText = if (password.isEmpty()) {
                             { Text(stringResource(R.string.browser_network_ftp_password_required)) }
@@ -948,7 +948,7 @@ private fun LocalFtpConfigDialog(
     }
 }
 
-// Shows the SFTP server's key fingerprint so the user can compare it with the server's before trusting it.
+// Shows the SFTP key fingerprint to compare before trusting.
 @Composable
 internal fun HostKeyTrustDialog(
     host: String,

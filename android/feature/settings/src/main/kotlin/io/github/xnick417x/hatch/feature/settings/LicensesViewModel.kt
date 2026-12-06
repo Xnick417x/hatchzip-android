@@ -48,7 +48,7 @@ class LicensesViewModel(
             }
             val entries = Licenses.visible(rar)
             _state.update { it.copy(loading = false, entries = entries) }
-            // An entry restored after process death may no longer be listed, such as UnRAR when the engine failed to load.
+            // A restored entry may be gone, like UnRAR without the engine.
             val restored = _state.value.selectedId
             if (restored != null && entries.none { it.id == restored }) close() else if (restored != null) load()
         }

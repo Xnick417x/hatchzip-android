@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-// Says how each task ended. Lives as long as the process using applicationContext only, never an Activity or Service.
+// Says how each task ended; holds only applicationContext.
 class TaskNotifier(context: Context, tasks: TaskRepository) {
     private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -22,9 +22,9 @@ class TaskNotifier(context: Context, tasks: TaskRepository) {
     init {
         ExtractionService.createChannels(this.context)
         scope.launch { tasks.finished.collect { onFinished(it.task) } }
-        // A run waits for a password or a choice about files in the way. With the app in the background nobody would see the question, so say there is one.
+        // A run waits for an answer; say so when the app is hidden.
         scope.launch {
-            // Again when the app leaves the screen, since a question asked while it was on screen still waits after the person switches away.
+            // Again when the app leaves the screen, since the question still waits.
             val foreground = runCatching { ProcessLifecycleOwner.get().lifecycle.currentStateFlow }
                 .getOrNull()
                 ?.map { it.isAtLeast(Lifecycle.State.STARTED) }

@@ -132,7 +132,7 @@ fun FileIcon(
     }
 }
 
-// Renders an image, video frame, or APK app icon, falling back to the type icon.
+// An image, video frame or APK icon, else the type icon.
 @Composable
 fun FileThumbnail(
     path: String,
@@ -195,11 +195,11 @@ fun FileThumbnail(
     )
 }
 
-// A light preview for busy screens like Home: the type icon first, the picture over it once loaded, no sub-composition; [model] is a File or content Uri.
+// A light preview for Home: type icon, then the picture.
 @Composable
 fun QuickThumbnail(model: Any, kind: FileKind, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val context = LocalContext.current
-    // A video's frame is taken once and kept as a small picture; taking it again on every Home update made scrolling lag.
+    // A video frame is taken once and kept, so scrolling stays smooth.
     val shown by androidx.compose.runtime.produceState<Any?>(if (kind == FileKind.VIDEO) null else model, model, kind) {
         if (kind == FileKind.VIDEO) value = withContext(Dispatchers.IO) { cachedVideoFrame(context, model) }
     }
@@ -220,7 +220,7 @@ fun QuickThumbnail(model: Any, kind: FileKind, modifier: Modifier = Modifier, si
     }
 }
 
-// A video's frame at one second, saved once as a small JPEG in the cache and keyed by where it is and when it changed.
+// A video frame at one second, cached as a small JPEG.
 private fun cachedVideoFrame(context: Context, model: Any): File? = runCatching {
     val key = when (model) {
         is File -> "${model.path}|${model.length()}|${model.lastModified()}"
@@ -245,7 +245,7 @@ private fun cachedVideoFrame(context: Context, model: Any): File? = runCatching 
     }
 }.getOrNull()
 
-// A photo or video frame from a document in a granted App Storage location, the type icon otherwise.
+// A preview from an App Storage document, else the type icon.
 @Composable
 fun DocumentThumbnail(treeUri: String, documentId: String, kind: FileKind, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     if (kind != FileKind.IMAGE && kind != FileKind.VIDEO) {
@@ -258,7 +258,7 @@ fun DocumentThumbnail(treeUri: String, documentId: String, kind: FileKind, modif
     if (uri == null) FileIcon(kind, modifier, size) else QuickThumbnail(uri, kind, modifier, size)
 }
 
-// Small in-memory LRU cache for extracted APK launcher icons keyed by path and mtime.
+// Small memory cache of APK icons by path and mtime.
 private object ApkIconCache {
     private val cache = LruCache<String, Pair<Long, ImageBitmap>>(128)
     fun peek(path: String): ImageBitmap? = synchronized(cache) { cache.get(path)?.second }
@@ -269,7 +269,7 @@ private object ApkIconCache {
     fun put(path: String, modified: Long, bmp: ImageBitmap) = synchronized(cache) { cache.put(path, modified to bmp) }
 }
 
-// Icon of an app package that isn't a plain file here (App Storage, a server): [copy] fills a temp file, the icon is read and kept on disk; [cacheKey] changes with the package.
+// An app icon from App Storage or a server, via a temp file.
 suspend fun apkIconViaCopy(context: Context, name: String, cacheKey: String, copy: suspend (File) -> Unit): ImageBitmap? =
     withContext(Dispatchers.IO) {
         val hash = java.security.MessageDigest.getInstance("SHA-1").digest(cacheKey.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -308,7 +308,7 @@ private fun isPackageBundlePath(path: String): Boolean {
     return lower.endsWith(".xapk") || lower.endsWith(".apks") || lower.endsWith(".apkm")
 }
 
-// Loads the icon from an XAPK/APKS/APKM bundle, falling back to its base APK if no icon image is bundled.
+// Icon from an XAPK, APKS or APKM, else from its base APK.
 private fun loadBundleIcon(context: Context, path: String): ImageBitmap? = runCatching {
     ZipFile(path).use { zip ->
         val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
@@ -398,7 +398,7 @@ fun Badge(text: String, modifier: Modifier = Modifier, color: Color = MaterialTh
     }
 }
 
-// Written to a private temp file, then moved into place, so two thumbnails made at once can't leave a broken one behind.
+// Written to a temp file and moved, so no broken thumbnail.
 private fun writeCacheFile(target: File, write: (java.io.OutputStream) -> Unit) {
     val temp = File(target.parentFile, ".${target.name}.${java.util.UUID.randomUUID()}.tmp")
     try {

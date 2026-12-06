@@ -38,7 +38,7 @@ enum class NetworkProtocol(val defaultPort: Int, val label: String) {
     SFTP(22, "SFTP (SSH)"),
 }
 
-// The SFTP server's key isn't the one the user trusted, or none was trusted yet. Nothing was sent to the server.
+// SFTP key isn't the trusted one; nothing was sent.
 class UntrustedHostKeyException(
     val fingerprint: String,
     val keyType: String,
@@ -51,7 +51,7 @@ class UntrustedHostKeyException(
     },
 )
 
-// Accepts only the host key saved with the server and records what the server offered, so the user can be asked about it.
+// Accepts only the saved host key and records what was offered.
 internal class TrustedHostKeyRepository(private val trusted: String) : HostKeyRepository {
     @Volatile var offeredFingerprint: String? = null
     @Volatile var offeredType: String? = null
@@ -84,7 +84,7 @@ internal class TrustedHostKeyRepository(private val trusted: String) : HostKeyRe
     }
 }
 
-// FTPS: accepts only the certificate trusted for the server (by its SHA-256), like SFTP's key check, and records what the server offered so the user can be asked.
+// FTPS: accepts only the trusted certificate, like the SFTP check.
 internal class PinnedCertificateTrustManager(private val trusted: String) : javax.net.ssl.X509TrustManager {
     @Volatile var offeredFingerprint: String? = null
 
@@ -119,11 +119,11 @@ data class NetworkServer(
     val usedBytes: Long = -1L,
     val freeBytes: Long = -1L,
     val totalBytes: Long = -1L,
-    // SFTP host key the user trusted, as "SHA256:<base64>"; empty until the first confirmed connection.
+    // Trusted SFTP host key; empty until the first confirmed connect.
     val hostKey: String = "",
-    // Optional second address, such as the server's LAN address at home; used whenever it answers.
+    // Optional home address, used whenever it answers.
     val homeHost: String = "",
-    // Set when the saved password could not be decrypted and has to be entered again; never saved.
+    // Set when the saved password can't be decrypted; never saved.
     @Transient val passwordUnreadable: Boolean = false,
 ) {
     val effectivePort: Int
@@ -214,7 +214,7 @@ object RemotePaths {
     }
 }
 
-// Chooses between a server's home address and its normal one. A choice holds for the network it was made on, for ten minutes at most.
+// Picks home or normal address; holds per network, ten minutes max.
 internal object ServerAddresses {
     private data class Choice(val home: Boolean, val network: String, val atMs: Long)
 
@@ -233,12 +233,12 @@ internal object ServerAddresses {
         return if (useHome) home else main
     }
 
-    // The home address failed to connect after all; use the normal one until something changes.
+    // Home address failed after all; use the normal one for now.
     fun homeFailed(server: NetworkServer) {
         choices[server.id] = Choice(false, networkKey(), System.currentTimeMillis())
     }
 
-    // A quick look for the server at [host]: it must accept the connection and greet the way its protocol does.
+    // Quick check that host accepts and greets like its protocol.
     private fun answers(host: String, server: NetworkServer): Boolean = runCatching {
         java.net.Socket().use { socket ->
             socket.connect(java.net.InetSocketAddress(host, server.effectivePort), PROBE_MS)
@@ -252,7 +252,7 @@ internal object ServerAddresses {
         }
     }.getOrDefault(false)
 
-    // Changes whenever the phone joins another network, since its own addresses change with it.
+    // Changes whenever the phone joins another network.
     private fun networkKey(): String = runCatching {
         java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
             .filter { it.isUp && !it.isLoopback }
@@ -262,7 +262,7 @@ internal object ServerAddresses {
     }.getOrDefault("")
 }
 
-// Client repository executing FTP, FTPS, and SFTP operations off the main thread.
+// FTP, FTPS and SFTP operations off the main thread.
 class NetworkRepository {
     private val folderSummaryCache = ConcurrentHashMap<String, RemoteFolderSummary>()
 
@@ -437,7 +437,7 @@ class NetworkRepository {
         }
     }
 
-    // Resolves the server's starting directory, using the server's home folder when initialPath is blank.
+    // Start folder, or the server's home when initialPath is blank.
     suspend fun resolveInitialPath(server: NetworkServer): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             when (server.protocol) {
@@ -621,7 +621,7 @@ class NetworkRepository {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(!item.isDirectory) { "Cannot open a remote folder as a file." }
-                // Kept per server file, so opening it again needs no download until it changes on the server.
+                // Kept per server file, so reopening needs no download.
                 val root = File(cacheDir, "network_files")
                 val key = java.security.MessageDigest.getInstance("SHA-1")
                     .digest("${server.id}|${item.path}|${item.size}|${item.lastModified}".toByteArray())
@@ -652,7 +652,7 @@ class NetworkRepository {
             }
         }
 
-    // Keeps opened server files under 1 GB, removing the least recently opened first; [keep] is the one just opened.
+    // Keeps opened server files under 1 GB, oldest out first.
     private fun trimFileCache(root: File, keep: File) {
         val files = root.walkTopDown().filter { it.isFile }.toMutableList()
         var total = files.sumOf { it.length() }
@@ -666,11 +666,11 @@ class NetworkRepository {
         }
     }
 
-    // The first [maxBytes] of a remote file, for a quick look such as the preview stored in a photo's EXIF.
+    // The start of a remote file, such as its EXIF preview.
     internal fun readHead(server: NetworkServer, path: String, maxBytes: Int): ByteArray = when (server.protocol) {
         NetworkProtocol.SFTP -> withSftp(server) { sftp -> sftp.get(path).use { it.readNBytesCompat(maxBytes) } }
         NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
-            // Closing the stream early ends the transfer; the session is dropped right after, so the server's late reply doesn't matter.
+            // Closing early ends the transfer; the session is dropped after.
             val input = ftp.retrieveFileStream(path) ?: throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
             input.use { it.readNBytesCompat(maxBytes) }
         }
@@ -826,7 +826,7 @@ class NetworkRepository {
                     client.connect(mainHost, server.effectivePort)
                 }
             } catch (e: java.io.IOException) {
-                // A certificate nobody trusted yet, or one that changed: ask before sending the login.
+                // Unknown or changed certificate: ask before sending the login.
                 val offered = pinned?.offeredFingerprint
                 if (offered != null && offered != server.hostKey) {
                     throw UntrustedHostKeyException(offered, "TLS certificate", changed = server.hostKey.isNotEmpty())
@@ -879,7 +879,7 @@ class NetworkRepository {
                 setPassword(server.password)
                 userInfo = PasswordUserInfo(server.password)
             }
-            // The key is checked before any login is sent, so an unknown or changed server never sees the password.
+            // Key checked before login, so a wrong server never sees passwords.
             setConfig("StrictHostKeyChecking", "yes")
             setConfig("PreferredAuthentications", if (keyPath.isNotEmpty()) "publickey" else "password,keyboard-interactive")
             timeout = IO_TIMEOUT_MS
@@ -892,7 +892,7 @@ class NetworkRepository {
                 try {
                     session.connect(CONNECT_TIMEOUT_MS)
                 } catch (e: JSchException) {
-                    // The home address stopped answering before any key was exchanged: try the normal address once.
+                    // Home address went quiet before the key: try normal once.
                     if (host == mainHost || hostKeys.offeredFingerprint != null) throw e
                     ServerAddresses.homeFailed(server)
                     session = newSession(mainHost)
@@ -1128,7 +1128,7 @@ class NetworkRepository {
         }
     }
 
-    // Answers SFTP password and keyboard-interactive prompts once each; resending a wrong password only gets the client locked out.
+    // Answers each SFTP prompt once, so wrong passwords don't lock out.
     private class PasswordUserInfo(private val secret: String) : UserInfo, UIKeyboardInteractive {
         private var passwordTries = 0
         private var keyboardTries = 0
@@ -1173,7 +1173,7 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     return out.toByteArray()
 }
 
-// A name a server listed, used as a file name on the phone: a name with a slash or "..", which a hostile server could send, would land outside the chosen folder.
+// A server name with a slash or ".." would land outside the folder.
 internal fun safeRemoteName(name: String): String {
     if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
         throw java.io.IOException("The server sent an unsafe file name: $name")

@@ -202,9 +202,9 @@ internal fun RemoteBrowserPane(
     val localSnackbar = remember { SnackbarHostState() }
     val snackbar = externalSnackbar ?: localSnackbar
     val scope = rememberCoroutineScope()
-    // Server work runs app-wide, so leaving this screen doesn't cancel a download or upload halfway.
+    // Server work is app-wide, so leaving doesn't cancel it.
     val transferScope = NetworkJobs.scope
-    // Whether this screen is still showing; a download that finishes after it was left is only kept in the cache, not opened.
+    // Whether this screen still shows; late downloads only cache.
     val onScreen = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(Unit) {
         onScreen.set(true)
@@ -218,7 +218,7 @@ internal fun RemoteBrowserPane(
     LaunchedEffect(serverId, currentPath) { currentPath?.let { BrowseMemory.remotePaths[serverId] = it } }
     var items by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
     var folderSummaries by remember { mutableStateOf<Map<String, RemoteFolderSummary>>(emptyMap()) }
-    // The shared sort order. Folder sizes and counts come in as they are measured; while sorting by them, the list is sorted again as they do, and unmeasured folders go last.
+    // Shared sort; sizes arrive as measured, unmeasured folders last.
     val sortComparator = remember(appSettings.sort, if (appSettings.sort.usesFolderSizes() || appSettings.sort.folderField == SortField.ITEMS) folderSummaries else Unit) {
         appSettings.sort.comparatorOf<RemoteFileItem>(
             isDirectory = { it.isDirectory },
@@ -231,17 +231,17 @@ internal fun RemoteBrowserPane(
     LaunchedEffect(sortComparator) { items = items.sortedWith(sortComparator) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
-    // Several server jobs can run at once; the screen is busy until the last one ends.
+    // Several server jobs can run; busy until the last ends.
     var busyJobs by remember { mutableIntStateOf(0) }
     val busy = busyJobs > 0
-    // Cleared when the screen leaves, so a download that finishes later doesn't pop up an editor or chooser over another screen.
+    // Cleared on leaving, so late downloads don't pop up anything.
     val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(Unit) {
         shown.set(true)
         onDispose { shown.set(false) }
     }
     var error by remember { mutableStateOf<String?>(null) }
-    // The folder [items] and [error] belong to. Right after a folder change they still hold the last folder's, so the new one counts as loading until its own listing lands.
+    // A new folder counts as loading until its own listing lands.
     var listedPath by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
     var keyToConfirm by remember { mutableStateOf<UntrustedHostKeyException?>(null) }
@@ -251,7 +251,7 @@ internal fun RemoteBrowserPane(
     var deleteTarget by remember { mutableStateOf<RemoteFileItem?>(null) }
     var transferTarget by remember { mutableStateOf<Pair<RemoteFileItem, Boolean>?>(null) }
     var pendingMoveTarget by remember { mutableStateOf<List<RemoteFileItem>?>(null) }
-    // Long press selects, as in the other browsers; paths of the chosen items in this folder.
+    // Long press selects; paths of the chosen items here.
     var selection by remember(serverId) { mutableStateOf<Set<String>>(emptySet()) }
     var deleteTargets by remember { mutableStateOf<List<RemoteFileItem>?>(null) }
     var transferTargets by remember { mutableStateOf<Pair<List<RemoteFileItem>, Boolean>?>(null) }
@@ -381,7 +381,7 @@ internal fun RemoteBrowserPane(
         )
     }
 
-    // Keyed on the trusted host key too, so trusting a key reconnects as soon as it is saved.
+    // Keyed on the trusted key too, so trusting reconnects.
     LaunchedEffect(server?.id, server?.hostKey, currentPath, showHidden, reloadKey) {
         val srv = server
         if (srv == null) {
@@ -430,9 +430,9 @@ internal fun RemoteBrowserPane(
         )
     }
 
-    // Keyed on which folders are listed, not the list itself, so re-sorting doesn't start measuring over.
+    // Keyed on the folders listed, so re-sorting doesn't re-measure.
     val folderKey = remember(items) { items.filter { it.isDirectory && !it.isSymlink }.map { it.path }.toSet() }
-    // Photo previews wait for folder sizes and counts, which share the server's few connections, or 5 seconds at most.
+    // Previews wait for folder sizes, five seconds at most.
     var previewsAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(server?.id, folderKey) {
         previewsAllowed = false
@@ -974,7 +974,7 @@ internal fun RemoteBrowserPane(
                 val scrollMemory = remember(serverId) { BrowseMemory.remoteScroll.getOrPut(serverId) { HashMap() } }
                 val view = RemoteFolderView(activePath, items, loading || listedPath != activePath, error, folderSummaries)
                 FolderTransitionHost(view, keyOf = { it.path }, depthOf = { it.path.count { c -> c == '/' } }, loadingOf = { it.loading }, modifier = Modifier.fillMaxSize()) { folder ->
-                    // Each folder starts where it was left, so climbing back up lands where the person was.
+                    // Each folder starts where it was left.
                     val saved = scrollMemory[folder.path] ?: ScrollPosition()
                     val listState = remember { LazyListState(saved.index, saved.offset) }
                     val gridState = remember { LazyGridState(saved.index, saved.offset) }
@@ -1038,7 +1038,7 @@ internal fun RemoteBrowserPane(
                                                     when {
                                                         isHtmlFile(item.name) -> editorTarget = Triple(item, downloaded, true)
                                                         isEditableTextFile(item.name) -> editorTarget = Triple(item, downloaded, false)
-                                                        // Downloaded photos, videos and songs open in Hatch's viewer and player, like files on the phone.
+                                                        // Downloaded media opens in Hatch's viewer and player.
                                                         item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO -> {
                                                             MediaViewerLauncher.open(
                                                                 context,
@@ -1512,7 +1512,7 @@ internal fun RemoteBrowserPane(
                 save = if (srv != null) {
                     { text ->
                         withContext(Dispatchers.IO) {
-                            // Uploaded from a separate file; the cached copy only takes the edit once the server has it.
+                            // Uploaded from a separate file; the cache updates after.
                             val pending = File(cachedFile.parentFile, ".${cachedFile.name}.hatch-upload")
                             try {
                                 runCatching {
@@ -1803,7 +1803,7 @@ private fun RemotePropRow(label: String, value: String, trailing: (@Composable (
     }
 }
 
-// One remote folder as its body draws it, kept per folder so a leaving folder still shows its own items while it animates out.
+// One folder's body, kept so a leaving folder shows its own items.
 private data class RemoteFolderView(
     val path: String,
     val items: List<RemoteFileItem>,
@@ -1812,7 +1812,7 @@ private data class RemoteFolderView(
     val summaries: Map<String, RemoteFolderSummary>,
 )
 
-// A server photo's preview once fetched, the type icon until then or when previews are off.
+// A server photo's preview, else the type icon.
 @Composable
 private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: androidx.compose.ui.unit.Dp, enabled: Boolean, fetch: Boolean) {
     if (!enabled || server == null || item.isDirectory || item.kind != FileKind.IMAGE) {
@@ -1821,7 +1821,7 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
     }
     val context = LocalContext.current
     val files = remember(context) { FilesGraph.get(context) }
-    // A cached preview is looked up off the main thread, so scrolling doesn't wait on the disk; a new one is only fetched once [fetch] allows it.
+    // Cached previews load off main; new ones wait for fetch.
     val thumb by androidx.compose.runtime.produceState<File?>(null, server.id, item.path, item.size, item.lastModified, fetch) {
         if (value == null) value = withContext(Dispatchers.IO) { RemoteThumbnails.cached(server, item, context.cacheDir) }
         if (value == null && fetch) value = RemoteThumbnails.thumbnailFor(files.network, server, item, context.cacheDir)
@@ -1839,12 +1839,12 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
     }
 }
 
-// Server downloads and uploads run here rather than in the screen, so leaving the screen doesn't cancel them halfway.
+// Server transfers live here, so leaving doesn't cancel them.
 internal object NetworkJobs {
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 }
 
-// Copies between this phone and App Storage or a server: they keep going when the screen closes, and the phone-side files are locked while they run.
+// Copies to App Storage or a server, with phone files locked.
 internal object LocalTransfers {
     private val active = java.util.concurrent.ConcurrentHashMap<Long, List<String>>()
     private val ids = java.util.concurrent.atomic.AtomicLong()
@@ -1866,7 +1866,7 @@ internal object LocalTransfers {
     }
 }
 
-// The selection header the other browsers use: count, close, select all and invert.
+// Selection header: count, close, select all and invert.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RemoteSelectionTopBar(
