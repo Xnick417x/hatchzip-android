@@ -455,8 +455,8 @@ pub fn update_json(u: &Update) -> Value {
         Update::Planned(p) => json!({ "type": "planned", "plan": Plan::from(p) }),
         Update::NoSpace(p) => json!({ "type": "no_space", "plan": Plan::from(p) }),
         Update::Verifying => json!({ "type": "verifying" }),
-        Update::Working { output, keep } => {
-            json!({ "type": "working", "output": text(output), "keep": keep })
+        Update::Working { output, keep, block } => {
+            json!({ "type": "working", "output": text(output), "keep": keep, "block": block })
         }
         Update::Paused => json!({ "type": "paused" }),
         Update::Extracted { output, keep } => {
@@ -591,6 +591,7 @@ pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listene
                 &update_json(&Update::Working {
                     output: dest.clone(),
                     keep: true,
+                    block: 0,
                 })
                 .to_string(),
             );

@@ -7,6 +7,7 @@
 
 pub mod bridge;
 pub mod compress;
+mod split;
 pub mod tree;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};

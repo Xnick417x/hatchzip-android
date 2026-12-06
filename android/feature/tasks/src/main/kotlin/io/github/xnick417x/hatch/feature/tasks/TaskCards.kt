@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Card
@@ -209,11 +210,18 @@ private fun TaskDetails(card: TaskCard, formats: Formats) {
     val small = MaterialTheme.typography.bodySmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     if (showsArchiveLeft(task)) {
-        Text(stringResource(R.string.tasks_archive_left, formats.size(task.archiveLeft)), style = small, color = muted)
+        val left = formats.size(task.archiveLeft)
+        val text = if (hasBigSolidBlock(task)) stringResource(R.string.tasks_archive_left_solid, left, formats.size(task.solidBlock)) else stringResource(R.string.tasks_archive_left, left)
+        Text(text, style = small, color = muted)
+    }
+    val savedText = when {
+        task.bytesDone == 0L -> R.string.tasks_paused_nothing_saved
+        hasBigSolidBlock(task) -> R.string.tasks_paused_solid
+        else -> null
     }
     when (card.phase) {
-        PhaseLabel.PAUSED -> Text(stringResource(R.string.tasks_paused_text), style = body)
-        PhaseLabel.INTERRUPTED -> Text(stringResource(R.string.tasks_interrupted_text), style = body)
+        PhaseLabel.PAUSED -> Text(stringResource(savedText ?: R.string.tasks_paused_text), style = body)
+        PhaseLabel.INTERRUPTED -> Text(stringResource(savedText ?: R.string.tasks_interrupted_text), style = body)
         PhaseLabel.NO_SPACE -> task.plan?.let { plan ->
             Text(
                 stringResource(R.string.tasks_no_space_numbers, formats.size(plan.needed), formats.size(plan.free), formats.size(plan.keepFree)),
@@ -298,6 +306,19 @@ private fun taskActionText(action: TaskAction): String = stringResource(
         TaskAction.DISMISS -> R.string.tasks_action_dismiss
     },
 )
+
+@Composable
+fun PauseBlockDialog(card: TaskCard, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.tasks_pause_block_title, card.task.name),
+        text = stringResource(R.string.tasks_pause_block_text, rememberFormats().size(card.task.solidBlock)),
+        confirm = stringResource(R.string.tasks_action_pause),
+        dismiss = stringResource(R.string.tasks_pause_block_keep_going),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        icon = Icons.Outlined.Pause,
+    )
+}
 
 @Composable
 fun RestoreDialog(card: TaskCard, onConfirm: () -> Unit, onDismiss: () -> Unit) {

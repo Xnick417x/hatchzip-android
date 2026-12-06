@@ -171,7 +171,7 @@ sealed interface EngineUpdate {
     @Serializable @SerialName("planned") data class Planned(val plan: SpacePlan) : EngineUpdate
     @Serializable @SerialName("no_space") data class NoSpace(val plan: SpacePlan) : EngineUpdate
     @Serializable @SerialName("verifying") data object Verifying : EngineUpdate
-    @Serializable @SerialName("working") data class Working(val output: String, val keep: Boolean) : EngineUpdate
+    @Serializable @SerialName("working") data class Working(val output: String, val keep: Boolean, val block: Long = 0) : EngineUpdate
     @Serializable @SerialName("paused") data object Paused : EngineUpdate
     @Serializable @SerialName("extracted") data class Extracted(val output: String, val keep: Boolean) : EngineUpdate
     @Serializable @SerialName("tested") data class Tested(val entries: Long) : EngineUpdate

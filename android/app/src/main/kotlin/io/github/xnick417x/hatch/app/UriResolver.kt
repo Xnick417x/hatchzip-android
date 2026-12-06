@@ -47,6 +47,15 @@ object UriResolver {
         copyTo(context, uri, File(context.cacheDir, "$QUICK_EXTRACT_DIR/${java.util.UUID.randomUUID()}"))
     }
 
+    // Internal storage under its real name: /sdcard and its other aliases are links, and Hatch only knows storage by the name Android gives it.
+    fun storagePath(path: String): String {
+        val root = Environment.getExternalStorageDirectory().path
+        val alias = STORAGE_ALIASES.firstOrNull { path == it || path.startsWith("$it/") } ?: return path
+        return root + path.removePrefix(alias)
+    }
+
+    private val STORAGE_ALIASES = listOf("/sdcard", "/mnt/sdcard", "/storage/self/primary", "/mnt/user/0/primary")
+
     // Shared storage, never a private app folder under /data.
     fun isSharedPath(path: String?): Boolean {
         if (path.isNullOrEmpty()) return false
@@ -57,7 +66,7 @@ object UriResolver {
     // The path behind [uri] when one can be found without copying.
     fun pathOf(context: Context, uri: Uri): String? {
         when (uri.scheme) {
-            ContentResolver.SCHEME_FILE -> return uri.path
+            ContentResolver.SCHEME_FILE -> return uri.path?.let(::storagePath)
             ContentResolver.SCHEME_CONTENT -> Unit
             else -> return null
         }
@@ -94,7 +103,7 @@ object UriResolver {
     // The folder behind [uri] when it names one, as when another app asks to show a folder. The system's storage provider names folders as documents, trees or roots; other apps send file URIs or their own providers, which only help when they reveal a path.
     fun folderOf(context: Context, uri: Uri): String? {
         val path = when (uri.scheme) {
-            ContentResolver.SCHEME_FILE -> uri.path
+            ContentResolver.SCHEME_FILE -> uri.path?.let(::storagePath)
             ContentResolver.SCHEME_CONTENT -> when (uri.authority) {
                 EXTERNAL_STORAGE -> documentIdOf(uri.pathSegments)?.let {
                     externalDocumentPath(it, Environment.getExternalStorageDirectory().path)

@@ -48,7 +48,13 @@
     <string name="tasks_progress_of">%1$s of %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s left</string>
     <string name="tasks_archive_left">Archive: %1$s left</string>
+    <string name="tasks_archive_left_solid">Archive: %1$s left. Its files are packed together in solid blocks (the largest is %2$s), and a block\'s space only comes back once all of it is out.</string>
     <string name="tasks_output">Output folder: %1$s</string>
+    <string name="tasks_paused_nothing_saved">Nothing is saved yet, so Continue starts from the beginning.</string>
+    <string name="tasks_paused_solid">The progress is saved up to the last finished solid block. Continue starts the block it stopped in again.</string>
+    <string name="tasks_pause_block_title">Pause %1$s?</string>
+    <string name="tasks_pause_block_text">This archive is packed in solid blocks of up to %1$s, and a block is only saved once all of it is out. Pausing now throws away the work on the current block, and Continue starts it again.</string>
+    <string name="tasks_pause_block_keep_going">Keep going</string>
     <string name="tasks_paused_text">The progress is saved. Continue at any time, even after a restart.</string>
     <string name="tasks_interrupted_text">Hatch was closed while this ran. The progress is saved, so Continue picks up where it stopped.</string>
     <string name="tasks_no_space_numbers">Needs %1$s. %2$s is free, and %3$s is kept free.</string>

@@ -12,6 +12,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::Deserialize;
 use zip::unstable::write::FileOptionsExt;
 
+use crate::split::{self, PartWriter};
+
 static NEXT_OP_ID: AtomicI64 = AtomicI64::new(1);
 const IO_BUF_SIZE: usize = 256 * 1024;
 const ZIP64_BYTES_THRESHOLD: u64 = 3_800_000_000;
@@ -139,6 +141,9 @@ pub struct CompressRequest {
     pub encryption: Option<String>,
     #[serde(default)]
     pub overwrite: bool,
+    // Part size in bytes when the archive is split into name.001, name.002 and on.
+    #[serde(default)]
+    pub split: Option<u64>,
 }
 
 fn default_level() -> i32 {
@@ -255,7 +260,7 @@ fn write_zip(
     req: &CompressRequest,
     state: &Arc<CompressState>,
 ) -> Result<()> {
-    let file = File::create(tmp)?;
+    let file = PartWriter::create(tmp, req.split)?;
     let mut writer = zip::ZipWriter::new(BufWriter::with_capacity(IO_BUF_SIZE, file));
     let method = if req.level <= 0 {
         zip::CompressionMethod::Stored
@@ -302,7 +307,7 @@ fn write_zip(
 }
 
 fn write_7z(tmp: &Path, entries: &[InputEntry], req: &CompressRequest, state: &Arc<CompressState>) -> Result<()> {
-    let out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(tmp)?);
+    let out = BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(tmp, req.split)?);
     let mut writer = sevenz_rust2::ArchiveWriter::new(out)
         .map_err(|e| anyhow!("creating 7z archive: {e}"))?;
     let codec: sevenz_rust2::EncoderConfiguration = if req.level <= 0 {
@@ -353,6 +358,7 @@ fn write_single_stream(
     sources: &[PathBuf],
     format: &str,
     level: i32,
+    split: Option<u64>,
     state: &Arc<CompressState>,
 ) -> Result<()> {
     if sources.len() != 1 || !sources[0].is_file() {
@@ -361,7 +367,7 @@ fn write_single_stream(
     let src = File::open(&sources[0])?;
     state.total.store(src.metadata()?.len(), Ordering::Relaxed);
     let mut reader = ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, src), state.clone());
-    let out = BufWriter::with_capacity(IO_BUF_SIZE, File::create(tmp)?);
+    let out = BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(tmp, split)?);
     let mut buf = vec![0u8; IO_BUF_SIZE];
     match format {
         "gz" => {
@@ -408,8 +414,10 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
     if output.is_dir() {
         bail!("{} is a folder", output.display());
     }
-    if output.exists() && !req.overwrite {
-        bail!("{} already exists", output.display());
+    // A split set starts at name.001, so that is the name that must be free too.
+    let first_part = split::final_part(&output, 0);
+    if (output.exists() || (req.split.is_some() && first_part.exists())) && !req.overwrite {
+        bail!("{} already exists", if output.exists() { output.display() } else { first_part.display() });
     }
     let parent = output.parent().ok_or_else(|| anyhow!("invalid output path"))?;
     let name = output.file_name().unwrap_or_default().to_string_lossy();
@@ -420,7 +428,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
 
     let res = (|| -> Result<()> {
         if matches!(fmt.as_str(), "gz" | "bz2" | "xz" | "zst" | "lz4") {
-            return write_single_stream(&tmp, &sources, &fmt, req.level, &state);
+            return write_single_stream(&tmp, &sources, &fmt, req.level, req.split, &state);
         }
         let (entries, total) = collect_entries(&sources, &state)?;
         state.total.store(total, Ordering::Relaxed);
@@ -428,13 +436,13 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             "zip" => write_zip(&tmp, &entries, total, &req, &state)?,
             "7z" => write_7z(&tmp, &entries, &req, &state)?,
             "tar" => {
-                let mut builder = tar::Builder::new(BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?));
+                let mut builder = tar::Builder::new(BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?));
                 append_tar(&mut builder, &entries, &state)?;
                 builder.finish()?;
             }
             "tar.gz" => {
                 let enc = flate2::write::GzEncoder::new(
-                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?),
                     flate2::Compression::new(req.level.clamp(0, 9) as u32),
                 );
                 let mut builder = tar::Builder::new(enc);
@@ -443,7 +451,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             }
             "tar.bz2" => {
                 let enc = bzip2::write::BzEncoder::new(
-                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?),
                     bzip2::Compression::new(req.level.clamp(1, 9) as u32),
                 );
                 let mut builder = tar::Builder::new(enc);
@@ -454,7 +462,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
                 let mut opts = lzma_rust2::XzOptions::with_preset(req.level.clamp(0, 9) as u32);
                 opts.set_block_size(NonZeroU64::new(4 << 20));
                 let enc = lzma_rust2::XzWriterMt::new(
-                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?),
                     opts,
                     worker_threads(),
                 )?;
@@ -464,7 +472,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
             }
             "tar.zst" => {
                 let mut enc = zstd::stream::write::Encoder::new(
-                    BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?),
+                    BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?),
                     zstd_level_for(req.level),
                 )?;
                 enc.set_parameter(zstd::zstd_safe::CParameter::ChecksumFlag(true))?;
@@ -474,7 +482,7 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
                 builder.into_inner()?.finish()?;
             }
             "tar.lz4" => {
-                let enc = lz4_flex::frame::FrameEncoder::new(BufWriter::with_capacity(IO_BUF_SIZE, File::create(&tmp)?));
+                let enc = lz4_flex::frame::FrameEncoder::new(BufWriter::with_capacity(IO_BUF_SIZE, PartWriter::create(&tmp, req.split)?));
                 let mut builder = tar::Builder::new(enc);
                 append_tar(&mut builder, &entries, &state)?;
                 builder.into_inner()?.finish()?;
@@ -485,14 +493,14 @@ pub fn compress_run(request_json: &str, op_id: i64) -> Result<bool> {
     })();
 
     if let Err(e) = res {
-        let _ = fs::remove_file(&tmp);
+        split::remove_parts(&tmp, 0);
         return Err(e);
     }
     if state.stop.load(Ordering::Relaxed) {
-        let _ = fs::remove_file(&tmp);
+        split::remove_parts(&tmp, 0);
         bail!("Cancelled");
     }
-    fs::rename(&tmp, &output).with_context(|| format!("renaming output to {}", output.display()))?;
+    split::finish(&tmp, &output)?;
     Ok(true)
 }
 
@@ -1033,6 +1041,7 @@ mod tests {
             password: None,
             encryption: None,
             overwrite: true,
+            split: None,
         };
         write_zip(&zip_out, &entries, 5_000_000_000, &req, &state).unwrap();
         op_free(id);
@@ -1042,5 +1051,46 @@ mod tests {
         crate::bridge::extract_entry(opened.handle, "sample/hello.txt", &out_file.to_string_lossy()).unwrap();
         crate::bridge::close(opened.handle);
         assert_eq!(fs::read(out_file).unwrap(), b"hello hatchzip world");
+    }
+    #[test]
+    fn split_archives_open_from_their_first_part() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("big");
+        fs::create_dir_all(&src).unwrap();
+        // Data that does not compress, so the archive really spans several parts.
+        let mut seed = 7u64;
+        let noise: Vec<u8> = (0..400_000)
+            .map(|_| {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                (seed >> 33) as u8
+            })
+            .collect();
+        fs::write(src.join("noise.bin"), &noise).unwrap();
+        fs::write(src.join("hello.txt"), b"hello split world").unwrap();
+        for (fmt, name) in [("zip", "set.zip"), ("7z", "set.7z")] {
+            let out = tmp.path().join(name);
+            let req = serde_json::json!({
+                "sources": [src.to_string_lossy()],
+                "output": out.to_string_lossy(),
+                "format": fmt,
+                "level": 1,
+                "split": split::MIN_PART * 2,
+            })
+            .to_string();
+            let id = op_new();
+            compress_run(&req, id).unwrap();
+            op_free(id);
+            assert!(!out.exists(), "{fmt} kept a plain name");
+            let first = split::final_part(&out, 0);
+            assert!(split::final_part(&out, 2).exists(), "{fmt} made too few parts");
+            let opened = crate::bridge::open(&first.to_string_lossy(), None, 0).unwrap();
+            let got = tmp.path().join(format!("hello-{fmt}.txt"));
+            crate::bridge::extract_entry(opened.handle, "big/hello.txt", &got.to_string_lossy()).unwrap();
+            let noise_out = tmp.path().join(format!("noise-{fmt}.bin"));
+            crate::bridge::extract_entry(opened.handle, "big/noise.bin", &noise_out.to_string_lossy()).unwrap();
+            crate::bridge::close(opened.handle);
+            assert_eq!(fs::read(got).unwrap(), b"hello split world");
+            assert_eq!(fs::read(noise_out).unwrap(), noise);
+        }
     }
 }

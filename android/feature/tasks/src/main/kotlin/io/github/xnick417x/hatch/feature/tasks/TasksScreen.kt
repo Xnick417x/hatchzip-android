@@ -102,6 +102,8 @@ fun TasksScreen(
     val openFolder by rememberUpdatedState(onOpenFolder)
     val openArchive by rememberUpdatedState(onOpenArchive)
     val resources = LocalResources.current
+    // The task whose pause waits for a yes, because it would throw away a solid block in progress.
+    var pausing by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(vm) {
         vm.effect.collect { effect ->
             when (effect) {
@@ -122,7 +124,8 @@ fun TasksScreen(
             onTaskAction = { card, action ->
                 val t = card.task
                 when (action) {
-                    TaskAction.PAUSE, TaskAction.UNQUEUE -> vm.pause(t.id)
+                    TaskAction.PAUSE -> if (pauseLosesWork(t)) pausing = t.id else vm.pause(t.id)
+                    TaskAction.UNQUEUE -> vm.pause(t.id)
                     TaskAction.CONTINUE, TaskAction.RETRY -> vm.resume(t.id)
                     TaskAction.RESTORE -> vm.requestRestore(t.id)
                     TaskAction.OPEN_FOLDER -> t.output?.let(vm::openFolder)
@@ -146,6 +149,17 @@ fun TasksScreen(
         notificationsGranted = notificationsGranted,
         onRequestNotifications = requestNotifications,
     )
+    // Gone quietly when the task stopped by itself while the question was open.
+    pausing?.let { id -> state.tasks.firstOrNull { it.task.id == id && TaskAction.PAUSE in it.actions } }?.let { card ->
+        PauseBlockDialog(
+            card,
+            onConfirm = {
+                pausing = null
+                vm.pause(card.task.id)
+            },
+            onDismiss = { pausing = null },
+        )
+    }
 }
 
 // Everything the screen can ask for, grouped so the stateless content stays readable.

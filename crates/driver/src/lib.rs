@@ -114,6 +114,8 @@ pub enum Update {
     Working {
         output: PathBuf,
         keep: bool,
+        /// The largest group of entries still to do that is freed and saved only as a whole (a solid block); 0 when there is none.
+        block: u64,
     },
     Paused,
     Extracted {
@@ -355,12 +357,16 @@ fn extract(
             .archive
             .store(journal.committed_len, Ordering::Relaxed);
     }
+    let block = job.units.iter().filter(|u| u.items.len() > 1).map(|u| u.size()).max().unwrap_or(0);
     send(Update::Working {
         output: output.clone(),
         keep,
+        block,
     });
 
-    let (c1, c2) = (counters.clone(), counters.clone());
+    // What the journal holds: work after the last commit is redone on resume, so a pause shows only this.
+    let saved = Arc::new(AtomicU64::new(counters.done.load(Ordering::Relaxed)));
+    let (c1, c2, s2) = (counters.clone(), counters.clone(), saved.clone());
     let run = Run {
         job,
         journal,
@@ -370,7 +376,10 @@ fn extract(
             on_bytes: Box::new(move |n| {
                 c1.done.fetch_add(n, Ordering::Relaxed);
             }),
-            on_commit: Box::new(move |len| c2.archive.store(len, Ordering::Relaxed)),
+            on_commit: Box::new(move |len| {
+                c2.archive.store(len, Ordering::Relaxed);
+                s2.store(c2.done.load(Ordering::Relaxed), Ordering::Relaxed);
+            }),
         },
         keep_free,
     };
@@ -379,7 +388,12 @@ fn extract(
             counters.archive.store(0, Ordering::Relaxed);
             send(Update::Extracted { output, keep });
         }
-        Outcome::Paused => send(Update::Paused),
+        Outcome::Paused => {
+            if !keep {
+                counters.done.store(saved.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+            send(Update::Paused);
+        }
     }
     Ok(())
 }

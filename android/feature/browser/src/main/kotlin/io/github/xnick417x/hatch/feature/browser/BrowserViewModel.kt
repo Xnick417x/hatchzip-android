@@ -38,6 +38,7 @@ import io.github.xnick417x.hatch.files.VolumeRepository
 import io.github.xnick417x.hatch.files.isApkFile
 import io.github.xnick417x.hatch.files.isObbFile
 import io.github.xnick417x.hatch.files.isPackageBundle
+import io.github.xnick417x.hatch.files.resultPath
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -914,10 +915,11 @@ internal class BrowserViewModel(
                 deleteSource = dialog.deleteSource,
                 separateArchives = true,
                 overwrite = false,
+                splitBytes = dialog.splitBytes,
             )
             return
         }
-        val taken = _state.value.items.mapTo(HashSet()) { it.name }
+        val taken = _state.value.items.mapTo(HashSet()) { it.name.removeSuffix(".001") }
         val candidate = withArchiveExtension(dialog.name, dialog.format)
         val renamed = uniqueName(candidate, taken)
         _state.update {
@@ -934,6 +936,7 @@ internal class BrowserViewModel(
                     initialEncryption = dialog.encryption,
                     initialDeleteSource = dialog.deleteSource,
                     initialSeparateArchives = false,
+                    initialSplitBytes = dialog.splitBytes,
                 ),
             )
         }
@@ -961,14 +964,19 @@ internal class BrowserViewModel(
         deleteSource: Boolean = false,
         separateArchives: Boolean = false,
         overwrite: Boolean? = null,
+        splitBytes: Long? = null,
     ) {
         val s = _state.value
         val selected = itemsFor(sources)
         val singleRegularFile = selected.size == 1 && !selected[0].isDirectory
         val allRegularFiles = selected.isNotEmpty() && selected.all { !it.isDirectory }
         val singleSourceName = selected.singleOrNull()?.takeIf { !it.isDirectory }?.name
-        val existingFiles = s.items.filter { !it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
-        val takenAll = s.items.mapTo(HashSet()) { it.name }
+        // A split archive is named by its first part, so an existing name.001 counts as the name being taken.
+        val existingFiles = s.items.filter { !it.isDirectory }.mapTo(HashSet()) { item ->
+            val lower = item.name.lowercase(Locale.ROOT)
+            if (splitBytes != null) lower.removeSuffix(".001") else lower
+        }
+        val takenAll = s.items.mapTo(HashSet()) { if (splitBytes != null) it.name.removeSuffix(".001") else it.name }
         // Overwrite only ever replaces an archive file; a folder with that name gets a new archive name instead.
         val folderNames = s.items.filter { it.isDirectory }.mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         if (separateArchives && sources.size > 1) {
@@ -997,6 +1005,7 @@ internal class BrowserViewModel(
                             singleRegularFile = singleRegularFile,
                             allRegularFiles = allRegularFiles,
                             singleSourceName = singleSourceName,
+                            splitBytes = splitBytes,
                         ),
                     )
                 }
@@ -1025,6 +1034,7 @@ internal class BrowserViewModel(
                         encryption = encryption,
                         deleteSource = deleteSource,
                         overwrite = shouldOverwrite,
+                        splitBytes = splitBytes,
                     ),
                 )
             }
@@ -1047,6 +1057,7 @@ internal class BrowserViewModel(
                             singleRegularFile = singleRegularFile,
                             allRegularFiles = allRegularFiles,
                             singleSourceName = singleSourceName,
+                            splitBytes = splitBytes,
                         ),
                     )
                 }
@@ -1067,6 +1078,7 @@ internal class BrowserViewModel(
                     encryption = encryption,
                     deleteSource = deleteSource,
                     overwrite = shouldOverwrite,
+                    splitBytes = splitBytes,
                 ),
             )
         }
@@ -1228,7 +1240,7 @@ internal class BrowserViewModel(
         val message = when (op.status) {
             OperationStatus.DONE -> when (val o = op.operation) {
                 is FileOperation.Trash -> BrowserMessage.Trashed(o.paths.size, o.paths)
-                is FileOperation.Compress -> BrowserMessage.Compressed(o.zipPath)
+                is FileOperation.Compress -> BrowserMessage.Compressed(o.resultPath())
                 else -> BrowserMessage.Done(kind, o.itemCount)
             }
             OperationStatus.FAILED ->

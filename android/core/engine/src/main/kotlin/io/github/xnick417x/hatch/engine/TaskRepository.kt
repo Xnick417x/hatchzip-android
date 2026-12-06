@@ -69,6 +69,8 @@ data class TaskState(
     val bytesTotal: Long = 0,
     // What is left of the archive on disk while it is extracted in place.
     val archiveLeft: Long = 0,
+    // The largest solid block still to do: its space and progress are only kept once all of it is out.
+    val solidBlock: Long = 0,
     val readDone: Long = 0,
     val readTotal: Long = 0,
     // Bytes per second, smoothed.
@@ -517,6 +519,7 @@ class EngineTaskRepository(
                     phase = if (it.phase == TaskPhase.PAUSING) it.phase else TaskPhase.WORKING,
                     output = update.output,
                     keepArchive = update.keep,
+                    solidBlock = update.block,
                     resumable = true,
                 )
             }

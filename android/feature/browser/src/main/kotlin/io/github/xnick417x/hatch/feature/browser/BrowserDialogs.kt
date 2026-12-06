@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,8 +120,8 @@ internal fun PaneDialogs(
             defaultDeleteSource = state.settings.deleteSourceAfterCompress,
             defaultSeparateArchives = state.settings.createSeparateArchives,
             validate = { name, format -> checks.compress(name, format)?.let { nameProblemText(res, it) } },
-            onConfirm = { name, format, level, password, encryption, deleteSource, separateArchives ->
-                onEvent(PaneEvent.Compress(d.sources, name, format, level, password, encryption, deleteSource, separateArchives))
+            onConfirm = { name, format, level, password, encryption, deleteSource, separateArchives, splitBytes ->
+                onEvent(PaneEvent.Compress(d.sources, name, format, level, password, encryption, deleteSource, separateArchives, splitBytes = splitBytes))
             },
             onDismiss = dismiss,
         )
@@ -137,6 +139,7 @@ internal fun PaneDialogs(
                         deleteSource = d.deleteSource,
                         separateArchives = d.separateArchives,
                         overwrite = true,
+                        splitBytes = d.splitBytes,
                     ),
                 )
             },
@@ -212,6 +215,7 @@ private fun CompressDialog(
         encryption: ArchiveEncryption,
         deleteSource: Boolean,
         separateArchives: Boolean,
+        splitBytes: Long?,
     ) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -220,6 +224,9 @@ private fun CompressDialog(
         mutableStateOf(canSeparate && (dialog.initialSeparateArchives ?: defaultSeparateArchives))
     }
     var deleteSource by remember(dialog) { mutableStateOf(dialog.initialDeleteSource ?: defaultDeleteSource) }
+    var split by remember(dialog) { mutableStateOf(SplitSize.from(dialog.initialSplitBytes)) }
+    var customSplitMb by remember(dialog) { mutableStateOf(dialog.initialSplitBytes?.takeIf { split == SplitSize.CUSTOM }?.let { (it / MB).toString() }.orEmpty()) }
+    var splitExpanded by remember { mutableStateOf(false) }
     val allowSingleFileFormats = dialog.singleRegularFile || (separateArchives && dialog.allRegularFiles)
     val formats = remember(allowSingleFileFormats) { ArchiveFormat.availableFor(allowSingleFileFormats) }
     var format by remember(dialog) { mutableStateOf(dialog.initialFormat) }
@@ -236,6 +243,9 @@ private fun CompressDialog(
     var levelExpanded by remember { mutableStateOf(false) }
     var encExpanded by remember { mutableStateOf(false) }
     val error = if (separateArchives) null else validate(name, activeFormat)
+    val customBytes = customSplitMb.toLongOrNull()?.takeIf { it > 0 }?.let { it * MB }
+    val splitBytes = if (split == SplitSize.CUSTOM) customBytes else split.bytes
+    val splitError = if (split == SplitSize.CUSTOM && customBytes == null) stringResource(R.string.browser_compress_split_custom_error) else null
     val levels = if (activeFormat.supportsLevel) CompressionLevel.entries else listOf(CompressionLevel.STORE)
     val activeLevel = if (level in levels) level else levels.first()
     val encryptions = remember(activeFormat) { ArchiveEncryption.forFormat(activeFormat) }
@@ -326,6 +336,45 @@ private fun CompressDialog(
                             )
                         }
                     }
+                }
+                ExposedDropdownMenuBox(
+                    expanded = splitExpanded,
+                    onExpandedChange = { splitExpanded = it },
+                ) {
+                    OutlinedTextField(
+                        value = stringResource(split.label),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text(stringResource(R.string.browser_compress_split)) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = splitExpanded) },
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = splitExpanded,
+                        onDismissRequest = { splitExpanded = false },
+                    ) {
+                        SplitSize.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(option.label)) },
+                                onClick = {
+                                    split = option
+                                    splitExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                if (split == SplitSize.CUSTOM) {
+                    OutlinedTextField(
+                        value = customSplitMb,
+                        onValueChange = { text -> customSplitMb = text.filter(Char::isDigit).take(7) },
+                        label = { Text(stringResource(R.string.browser_compress_split_custom)) },
+                        singleLine = true,
+                        isError = splitError != null,
+                        supportingText = splitError?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 if (activeFormat.supportsPassword && encryptions.isNotEmpty()) {
                     ExposedDropdownMenuBox(
@@ -426,9 +475,10 @@ private fun CompressDialog(
                         activeEncryption,
                         deleteSource,
                         separateArchives,
+                        splitBytes,
                     )
                 },
-                enabled = error == null,
+                enabled = error == null && splitError == null,
             ) {
                 Text(stringResource(R.string.browser_compress_confirm))
             }
@@ -699,5 +749,26 @@ private fun PropRow(label: String, value: String, mono: Boolean = false, trailin
             }
         }
         if (trailing != null) trailing()
+    }
+}
+
+private const val MB = 1024L * 1024
+
+// Part sizes offered for a split archive; 4 GB stops just under what a FAT32 card holds in one file.
+private enum class SplitSize(val bytes: Long?, val label: Int) {
+    NONE(null, R.string.browser_compress_split_none),
+    MB_100(100 * MB, R.string.browser_compress_split_100mb),
+    MB_700(700 * MB, R.string.browser_compress_split_700mb),
+    GB_1(1024 * MB, R.string.browser_compress_split_1gb),
+    GB_2(2048 * MB, R.string.browser_compress_split_2gb),
+    GB_4(4095 * MB, R.string.browser_compress_split_4gb),
+    CUSTOM(null, R.string.browser_compress_split_custom_option),
+    ;
+
+    companion object {
+        fun from(bytes: Long?): SplitSize = when (bytes) {
+            null -> NONE
+            else -> entries.firstOrNull { it.bytes == bytes } ?: CUSTOM
+        }
     }
 }

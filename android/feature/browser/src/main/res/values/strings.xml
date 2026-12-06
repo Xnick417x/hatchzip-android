@@ -132,6 +132,16 @@
     <string name="browser_enc_aes256_data">AES-256 (data only)</string>
     <string name="browser_compress_show_password">Show password</string>
     <string name="browser_compress_hide_password">Hide password</string>
+    <string name="browser_compress_split">Split into parts</string>
+    <string name="browser_compress_split_none">Don\'t split</string>
+    <string name="browser_compress_split_100mb">100 MB parts</string>
+    <string name="browser_compress_split_700mb">700 MB parts</string>
+    <string name="browser_compress_split_1gb">1 GB parts</string>
+    <string name="browser_compress_split_2gb">2 GB parts</string>
+    <string name="browser_compress_split_4gb">4 GB parts (FAT32 limit)</string>
+    <string name="browser_compress_split_custom_option">Custom size</string>
+    <string name="browser_compress_split_custom">Part size in MB</string>
+    <string name="browser_compress_split_custom_error">Enter a size of at least 1 MB.</string>
     <string name="browser_compress_delete_source">Delete source after compression</string>
     <string name="browser_compress_separate_archives">Create separate archive for each item</string>
     <string name="browser_compress_separate_hint">Creates %1$d separate %2$s archives in this folder.</string>

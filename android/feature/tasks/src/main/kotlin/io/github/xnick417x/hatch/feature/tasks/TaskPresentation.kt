@@ -106,6 +106,16 @@ fun showsArchiveLeft(task: TaskState): Boolean =
     task.kind == TaskKind.EXTRACT && !task.keepArchive && task.archiveLeft > 0 &&
         (task.phase == TaskPhase.WORKING || task.phase == TaskPhase.PAUSING || task.phase == TaskPhase.PAUSED)
 
+// Solid blocks this big make "Archive left" sit still for a long time, and a pause throws away real work.
+private const val BIG_SOLID_BLOCK = 256L * 1024 * 1024
+
+// Whether the extraction has a solid block big enough to mention on the card and before a pause.
+fun hasBigSolidBlock(task: TaskState): Boolean =
+    task.kind == TaskKind.EXTRACT && !task.keepArchive && task.solidBlock >= BIG_SOLID_BLOCK
+
+// Whether Pause should ask first, since the block in progress would be redone from its start.
+fun pauseLosesWork(task: TaskState): Boolean = task.phase == TaskPhase.WORKING && hasBigSolidBlock(task)
+
 enum class OperationAction { CANCEL, SHOW, DISMISS }
 
 // The folder "Show" opens: where a copy or move went, or the folder a new ZIP sits in.

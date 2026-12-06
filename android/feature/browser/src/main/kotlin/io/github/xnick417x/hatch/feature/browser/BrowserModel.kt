@@ -73,6 +73,7 @@ internal sealed interface BrowserDialog {
         val initialEncryption: ArchiveEncryption = ArchiveEncryption.AES_256,
         val initialDeleteSource: Boolean? = null,
         val initialSeparateArchives: Boolean? = null,
+        val initialSplitBytes: Long? = null,
     ) : BrowserDialog
     data class ConfirmCompressOverwrite(
         val sources: List<String>,
@@ -87,6 +88,7 @@ internal sealed interface BrowserDialog {
         val singleRegularFile: Boolean = false,
         val allRegularFiles: Boolean = singleRegularFile,
         val singleSourceName: String? = null,
+        val splitBytes: Long? = null,
     ) : BrowserDialog
     data class PickExtractDestination(val archives: List<String>, val start: String) : BrowserDialog
 

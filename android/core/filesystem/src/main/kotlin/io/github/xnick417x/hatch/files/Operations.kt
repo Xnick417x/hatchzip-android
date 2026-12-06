@@ -104,7 +104,12 @@ private data class NativeCompressRequest(
     val password: String? = null,
     val encryption: String? = null,
     val overwrite: Boolean = false,
+    val split: Long? = null,
 )
+
+// The file a finished compress made: a split archive that needed more than one part starts at name.001.
+fun FileOperation.Compress.resultPath(): String =
+    if (splitBytes != null && !File(zipPath).exists() && File("$zipPath.001").exists()) "$zipPath.001" else zipPath
 
 sealed interface FileOperation {
     data class Copy(val sources: List<String>, val destination: String) : FileOperation
@@ -127,6 +132,8 @@ sealed interface FileOperation {
         val encryption: ArchiveEncryption = ArchiveEncryption.AES_256,
         val deleteSource: Boolean = false,
         val overwrite: Boolean = false,
+        // Part size when the archive is written as name.001, name.002 and on; null for one file.
+        val splitBytes: Long? = null,
     ) : FileOperation
 
     // Extracts streaming formats such as .tar.lz4 or single-file .gz/.bz2/.xz/.zst/.lz4.
@@ -829,12 +836,13 @@ class LocalOperationsRepository(
         if (target.isDirectory) throw IOException("${target.name} is a folder.")
         if (target.exists() && !op.overwrite) throw IOException("${target.name} already exists.")
         val native = backend
-        if (native != null && (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty() || op.level >= 0)) {
+        if (native != null && (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty() || op.level >= 0 || op.splitBytes != null)) {
             compressNative(ctx, op, native)
-            if (op.deleteSource && target.isFile) removeCompressedSources(ctx, sources, target)
+            val made = File(op.resultPath())
+            if (op.deleteSource && made.isFile) removeCompressedSources(ctx, sources, made)
             return
         }
-        if (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty()) {
+        if (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty() || op.splitBytes != null) {
             throw IOException("Native compression engine is unavailable for ${op.format.label}.")
         }
         val plan = measure(sources)
@@ -896,6 +904,7 @@ class LocalOperationsRepository(
                 password = op.password?.takeIf { it.isNotEmpty() },
                 encryption = op.encryption.id,
                 overwrite = op.overwrite,
+                split = op.splitBytes,
             ),
         )
         val poller = launch {
