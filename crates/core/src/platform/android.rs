@@ -7,11 +7,13 @@ use std::path::Path;
 
 pub use super::linux::{
     MAX_PATH_LEN, NORMALIZES_NAMES, allocated_bytes, apply_mode, case_sensitive,
-    create_new_no_follow, device, ignores_case, is_locked, link_count, local_parts, local_time,
-    mode_hides, name_problem, open_existing_no_follow, open_folder_no_follow, open_read_no_follow,
-    path_len, punch_hole, punch_margin, punch_overlap, read_back_open, read_back_read,
-    rename_no_replace, same_filesystem, set_len_now, special_file, state_dir, sync_dir,
-    system_folders, unlock_file, unlock_folder, unread_cause, zip_link_target, zip_mode,
+    create_new_no_follow, device, file_identity, flush_renamed, foreign_owner, ignores_case,
+    is_locked, link_count, local_parts, local_time, lost_metadata, max_file_size, meta_identity,
+    mode_hides, name_problem, names, open_existing_no_follow, open_folder_no_follow,
+    open_read_no_follow, open_source, path_identity, path_len, punch_hole, punch_margin,
+    punch_overlap, read_back_open, read_back_read, remove_same, rename_no_replace, same_file,
+    same_filesystem, set_len_now, special_file, state_dir, sync_dir, sync_root, system_folders,
+    unlock_file, unlock_folder, unread_cause, unreliable_filesystem, zip_link_target, zip_mode,
 };
 
 /// Opens the archive for writing with an advisory `flock`, so no other HatchZip run has it and our readers aren't blocked.
@@ -51,6 +53,42 @@ pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
             fs::write(link, target.as_os_str().as_bytes())
         }
         Err(e) => Err(e),
+    }
+}
+
+// Links come back as text files on shared storage.
+pub const LINKS_COME_BACK: bool = false;
+
+pub fn create_symlink_new(link: &Path, target: &Path) -> io::Result<()> {
+    match std::os::unix::fs::symlink(target, link) {
+        Err(e)
+            if matches!(
+                e.raw_os_error(),
+                Some(libc::EPERM | libc::EACCES | libc::ENOSYS | libc::EOPNOTSUPP)
+            ) =>
+        {
+            use std::io::Write;
+            use std::os::unix::ffi::OsStrExt;
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(link)?
+                .write_all(target.as_os_str().as_bytes())
+        }
+        done => done,
+    }
+}
+
+// A text file counts too, since shared storage refuses links.
+pub fn symlink_is_ours(path: &Path, target: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let want = target.as_os_str().as_bytes();
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_symlink() => fs::read_link(path).is_ok_and(|t| t == target),
+        Ok(m) if m.is_file() && m.len() == want.len() as u64 => {
+            fs::read(path).is_ok_and(|b| b == want)
+        }
+        _ => false,
     }
 }
 
