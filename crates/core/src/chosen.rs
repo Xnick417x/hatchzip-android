@@ -21,10 +21,10 @@ struct Record {
     output: PathBuf,
 }
 
-/// Set by a front end without a per-user state folder, such as an Android app passing its files folder.
+// Set by an app with no per-user state folder.
 static STATE_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// See [`crate::session::set_state_dir`].
+// See session::set_state_dir.
 pub(crate) fn set_dir(dir: PathBuf) {
     let _ = STATE_DIR.set(dir);
 }

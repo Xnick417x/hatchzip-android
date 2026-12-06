@@ -1,4 +1,4 @@
-//! The bridge driven as the app drives it, with replies parsed as Kotlin parses them and every extraction checked byte for byte.
+// The bridge as the app drives it, checked byte for byte.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

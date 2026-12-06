@@ -1,4 +1,4 @@
-//! With RAR on Android the C++ runtime is linked statically, and an empty libpthread.a stands in for UnRAR's pthread link.
+// C++ runtime linked statically; an empty libpthread.a satisfies UnRAR.
 
 use std::path::PathBuf;
 

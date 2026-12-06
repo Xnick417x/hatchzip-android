@@ -1,4 +1,4 @@
-//! A front end's worker thread: the same steps as `hatchzip extract` and `test`, reported as [`Update`]s with byte counts sampled from atomics.
+// A front end's worker: extract and test, reported as updates.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,10 +15,10 @@ use hatchzip_core::session::{self, Output, SpacePlan, State};
 pub struct Counters {
     pub done: AtomicU64,
     pub total: AtomicU64,
-    /// What is left of the archive on disk; zero while only testing.
+    // Archive left on disk; zero while testing.
     pub archive: AtomicU64,
     pub stop: AtomicBool,
-    /// How far opening has read through the archive, while checking.
+    // How far opening has read, while checking.
     pub reading: Arc<Reads>,
 }
 
@@ -32,26 +32,26 @@ impl Counters {
     }
 }
 
-/// No `Debug`: a request can carry a password.
+// No Debug: a request can carry a password.
 #[derive(Clone)]
 pub enum Request {
     Extract {
         archive: PathBuf,
-        /// `None` keeps what the archive's journal or name says.
+        // None keeps what the journal or name says.
         output: Option<PathBuf>,
         keep_free: u64,
         verify_first: bool,
-        /// Extract without removing the archive; a half-extracted one goes on as its journal says.
+        // Keep the archive; a half-extracted one follows its journal.
         keep_archive: bool,
         password: Option<String>,
-        /// "Extract here": beside the archive if it has one top item, else the archive-named folder; `output` is unused.
+        // Extract here: beside the archive if it has one top item.
         here: bool,
     },
     Test {
         archive: PathBuf,
         password: Option<String>,
     },
-    /// Stops for good: turns a half-extracted archive back into a normal one.
+    // Turns a half-extracted archive back into a normal one.
     Restore { archive: PathBuf },
 }
 
@@ -71,7 +71,7 @@ impl Request {
         }
     }
 
-    /// Remembers a password that worked for this process, so a rerun after a pause doesn't ask again.
+    // Remembers a working password for this process.
     pub fn set_password(&mut self, p: String) {
         match self {
             Self::Extract { password, .. } | Self::Test { password, .. } => *password = Some(p),
@@ -80,28 +80,28 @@ impl Request {
     }
 }
 
-/// Asks for a password; the flag says the last one was wrong, `None` means they gave up.
+// The flag says the last one was wrong; None gives up.
 pub type Ask<'a> = &'a mut dyn FnMut(bool) -> Option<String>;
 
-/// Asks what to do with files already here before anything is touched; the flag says the archive is removed as it goes.
+// Asked before anything is touched; None gives up.
 pub type Confirm<'a> =
     &'a mut dyn FnMut(&[PathBuf], &Path, bool) -> Option<hatchzip_core::replace::Choices>;
 
 pub enum Update {
-    /// Opening the archive and checking the space.
+    // Opening the archive and checking the space.
     Checking,
-    /// A password the person typed opened the archive.
+    // A typed password opened the archive.
     Unlocked(String),
-    /// It fits; shown while the run starts.
+    // It fits; shown while the run starts.
     Planned(SpacePlan),
     NoSpace(SpacePlan),
-    /// Reading every file to check it; nothing is written.
+    // Reading every file to check it.
     Verifying,
-    /// Extraction has started, into this folder, keeping the archive or not.
+    // Extracting into this folder.
     Working {
         output: PathBuf,
         keep: bool,
-        /// The largest group of entries still to do that is freed and saved only as a whole (a solid block); 0 when there is none.
+        // Largest solid block still to do; 0 if none.
         block: u64,
     },
     Paused,
@@ -110,7 +110,7 @@ pub enum Update {
         keep: bool,
     },
     Tested(usize),
-    /// The archive is whole again with this many entries; `kept` means only progress was dropped, `set_aside` files couldn't go back.
+    // Whole again; kept means only progress was dropped.
     Restored {
         entries: usize,
         output: PathBuf,
@@ -122,11 +122,11 @@ pub enum Update {
 
 pub struct Failure {
     pub message: String,
-    /// A journal exists, so running again continues instead of starting over.
+    // A journal exists, so a rerun continues.
     pub resumable: bool,
 }
 
-/// Runs a request to its end, a pause or an error, reporting errors as an update so the UI hears every ending.
+// Runs to an end, pause or error, reported as an update.
 pub fn run(
     request: &Request,
     counters: &Arc<Counters>,
@@ -193,7 +193,7 @@ struct Secret<'a> {
     ask: Ask<'a>,
 }
 
-/// `session::open_encrypted`, reporting a typed password so a rerun can use it.
+// Reports a typed password so a rerun can use it.
 fn open(
     primary: &Path,
     paths: &Paths,
@@ -225,7 +225,7 @@ fn open(
     Ok(state)
 }
 
-/// What the person chose for an extraction, besides where it goes.
+// What the person chose, besides where it goes.
 struct Choices {
     keep_free: u64,
     verify_first: bool,
@@ -424,7 +424,7 @@ fn verify(job: &Job, counters: &Arc<Counters>, send: &dyn Fn(Update)) -> Result<
     })
 }
 
-/// Engine errors are written to follow "error:", so on their own they get a sentence's capital.
+// Engine errors follow error:, so alone they get a capital.
 pub fn sentence(message: &str) -> String {
     let mut chars = message.trim_end().chars();
     let mut out: String = match chars.next() {
@@ -563,7 +563,7 @@ mod tests {
         );
     }
 
-    /// Runs `request`, answering password prompts in order and recording whether each said the last was wrong.
+    // Answers password prompts in order.
     fn collect_asking(
         request: &Request,
         counters: &Arc<Counters>,
@@ -585,7 +585,7 @@ mod tests {
         (seen.into_inner().unwrap(), asked)
     }
 
-    /// Runs `request`, answering the replace prompt with `yes` and recording each prompt's count.
+    // Answers the replace prompt with yes.
     fn collect_replacing(
         request: &Request,
         counters: &Arc<Counters>,
@@ -636,7 +636,7 @@ mod tests {
         }
     }
 
-    /// Keeping the archive pauses and resumes the same way and leaves the archive exactly as it was.
+    // Keeping the archive pauses and resumes the same way.
     #[test]
     fn a_kept_archive_pauses_resumes_and_stays_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
@@ -674,7 +674,7 @@ mod tests {
         assert!(!session::locate(&archive).unwrap().1.exists());
     }
 
-    /// Paused while keeping the archive, then stopped for good: only the progress goes.
+    // Paused while keeping, then stopped: only progress goes.
     #[test]
     fn giving_up_on_a_kept_archive_discards_the_progress() {
         let dir = tempfile::tempdir().unwrap();
@@ -782,7 +782,7 @@ mod tests {
         assert!(!hatchzip_core::replace::folder(dir.path()).exists());
     }
 
-    /// Paused after files were moved aside, then stopped for good: they go back and the resumed run isn't asked again.
+    // Moved-aside files go back, and no second prompt.
     #[test]
     fn a_paused_replacing_run_resumes_without_asking_or_gives_the_files_back() {
         for give_back in [false, true] {

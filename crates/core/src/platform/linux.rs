@@ -392,7 +392,6 @@ pub fn system_folders() -> Vec<std::path::PathBuf> {
 }
 
 /// An archive path as UnRAR's C interface takes it: a narrow string here.
-/// Android's bindings take a wide one; see android.rs.
 #[cfg(all(feature = "rar", not(target_os = "android")))]
 pub struct RarName(std::ffi::CString);
 

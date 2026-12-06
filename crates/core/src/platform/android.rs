@@ -1,4 +1,4 @@
-//! Android runs the Linux code but fsyncs each file and folder, since syncfs may not reach disk through the FUSE shared storage.
+// Linux code, but each file and folder is fsynced for FUSE.
 
 use std::fs::{self, File};
 use std::io;
@@ -16,7 +16,7 @@ pub use super::linux::{
     unlock_file, unlock_folder, unread_cause, unreliable_filesystem, zip_link_target, zip_mode,
 };
 
-/// Opens the archive for writing with an advisory `flock`, so no other HatchZip run has it and our readers aren't blocked.
+// Advisory flock, so our own readers aren't blocked.
 pub fn open_exclusive(path: &Path) -> io::Result<File> {
     let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     loop {
@@ -34,7 +34,7 @@ pub fn open_exclusive(path: &Path) -> io::Result<File> {
     }
 }
 
-/// A real link where allowed; shared storage refuses links, so the target goes in a small text file instead, as on Windows.
+// Falls back to a text file where storage refuses links.
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     match fs::symlink_metadata(link) {
         Ok(_) => fs::remove_file(link)?,
@@ -92,7 +92,7 @@ pub fn symlink_is_ours(path: &Path, target: &Path) -> bool {
     }
 }
 
-/// An archive path as UnRAR's C interface takes it: a wide string on Android, as on macOS.
+// UnRAR takes a wide string on Android, as on macOS.
 #[cfg(feature = "rar")]
 pub struct RarName(Vec<unrar_ng_sys::WCHAR>);
 
@@ -117,7 +117,7 @@ impl RarName {
 
 pub const SYNC_EACH_FILE: bool = true;
 
-/// Each file and folder is synced on its own; see the module comment.
+// Each file and folder is synced on its own.
 pub fn sync_batch(_output: &Path) -> io::Result<()> {
     Ok(())
 }

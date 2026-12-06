@@ -14,7 +14,7 @@ use crate::engine::Job;
 use crate::fsutil;
 use crate::journal::{Journal, Paths, Plan};
 
-/// Where the record of started extractions lives on a system without a per-user state folder; call before opening anything.
+// Where extraction records live; call before opening anything.
 pub fn set_state_dir(dir: PathBuf) {
     crate::chosen::set_dir(dir);
 }

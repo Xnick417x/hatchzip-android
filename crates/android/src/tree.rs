@@ -1,4 +1,4 @@
-//! An archive's contents as folders, built once and listed per folder since an archive can hold a million entries.
+// An archive's contents as folders, listed one at a time.
 
 use std::collections::HashMap;
 
@@ -12,7 +12,7 @@ struct Node {
     size: u64,
     dir: bool,
     link: bool,
-    /// Files below a folder, links included.
+    // Files below a folder, links included.
     files: u64,
     mtime: Option<i64>,
     children: Vec<usize>,
@@ -22,19 +22,19 @@ struct Node {
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub name: String,
-    /// From the archive's top, with `/` between names.
+    // From the archive's top, with / between names.
     pub path: String,
     pub dir: bool,
     pub link: bool,
     pub size: u64,
     pub files: u64,
-    /// Seconds since 1970, when the archive records it.
+    // Seconds since 1970, when recorded.
     pub mtime: Option<i64>,
 }
 
 pub struct Tree {
     nodes: Vec<Node>,
-    /// Folder path to node, for listing by path.
+    // Folder path to node.
     folders: HashMap<String, usize>,
 }
 
@@ -139,7 +139,7 @@ impl Tree {
         }
     }
 
-    /// The folder's direct children, folders first; `None` if there is no such folder, `""` is the top.
+    // Direct children, folders first; "" is the top.
     pub fn list(&self, dir: &str) -> Option<Vec<Entry>> {
         let dir = dir.trim_matches('/');
         let &node = self.folders.get(dir)?;
@@ -160,7 +160,7 @@ impl Tree {
         )
     }
 
-    /// Entries whose name contains `query`, ignoring case, at most `limit`.
+    // Names containing query, ignoring case, up to limit.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Entry> {
         let query = query.to_lowercase();
         let mut found = Vec::new();
