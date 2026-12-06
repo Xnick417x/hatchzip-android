@@ -1,0 +1,9 @@
+- Hatch photo, video, text and audio viewers, also for other apps
+- Music player with background play and mini player; animated GIFs
+- Extract to ./<Archive name>/ from any app's Open with
+- Extract here, remembered choices, test result on the button
+- Split archives when compressing
+- Server files cached; transfers keep going
+- Safer network: encrypted passwords, SFTP key check
+- Bookmarks everywhere, PDF viewer, sort by folder size
+- HatchZip 0.1.14 engine; many safety and stability fixes
