@@ -1,20 +1,4 @@
-//! Android runs the Linux code, apart from how a batch is made durable.
-//!
-//! Shared storage (`/storage/emulated/0`) and most SD cards are reached
-//! through a FUSE file system that Android's media provider serves. A
-//! `syncfs` there only reaches the lower file system on kernels with
-//! `FUSE_SYNCFS`, which older devices lack, and it reports success either
-//! way. An `fsync` of each file and of each folder goes to the provider as
-//! `FUSE_FSYNC` and `FUSE_FSYNCDIR` on every kernel, so that is what a batch
-//! waits for before the journal claims it, as on macOS and Windows.
-//!
-//! Case: the FUSE mount reports its own magic number, which
-//! [`case_sensitive`] does not list, so shared storage counts as ignoring
-//! case, which it does.
-//!
-//! Found by running the test suites on an emulator: the standard library's
-//! `File::try_lock` reports "not supported" on Android, and shared storage
-//! refuses symbolic links. Both get their own versions here.
+//! Android runs the Linux code but fsyncs each file and folder, since syncfs may not reach disk through the FUSE shared storage.
 
 use std::fs::{self, File};
 use std::io;
@@ -30,9 +14,7 @@ pub use super::linux::{
     system_folders, unlock_file, unlock_folder, unread_cause, zip_link_target, zip_mode,
 };
 
-/// Opens the archive for writing and makes sure no other HatchZip run has it,
-/// with `flock` directly. The lock is advisory, so our own readers are never
-/// blocked by it.
+/// Opens the archive for writing with an advisory `flock`, so no other HatchZip run has it and our readers aren't blocked.
 pub fn open_exclusive(path: &Path) -> io::Result<File> {
     let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     loop {
@@ -43,18 +25,14 @@ pub fn open_exclusive(path: &Path) -> io::Result<File> {
         match e.raw_os_error() {
             Some(libc::EINTR) => continue,
             Some(libc::EWOULDBLOCK) => return Err(io::ErrorKind::WouldBlock.into()),
-            // A file system without locks can still be extracted on; the app runs one
-            // extraction of an archive at a time anyway.
+            // A file system without locks still works: the app runs one extraction of an archive at a time.
             Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EINVAL) => return Ok(file),
             _ => return Err(e),
         }
     }
 }
 
-/// A real link where the file system allows one. Shared storage and SD cards
-/// refuse links, and the run would otherwise stop at its very end, after the
-/// archive is used up, so the target is stored in a small text file instead,
-/// as on Windows and as Git does.
+/// A real link where allowed; shared storage refuses links, so the target goes in a small text file instead, as on Windows.
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     match fs::symlink_metadata(link) {
         Ok(_) => fs::remove_file(link)?,
@@ -76,8 +54,7 @@ pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
-/// An archive path as UnRAR's C interface takes it. The bindings take a
-/// wide string on Android, as on macOS, where Linux takes a narrow one.
+/// An archive path as UnRAR's C interface takes it: a wide string on Android, as on macOS.
 #[cfg(feature = "rar")]
 pub struct RarName(Vec<unrar_ng_sys::WCHAR>);
 

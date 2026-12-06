@@ -1861,8 +1861,7 @@ fn wide(s: &str) -> Vec<native::WCHAR> {
     }
 }
 
-// `wchar_t` is signed on Linux and unsigned on ARM Android, so the casts to
-// `u32` are needed on one and no-ops on the other.
+// `wchar_t` is signed on Linux and unsigned on ARM Android, so these casts matter on one only.
 #[allow(clippy::unnecessary_cast)]
 fn wide_to_string(w: &[native::WCHAR]) -> String {
     let end = w.iter().position(|&c| c == 0).unwrap_or(w.len());

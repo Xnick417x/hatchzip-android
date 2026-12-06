@@ -1,6 +1,4 @@
-//! An archive's contents as folders, so the app can browse an archive the way
-//! it browses a disk. Built once when the archive opens; an archive can hold
-//! a million entries, so a folder is listed on demand rather than sent whole.
+//! An archive's contents as folders, built once and listed per folder since an archive can hold a million entries.
 
 use std::collections::HashMap;
 
@@ -57,8 +55,7 @@ impl Tree {
             folders: HashMap::from([(String::new(), 0)]),
         };
         let Some(job) = job else { return tree };
-        // Units run from the end of the archive; reversed they are in the
-        // archive's own order, which is how people expect to see it.
+        // Units run from the archive's end; reversed they show in the archive's own order.
         for item in job.units.iter().rev().flat_map(|u| &u.items) {
             let text = item.path.to_string_lossy();
             let parts: Vec<&str> = text
@@ -142,8 +139,7 @@ impl Tree {
         }
     }
 
-    /// The folder's direct children, folders first. `None` when there is no
-    /// such folder. `""` is the top.
+    /// The folder's direct children, folders first; `None` if there is no such folder, `""` is the top.
     pub fn list(&self, dir: &str) -> Option<Vec<Entry>> {
         let dir = dir.trim_matches('/');
         let &node = self.folders.get(dir)?;

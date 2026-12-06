@@ -8,8 +8,7 @@ mod unix;
 #[cfg(all(test, unix))]
 pub use unix::link_folder;
 
-// Android is Linux underneath, so it shares the Linux code and changes only
-// how a batch is made durable; see android.rs.
+// Android shares the Linux code and changes only how a batch is made durable (android.rs).
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(target_os = "linux")]

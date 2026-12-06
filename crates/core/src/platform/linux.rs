@@ -14,9 +14,7 @@ pub use super::unix::{
 #[cfg(not(target_os = "android"))]
 pub use super::unix::{create_symlink, open_exclusive};
 
-// 32-bit Android has a 32-bit `off_t`, so only `fallocate64` reaches past
-// 2 GiB there. Everywhere else `fallocate` already takes 64-bit offsets, and
-// musl has dropped the `64` names.
+// 32-bit Android has a 32-bit off_t, so only fallocate64 reaches past 2 GiB; musl dropped the 64 names.
 #[cfg(not(target_os = "android"))]
 use libc::fallocate as fallocate_64;
 #[cfg(target_os = "android")]

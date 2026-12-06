@@ -1,10 +1,4 @@
-//! What runs on a front end's worker thread: the same steps as `hatchzip
-//! extract` and `hatchzip test`, reporting through [`Update`]s instead of
-//! printing. Shared by the desktop app and the Android app, so the two never
-//! disagree about the order of the checks.
-//!
-//! Byte counts go through atomics that the UI samples on a timer, so a fast
-//! extraction never floods the event loop with one message per write.
+//! A front end's worker thread: the same steps as `hatchzip extract` and `test`, reported as [`Update`]s with byte counts sampled from atomics.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -47,13 +41,10 @@ pub enum Request {
         output: Option<PathBuf>,
         keep_free: u64,
         verify_first: bool,
-        /// Extract without removing the archive. A half-extracted archive
-        /// goes on the way its journal says, whatever this is.
+        /// Extract without removing the archive; a half-extracted one goes on as its journal says.
         keep_archive: bool,
         password: Option<String>,
-        /// "Extract here": next to the archive when it has one folder or file
-        /// at its top, in a folder named after it otherwise. `output` is
-        /// then unused.
+        /// "Extract here": beside the archive if it has one top item, else the archive-named folder; `output` is unused.
         here: bool,
     },
     Test {
@@ -80,8 +71,7 @@ impl Request {
         }
     }
 
-    /// Remembers a password that worked, so a rerun after a pause doesn't
-    /// ask again. It lives only in this process.
+    /// Remembers a password that worked for this process, so a rerun after a pause doesn't ask again.
     pub fn set_password(&mut self, p: String) {
         match self {
             Self::Extract { password, .. } | Self::Test { password, .. } => *password = Some(p),
@@ -90,13 +80,10 @@ impl Request {
     }
 }
 
-/// Asks the person for a password; the flag says the last one was wrong.
-/// `None` means they gave up.
+/// Asks for a password; the flag says the last one was wrong, `None` means they gave up.
 pub type Ask<'a> = &'a mut dyn FnMut(bool) -> Option<String>;
 
-/// Asks the person what to do with these files already in this folder;
-/// `None` means they gave up. The flag says the archive is removed as it is
-/// extracted. Called before anything is touched.
+/// Asks what to do with files already here before anything is touched; the flag says the archive is removed as it goes.
 pub type Confirm<'a> =
     &'a mut dyn FnMut(&[PathBuf], &Path, bool) -> Option<hatchzip_core::replace::Choices>;
 
@@ -123,11 +110,7 @@ pub enum Update {
         keep: bool,
     },
     Tested(usize),
-    /// The archive is whole again, holding this many entries; the ones
-    /// already extracted stay in the folder. `kept`: it never stopped being
-    /// whole, and only the progress was discarded. `set_aside` replaced
-    /// files could not go back, since what was extracted at their paths is
-    /// no longer in the archive.
+    /// The archive is whole again with this many entries; `kept` means only progress was dropped, `set_aside` files couldn't go back.
     Restored {
         entries: usize,
         output: PathBuf,
@@ -143,8 +126,7 @@ pub struct Failure {
     pub resumable: bool,
 }
 
-/// Runs a request to the end, a pause or an error. Errors are reported as an
-/// update, never returned, so the UI hears about every way this ends.
+/// Runs a request to its end, a pause or an error, reporting errors as an update so the UI hears every ending.
 pub fn run(
     request: &Request,
     counters: &Arc<Counters>,
@@ -211,8 +193,7 @@ struct Secret<'a> {
     ask: Ask<'a>,
 }
 
-/// `session::open_encrypted`, reporting a password the person typed so a
-/// rerun can use it.
+/// `session::open_encrypted`, reporting a typed password so a rerun can use it.
 fn open(
     primary: &Path,
     paths: &Paths,
@@ -233,8 +214,7 @@ fn open(
         &counters.reading,
         secret.ask,
     );
-    // Extraction reads through the same counter; what follows the open is
-    // not part of it.
+    // Extraction reads through the same counter; what follows the open is not part of it.
     counters.reading.reset();
     let (state, used) = opened?;
     if let Some(p) = used
@@ -270,13 +250,11 @@ fn extract(
     } = choices;
     send(Update::Checking);
     let (primary, paths) = session::locate(archive)?;
-    // Refused before the writable open, which would finish a truncation
-    // the last run left pending.
+    // Refused before the writable open, which would finish a truncation the last run left pending.
     if keep_archive && paths.exists() {
         session::keeps_archive(&Journal::load(&paths)?.0, true)?;
     }
-    // "Extract here" opens for the folder named after the archive, the safe
-    // choice, and moves next to the archive once its contents allow.
+    // "Extract here" starts in the archive-named folder and moves beside the archive once its contents allow.
     let output = if here {
         Output::Default
     } else {
@@ -446,8 +424,7 @@ fn verify(job: &Job, counters: &Arc<Counters>, send: &dyn Fn(Update)) -> Result<
     })
 }
 
-/// The engine's errors are written to follow "error:" on a terminal; on
-/// their own they read better as a sentence.
+/// Engine errors are written to follow "error:", so on their own they get a sentence's capital.
 pub fn sentence(message: &str) -> String {
     let mut chars = message.trim_end().chars();
     let mut out: String = match chars.next() {
@@ -563,8 +540,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let archive = make_zip(dir.path(), None);
         let counters = Arc::new(Counters::default());
-        // Paused before the first batch: the journal exists, so the archive
-        // counts as half extracted.
+        // Paused before the first batch: the journal exists, so the archive counts as half extracted.
         let request = extract(&archive, Some(dir.path().join("out")), false);
         counters.stop.store(true, Ordering::Relaxed);
         collect(&request, &counters);
@@ -587,8 +563,7 @@ mod tests {
         );
     }
 
-    /// Runs `request`, answering password prompts from `answers` in order
-    /// and recording whether each prompt said the last one was wrong.
+    /// Runs `request`, answering password prompts in order and recording whether each said the last was wrong.
     fn collect_asking(
         request: &Request,
         counters: &Arc<Counters>,
@@ -610,8 +585,7 @@ mod tests {
         (seen.into_inner().unwrap(), asked)
     }
 
-    /// Runs `request`, answering the replace prompt with `yes` and recording
-    /// how many files each prompt counted.
+    /// Runs `request`, answering the replace prompt with `yes` and recording each prompt's count.
     fn collect_replacing(
         request: &Request,
         counters: &Arc<Counters>,
@@ -662,8 +636,7 @@ mod tests {
         }
     }
 
-    /// Keeping the archive goes through the same steps, pauses and resumes
-    /// the same way, and leaves the archive exactly as it was.
+    /// Keeping the archive pauses and resumes the same way and leaves the archive exactly as it was.
     #[test]
     fn a_kept_archive_pauses_resumes_and_stays_as_it_was() {
         let dir = tempfile::tempdir().unwrap();
@@ -701,8 +674,7 @@ mod tests {
         assert!(!session::locate(&archive).unwrap().1.exists());
     }
 
-    /// Paused while keeping the archive, then stopped for good: nothing to
-    /// rebuild, only the progress goes.
+    /// Paused while keeping the archive, then stopped for good: only the progress goes.
     #[test]
     fn giving_up_on_a_kept_archive_discards_the_progress() {
         let dir = tempfile::tempdir().unwrap();
@@ -778,8 +750,7 @@ mod tests {
         );
         assert!(dir.path().join("data/file19.bin").exists());
 
-        // Again, now every file would land on one that is there: asked once,
-        // with the real count, and a no changes nothing.
+        // Asked again once every file would land on an existing one, with the real count; no changes nothing.
         std::fs::write(dir.path().join("data/file3.bin"), b"old").unwrap();
         let again = make_zip(dir.path(), None);
         let request = extract(&again, Some(dir.path().to_path_buf()), false);
@@ -811,8 +782,7 @@ mod tests {
         assert!(!hatchzip_core::replace::folder(dir.path()).exists());
     }
 
-    /// Paused after the files were moved aside, then stopped for good: they
-    /// go back, and the resumed run is not asked again.
+    /// Paused after files were moved aside, then stopped for good: they go back and the resumed run isn't asked again.
     #[test]
     fn a_paused_replacing_run_resumes_without_asking_or_gives_the_files_back() {
         for give_back in [false, true] {
@@ -861,8 +831,7 @@ mod tests {
             collect(&request, &counters),
             ["checking", "planned", "working", "paused"]
         );
-        // Paused before anything was truncated: the journal is there to
-        // continue from.
+        // Paused before anything was cut: the journal is there to continue from.
         assert!(archive.exists());
         assert!(session::locate(&archive).unwrap().1.exists());
 

@@ -1,9 +1,4 @@
-//! The JNI functions behind `io.github.xnick417x.hatch.engine.NativeBridge` in the Android
-//! app. Each one turns Java strings into Rust ones, calls [`bridge`], and
-//! hands back a JSON string, so this file holds no logic of its own.
-//!
-//! A panic never crosses into the JVM: it is caught and returned as an
-//! error reply, since unwinding through a JNI frame is undefined behaviour.
+//! JNI functions behind NativeBridge: strings in, [`bridge`] call, JSON out, with panics caught since unwinding through JNI is undefined.
 
 pub mod bridge;
 pub mod compress;
@@ -185,17 +180,14 @@ pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_plan<'
     give(&mut env, out)
 }
 
-/// Calls back into `io.github.xnick417x.hatch.engine.NativeListener` from the task's own
-/// thread, which is attached to the JVM for as long as the task runs.
+/// Calls NativeListener from the task's thread, attached to the JVM while the task runs.
 struct JniListener<'a, 'l> {
     env: &'a mut JNIEnv<'l>,
     target: GlobalRef,
 }
 
 impl JniListener<'_, '_> {
-    /// Calls a method taking one argument and returning a string or null.
-    /// An exception thrown by the app is cleared and read as null, which
-    /// every caller treats as "the person gave up".
+    /// Calls a one-argument method returning a string; an app exception reads as null, meaning the person gave up.
     fn call_for_string(&mut self, name: &str, sig: &str, arg: Arg) -> Option<String> {
         let target = self.target.as_obj();
         let got: jni::errors::Result<Option<String>> = self.env.with_local_frame(8, |env| {
@@ -277,9 +269,7 @@ impl bridge::Listener for JniListener<'_, '_> {
     }
 }
 
-/// Starts a task on its own thread and returns `{"ok": id}` at once. The
-/// listener hears every update, may be asked for a password or about files
-/// in the way, and always hears `onFinished` last.
+/// Starts a task on its own thread and returns `{"ok": id}` at once; `onFinished` always comes last.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_start<'l>(
     mut env: JNIEnv<'l>,

@@ -14,11 +14,7 @@ use crate::engine::Job;
 use crate::fsutil;
 use crate::journal::{Journal, Paths, Plan};
 
-/// Where this computer keeps the record of the extractions it started, for a
-/// front end on a system without a conventional per-user state folder, such
-/// as an Android app's files folder. Without the record a resume asks for its
-/// folder again (see [`check_output`]). Only the first call counts; make it
-/// before opening anything.
+/// Where the record of started extractions lives on a system without a per-user state folder; call before opening anything.
 pub fn set_state_dir(dir: PathBuf) {
     crate::chosen::set_dir(dir);
 }

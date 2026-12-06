@@ -1,8 +1,4 @@
-//! With RAR support on Android: UnRAR is C++, so the C++ runtime is linked in
-//! statically, which keeps only what UnRAR uses instead of shipping the 9 MB
-//! `libc++_shared.so` per ABI. And UnRAR's build script links `pthread`,
-//! which Android doesn't have (threads are in libc), so an empty
-//! `libpthread.a` satisfies the linker.
+//! With RAR on Android the C++ runtime is linked statically, and an empty libpthread.a stands in for UnRAR's pthread link.
 
 use std::path::PathBuf;
 
@@ -33,9 +29,7 @@ fn main() {
     // The sysroot names 32-bit ARM by its ABI rather than Rust's triple.
     let triple = target.replace("armv7-linux-androideabi", "arm-linux-androideabi");
     let lib = host.join("sysroot/usr/lib").join(&triple);
-    // Only the runtime is copied next to the stub: putting the sysroot's own
-    // folder on the search path would have the linker take its static libc.a
-    // over the libc.so the app must use, whose symbol versions then clash.
+    // Only the runtime is copied: the sysroot folder would make the linker pick its static libc.a over libc.so.
     for name in ["libc++_static.a", "libc++abi.a"] {
         std::fs::copy(lib.join(name), out.join(name))
             .unwrap_or_else(|e| panic!("copying {} from {}: {e}", name, lib.display()));

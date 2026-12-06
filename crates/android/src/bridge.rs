@@ -1,9 +1,4 @@
-//! Everything the app asks of the engine, in plain Rust with JSON replies, so
-//! it is tested on the desktop. `lib.rs` only moves strings across JNI.
-//!
-//! Every reply is `{"ok": ...}` or `{"error": {"kind": ..., "message": ...}}`.
-//! Archives and tasks are kept in tables under ids the app holds, so an id
-//! that is stale or wrong is an error, never a dangling pointer.
+//! Everything the app asks of the engine as JSON replies, with archives and tasks held under ids so a stale id is an error.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +25,7 @@ fn next_id() -> i64 {
 }
 
 struct Opened {
-    /// Locked while a plan is worked out; `None` once everything is
-    /// extracted and only the clean up is left.
+    /// Locked while a plan is worked out; `None` once only the clean up is left.
     job: Mutex<Option<Job>>,
     tree: Tree,
     resuming: bool,
@@ -49,8 +43,7 @@ pub struct TaskState {
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A panic on another thread poisons the table; what it holds is still
-    // consistent, since every change is one insert or remove.
+    // A poisoned table is still consistent, since every change is one insert or remove.
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -111,8 +104,7 @@ pub struct Located {
     pub default_output: String,
 }
 
-/// Where the archive's first volume and progress file are, without opening
-/// it.
+/// Where the archive's first volume and progress file are, without opening it.
 pub fn locate(path: &str) -> Result<Located> {
     let (primary, paths) = session::locate(Path::new(path))?;
     Ok(Located {
@@ -153,19 +145,16 @@ pub struct Opening {
     pub name: String,
     pub parts: Vec<String>,
     pub format: String,
-    /// `fresh`, `resume` (half extracted) or `orphan` (everything is out,
-    /// only the clean up is left).
+    /// `fresh`, `resume` (half extracted) or `orphan` (only the clean up is left).
     pub state: &'static str,
     pub encrypted: bool,
     /// The password that opened it, so extracting needn't ask again.
     pub password: Option<String>,
     /// A half-extracted archive that is being kept goes on being kept.
     pub keeps_archive: bool,
-    /// Where it extracts: the folder named after the archive, or where a
-    /// half-extracted run was going.
+    /// Where it extracts: the archive-named folder, or where a half-extracted run was going.
     pub output: String,
-    /// Where "Extract here" puts it: next to the archive when it has one
-    /// folder or file at its top, otherwise the folder named after it.
+    /// Where "Extract here" puts it: beside the archive if it has one top item, else the archive-named folder.
     pub here_output: String,
     pub single_root: bool,
     pub archive_size: u64,
@@ -173,14 +162,11 @@ pub struct Opening {
     pub remaining_size: u64,
     pub item_count: u64,
     pub file_count: u64,
-    /// Why it can only be extracted while keeping the archive, such as a
-    /// solid RAR.
+    /// Why it can only be extracted while keeping the archive, such as a solid RAR.
     pub in_place_refusal: Option<String>,
 }
 
-/// Opens an archive for looking only: nothing on disk changes and no lock is
-/// taken. A needed or wrong password comes back as its own error kind, and
-/// the app asks and calls again.
+/// Opens an archive read-only and unlocked; a needed or wrong password is its own error kind.
 pub fn open(path: &str, password: Option<String>, reads: i64) -> Result<Opening> {
     let reads = lock(&READS)
         .get(&reads)
@@ -298,8 +284,7 @@ pub fn extract_folder(handle: i64, folder_path: &str, dest_dir: &str) -> Result<
     job.extract_folder(folder_path, Path::new(dest_dir))
 }
 
-/// Lets go of the archive's open files. The app closes an archive before it
-/// extracts it, and whenever it leaves the archive's screen.
+/// Lets go of the archive's open files before an extract or when its screen closes.
 pub fn close(handle: i64) {
     lock(&ARCHIVES).remove(&handle);
 }
@@ -321,12 +306,9 @@ pub struct Plan {
     pub reclaims: bool,
     pub solid_block_bound: bool,
     pub archive_kept_whole: bool,
-    /// Why this mode can't be used at all, such as a solid RAR extracted in
-    /// place. `fits` is false then.
+    /// Why this mode can't be used at all, such as a solid RAR in place; `fits` is false then.
     pub refusal: Option<String>,
-    /// Files already at paths the archive extracts to, relative to the
-    /// output, the first 200 of them; the run asks what to do with them
-    /// before touching anything.
+    /// Up to 200 files already at the output's paths, asked about before anything is touched.
     pub existing: Vec<String>,
     pub existing_count: u64,
 }
@@ -355,8 +337,7 @@ impl From<&SpacePlan> for Plan {
     }
 }
 
-/// How much space extracting into `output` needs, keeping the archive or
-/// not, and which files are in the way. Reads only.
+/// Space needed to extract into `output`, with or without the archive, and the files in the way.
 pub fn plan(handle: i64, output: &str, keep_archive: bool, keep_free: u64) -> Result<Plan> {
     let opened = opened(handle)?;
     let job = lock(&opened.job);
@@ -508,8 +489,7 @@ pub fn replace_question(existing: &[PathBuf], output: &Path, removes_archive: bo
     .unwrap_or_default()
 }
 
-/// Files the person left out of both lists are replaced. `None` when the
-/// answer can't be read, which cancels rather than replaces.
+/// Files left out of both lists are replaced; `None` when the answer can't be read, which cancels.
 pub fn replace_answer(json: &str) -> Option<Choices> {
     let a: ReplaceAnswer = serde_json::from_str(json).ok()?;
     Some(Choices {
@@ -518,8 +498,7 @@ pub fn replace_answer(json: &str) -> Option<Choices> {
     })
 }
 
-/// What a running task calls back into the app with. Implemented over JNI in
-/// `lib.rs` and by a recorder in the tests.
+/// What a running task calls back into the app with: JNI in `lib.rs`, a recorder in tests.
 pub trait Listener {
     fn update(&mut self, json: &str);
     fn ask_password(&mut self, wrong: bool) -> Option<String>;
@@ -538,8 +517,7 @@ pub fn task_new() -> (i64, Arc<TaskState>) {
 
 /// Runs a request to its end on the calling thread.
 pub fn task_run(request: &Request, state: &TaskState, listener: &mut dyn Listener) {
-    // The three callbacks all need the listener; they run one at a time on
-    // this thread, so a RefCell shares it.
+    // The three callbacks share the listener and run one at a time on this thread, so a RefCell is enough.
     let listener = std::cell::RefCell::new(listener);
     let fallback_failed: std::cell::RefCell<Option<Update>> = std::cell::RefCell::new(None);
     // The fallback is only for archives the engine can't open; once it opens, asks or checks one, a cancel or failed check stands.
@@ -638,8 +616,7 @@ pub fn task_progress(id: i64) -> [i64; 6] {
     ]
 }
 
-/// Asks the run to stop at its next safe point. The journal keeps what is
-/// done, so the extraction continues from there next time.
+/// Asks the run to stop at its next safe point; the journal keeps what is done.
 pub fn task_stop(id: i64) {
     if let Some(t) = lock(&TASKS).get(&id) {
         t.counters.stop.store(true, Ordering::Relaxed);
@@ -650,8 +627,7 @@ pub fn task_free(id: i64) {
     lock(&TASKS).remove(&id);
 }
 
-/// Whether a file next to the archive says it is half extracted, and what
-/// that run recorded, without opening the archive. `null` when it isn't.
+/// What a half-extracted run next to the archive recorded, without opening it; `null` if none.
 pub fn progress_of(path: &str) -> Result<Value> {
     let (_, paths) = session::locate(Path::new(path))?;
     if !paths.exists() {

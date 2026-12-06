@@ -2530,20 +2530,12 @@ impl Run<'_> {
         let damaged = self.job.take_found();
         // Skip per-batch fsync barriers when keeping the archive intact.
         if !self.journal.keep {
-            // The journal must never claim a file that a power cut could still
-            // take back, since its archive bytes are about to be truncated.
+            // The journal must never claim a file a power cut could take back, since its archive bytes are about to be cut.
             platform::sync_batch(out).context("flushing extracted files to disk")?;
             if platform::SYNC_EACH_FILE {
-                // Links are only recorded here and made at the end, so their
-                // folders may not exist yet. A folder the batch created through
-                // its files' paths was itself made inside another one, whose
-                // entry for it must reach the disk too: a power cut would
-                // otherwise lose the folder with every file the journal is
-                // about to claim. Walk up to the output folder, as the
-                // streaming points already do.
+                // New folders and their parents up to the output must reach the disk too, or a power cut loses the files the journal claims.
                 let mut dirs: HashSet<PathBuf> = HashSet::new();
-                // An entry lost to damage wrote nothing, so the folder it would
-                // have gone into may not be there.
+                // An entry lost to damage wrote nothing, so its folder may not exist.
                 let lost = |it: &&Item| damaged.iter().any(|d| d.saved == 0 && d.path == it.path);
                 for it in batch
                     .iter()
