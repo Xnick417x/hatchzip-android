@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -71,6 +72,7 @@ fun LazyListFastScrollbar(
                 avgItemSizePx = avgSize,
                 viewportPx = viewport.toFloat(),
                 scrolling = state.isScrollInProgress,
+                show = listIsLong(total, visible.size),
             )
         }
     }
@@ -122,6 +124,7 @@ fun LazyGridFastScrollbar(
                 avgItemSizePx = avgRowHeight,
                 viewportPx = viewport.toFloat(),
                 scrolling = state.isScrollInProgress,
+                show = listIsLong(total, visible.size),
                 columns = columns,
             )
         }
@@ -147,6 +150,41 @@ fun LazyGridFastScrollbar(
     )
 }
 
+// The same bar for one long scrolling column, such as a text file.
+@Composable
+fun ScrollStateFastScrollbar(
+    state: ScrollState,
+    modifier: Modifier = Modifier,
+) {
+    val metrics by remember(state) {
+        derivedStateOf {
+            val viewport = state.viewportSize.coerceAtLeast(1)
+            // Int.MAX_VALUE means the content is not measured yet.
+            val max = state.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0
+            ScrollMetrics(
+                totalItems = (viewport.toLong() + max).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                visibleItems = viewport,
+                fraction = if (max > 0) (state.value.toFloat() / max).coerceIn(0f, 1f) else 0f,
+                avgItemSizePx = 1f,
+                viewportPx = viewport.toFloat(),
+                scrolling = state.isScrollInProgress,
+                show = max > viewport / 2,
+            )
+        }
+    }
+    var target by remember(state) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state) {
+        snapshotFlow { target }.filterNotNull().collectLatest { state.scrollTo(it) }
+    }
+    FastScrollbarOverlay(
+        metrics = metrics,
+        onDragFraction = { frac -> target = (frac * state.maxValue.coerceAtLeast(0)).roundToInt() },
+        modifier = modifier,
+    )
+}
+
+private fun listIsLong(total: Int, visible: Int) = total >= 8 && visible > 0 && total > visible
+
 private data class ScrollMetrics(
     val totalItems: Int,
     val visibleItems: Int,
@@ -154,6 +192,7 @@ private data class ScrollMetrics(
     val avgItemSizePx: Float,
     val viewportPx: Float,
     val scrolling: Boolean,
+    val show: Boolean,
     val columns: Int = 1,
 )
 
@@ -163,8 +202,7 @@ private fun FastScrollbarOverlay(
     onDragFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollable = metrics.totalItems >= 8 && metrics.visibleItems > 0 && metrics.totalItems > metrics.visibleItems
-    if (!scrollable) return
+    if (!metrics.show) return
 
     val density = LocalDensity.current
     var trackHeightPx by remember { mutableIntStateOf(0) }
@@ -190,7 +228,7 @@ private fun FastScrollbarOverlay(
 
     val thumbHeightDp = remember(metrics.totalItems, metrics.visibleItems) {
         val ratio = (metrics.visibleItems.toFloat() / metrics.totalItems.toFloat()).coerceIn(0.06f, 0.25f)
-        (ratio * 220f).coerceIn(34f, 62f).dp
+        (ratio * 260f).coerceIn(44f, 76f).dp
     }
     val thumbWidthDp by animateDpAsState(
         targetValue = if (dragging) 6.dp else 4.dp,
@@ -215,19 +253,19 @@ private fun FastScrollbarOverlay(
         contentAlignment = Alignment.TopEnd,
     ) {
         // Only the visible thumb takes touches, so row menus stay tappable.
-        val grabSlopPx = with(density) { 12.dp.toPx() }.roundToInt()
+        val grabSlopPx = with(density) { 16.dp.toPx() }.roundToInt()
         // Last grab area position, to find the finger on the track.
         val grabTop = remember { IntArray(1) }
         val currentFraction by rememberUpdatedState(activeFraction)
-    val dragTo by rememberUpdatedState(onDragFraction)
+        val dragTo by rememberUpdatedState(onDragFraction)
         Box(
             modifier = Modifier
                 .offset {
                     grabTop[0] = (thumbOffsetY - grabSlopPx).coerceAtLeast(0)
                     IntOffset(0, grabTop[0])
                 }
-                .width(24.dp)
-                .height(thumbHeightDp + 24.dp)
+                .width(32.dp)
+                .height(thumbHeightDp + 32.dp)
                 .then(
                     if (visible || dragging) {
                         Modifier.pointerInput(metrics.totalItems, usableTrackPx, thumbHeightPx) {

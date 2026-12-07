@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -414,73 +415,76 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                 }
                 val idx = index
                 when {
-                    idx != null -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        items(idx.lineCount) { line ->
-                            val page = line / PAGE
-                            val text by produceState(pages.get(page)?.getOrNull(line % PAGE), page) {
-                                if (value == null) {
-                                    val loaded = withContext(Dispatchers.IO) { idx.read(page * PAGE, PAGE) }
-                                    pages.put(page, loaded)
-                                    value = loaded.getOrNull(line % PAGE)
+                    idx != null -> Box(Modifier.fillMaxSize()) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                            items(idx.lineCount) { line ->
+                                val page = line / PAGE
+                                val text by produceState(pages.get(page)?.getOrNull(line % PAGE), page) {
+                                    if (value == null) {
+                                        val loaded = withContext(Dispatchers.IO) { idx.read(page * PAGE, PAGE) }
+                                        pages.put(page, loaded)
+                                        value = loaded.getOrNull(line % PAGE)
+                                    }
+                                }
+                                val edited = edits[line]
+                                val removed = stringResource(R.string.ui_large_text_deleted)
+                                val shown = when {
+                                    edited == null -> text
+                                    edited.isEmpty() -> removed
+                                    else -> edited.joinToString("\n")
+                                }
+                                val hit = query.isNotEmpty() && shown?.contains(query, ignoreCase = true) == true
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            when {
+                                                edited != null -> MaterialTheme.colorScheme.tertiaryContainer
+                                                hit -> MaterialTheme.colorScheme.secondaryContainer
+                                                else -> MaterialTheme.colorScheme.surface
+                                            },
+                                        )
+                                        .combinedClickable(
+                                            onClick = {
+                                                // No edits while saving; they would be lost in renumbering.
+                                                if (editing && text != null && !saving) {
+                                                    // Saving a shortened line would cut the rest of it off the file.
+                                                    if (text.orEmpty().endsWith(TextLineIndex.CLIPPED)) {
+                                                        android.widget.Toast.makeText(context, R.string.ui_large_text_line_too_long, android.widget.Toast.LENGTH_LONG).show()
+                                                    } else {
+                                                        editLine = line
+                                                    }
+                                                }
+                                            },
+                                            onLongClick = {
+                                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                                cm?.setPrimaryClip(ClipData.newPlainText(file.name, text.orEmpty()))
+                                            },
+                                        )
+                                        .padding(start = 2.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        (line + 1).toString(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Start,
+                                        modifier = Modifier.width(56.dp),
+                                    )
+                                    Text(
+                                        shown ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        softWrap = wrap,
+                                        maxLines = if (wrap) Int.MAX_VALUE else 1,
+                                        overflow = if (wrap) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
-                            val edited = edits[line]
-                            val removed = stringResource(R.string.ui_large_text_deleted)
-                            val shown = when {
-                                edited == null -> text
-                                edited.isEmpty() -> removed
-                                else -> edited.joinToString("\n")
-                            }
-                            val hit = query.isNotEmpty() && shown?.contains(query, ignoreCase = true) == true
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        when {
-                                            edited != null -> MaterialTheme.colorScheme.tertiaryContainer
-                                            hit -> MaterialTheme.colorScheme.secondaryContainer
-                                            else -> MaterialTheme.colorScheme.surface
-                                        },
-                                    )
-                                    .combinedClickable(
-                                        onClick = {
-                                            // No edits while saving; they would be lost in renumbering.
-                                            if (editing && text != null && !saving) {
-                                                // Saving a shortened line would cut the rest of it off the file.
-                                                if (text.orEmpty().endsWith(TextLineIndex.CLIPPED)) {
-                                                    android.widget.Toast.makeText(context, R.string.ui_large_text_line_too_long, android.widget.Toast.LENGTH_LONG).show()
-                                                } else {
-                                                    editLine = line
-                                                }
-                                            }
-                                        },
-                                        onLongClick = {
-                                            val cm = context.getSystemService(ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(ClipData.newPlainText(file.name, text.orEmpty()))
-                                        },
-                                    )
-                                    .padding(start = 2.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    (line + 1).toString(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Start,
-                                    modifier = Modifier.width(56.dp),
-                                )
-                                Text(
-                                    shown ?: "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    softWrap = wrap,
-                                    maxLines = if (wrap) Int.MAX_VALUE else 1,
-                                    overflow = if (wrap) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
                         }
+                        LazyListFastScrollbar(listState, Modifier.align(Alignment.TopEnd))
                     }
                     failed -> Text(
                         stringResource(if (utf16) R.string.ui_large_text_utf16 else R.string.ui_large_text_failed),

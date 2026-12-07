@@ -541,19 +541,22 @@ fun FileEditorDialog(
                     } else {
                         Modifier.fillMaxSize().verticalScroll(vScroll).horizontalScroll(hScroll).padding(16.dp)
                     }
-                    BasicTextField(
-                        value = value,
-                        onValueChange = { if (info.writable) value = it },
-                        readOnly = !info.writable,
-                        textStyle = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = editorModifier,
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        BasicTextField(
+                            value = value,
+                            onValueChange = { if (info.writable) value = it },
+                            readOnly = !info.writable,
+                            textStyle = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = editorModifier,
+                        )
+                        ScrollStateFastScrollbar(vScroll, Modifier.align(Alignment.TopEnd))
+                    }
                 }
             }
         }
