@@ -123,6 +123,9 @@ data class RecentEntry(
     val isArchive: Boolean,
     val openedAt: Long,
     val missing: Boolean,
+    // A new file from the phone; opened archives and folders keep the default.
+    val kind: io.github.xnick417x.hatch.files.FileKind? = null,
+    val isFile: Boolean = false,
 )
 
 sealed interface HomeDialog {
@@ -137,6 +140,8 @@ sealed interface HomeEffect {
     data class OpenAppStorage(val treeUri: String, val label: String) : HomeEffect
     // A file on the phone, opened in its folder as a tap there would.
     data class OpenLocalFile(val path: String) : HomeEffect
+    // Opens the item's folder in Files, scrolled to it and tinted.
+    data class RevealLocal(val path: String) : HomeEffect
     data class OpenServerFolder(val serverId: String, val path: String, val isFile: Boolean = false) : HomeEffect
     // App Storage trail from root, as (document id, name) pairs.
     data class OpenAppStorageFolder(

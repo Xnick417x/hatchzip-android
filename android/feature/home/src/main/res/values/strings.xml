@@ -134,12 +134,13 @@
     <string name="home_section_recent">Recent</string>
     <string name="home_recent_clear">Clear</string>
     <string name="home_recent_clear_title">Clear recent items?</string>
-    <string name="home_recent_clear_body">This empties the list of recent archives and folders. The files themselves stay where they are.</string>
-    <string name="home_recent_empty_title">Nothing opened yet</string>
-    <string name="home_recent_empty_body">Archives and folders you open show up here.</string>
+    <string name="home_recent_clear_body">This empties the list of recent files, archives and folders. The files themselves stay where they are.</string>
+    <string name="home_recent_empty_title">Nothing recent yet</string>
+    <string name="home_recent_empty_body">Files you open or download, new photos and screenshots, and archives you open or make show up here.</string>
     <string name="home_recent_subtitle">%1$s · %2$s</string>
     <string name="home_recent_menu">More options for %1$s</string>
     <string name="home_recent_remove">Remove from recent</string>
+    <string name="home_go_to_location">Go to location</string>
     <string name="home_recent_remove_named">Remove %1$s from recent</string>
     <string name="home_recent_show_less">Show less</string>
     <plurals name="home_recent_show_more">

@@ -15,8 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,8 +37,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +73,10 @@ fun SearchScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val goToLocation: (FileItem) -> Unit = { item ->
+        BrowseStart.revealLocal(item.path)
+        onOpenFolder(parentOf(item.path) ?: item.path)
+    }
     val context = LocalContext.current.applicationContext
     val vm: SearchViewModel = viewModel(key = "search-$root") {
         val files = FilesGraph.get(context)
@@ -104,6 +114,7 @@ fun SearchScreen(
         snackbar = snackbar,
         onQuery = vm::setQuery,
         onOpen = vm::open,
+        onGoToLocation = { goToLocation(it) },
         onBack = onBack,
         modifier = modifier,
     )
@@ -117,6 +128,7 @@ internal fun SearchContent(
     onOpen: (FileItem) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onGoToLocation: (FileItem) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -180,14 +192,14 @@ internal fun SearchContent(
                         )
                     }
                 }
-                else -> SearchResults(state, onOpen)
+                else -> SearchResults(state, onOpen, onGoToLocation)
             }
         }
     }
 }
 
 @Composable
-private fun SearchResults(state: SearchUiState, onOpen: (FileItem) -> Unit) {
+private fun SearchResults(state: SearchUiState, onOpen: (FileItem) -> Unit, onGoToLocation: (FileItem) -> Unit) {
     val formats = rememberFormats()
     val rootName = if (state.root == "/") stringResource(R.string.browser_device_root) else nameOf(state.root)
     LazyColumn(
@@ -227,6 +239,24 @@ private fun SearchResults(state: SearchUiState, onOpen: (FileItem) -> Unit) {
                     }
                 },
                 leadingContent = { FileThumbnail(item.path, item.kind) },
+                trailingContent = {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.browser_item_options, item.name))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browser_go_to_location)) },
+                                leadingIcon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+                                onClick = {
+                                    menu = false
+                                    onGoToLocation(item)
+                                },
+                            )
+                        }
+                    }
+                },
                 modifier = Modifier.widthIn(max = ReadingWidth).clickable { onOpen(item) },
             )
         }

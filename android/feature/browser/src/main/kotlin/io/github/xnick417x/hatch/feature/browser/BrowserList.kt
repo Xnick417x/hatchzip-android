@@ -1,5 +1,6 @@
 package io.github.xnick417x.hatch.feature.browser
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -229,6 +231,7 @@ internal fun FolderListing(
                             title = item.name,
                             subtitle = if (compact) "" else subtitleOf(item, state.folderSizes[item.path], formats),
                             selected = selected,
+                            modifier = Modifier.flash(item.path == state.highlight, over = true),
                             dimmed = !item.canRead,
                             compact = compact,
                             onClick = { onEvent(PaneEvent.Open(item)) },
@@ -297,6 +300,7 @@ internal fun FolderListing(
                             titleStyle = MaterialTheme.typography.bodyMedium,
                             onClick = { onEvent(PaneEvent.Open(item)) },
                             onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
+                            modifier = Modifier.flash(item.path == state.highlight),
                             leading = {
                                 if (showThumbnails || item.kind == FileKind.APK) {
                                     FileThumbnail(item.path, item.kind, size = dualIconSize, selected = selected, enabled = item.canRead)
@@ -352,7 +356,8 @@ internal fun FolderListing(
                             titleStyle = titleStyle,
                             onClick = { onEvent(PaneEvent.Open(item)) },
                             onLongClick = { onEvent(PaneEvent.LongPress(item.path)) },
-                            modifier = Modifier.widthIn(max = ReadingWidth).padding(horizontal = if (compactPane) 2.dp else 4.dp),
+                            modifier = Modifier.widthIn(max = ReadingWidth).padding(horizontal = if (compactPane) 2.dp else 4.dp)
+                                .flash(item.path == state.highlight),
                             leading = {
                                 if (showThumbnails || item.kind == FileKind.APK) {
                                     FileThumbnail(item.path, item.kind, size = rowIconSize, selected = selected, enabled = item.canRead)
@@ -530,3 +535,21 @@ internal fun FailedFolder(content: FolderContent.Failed, canGoUp: Boolean, onEve
 // How many rows sit above the files, so "scroll to this file" lands on it.
 internal fun headerCount(state: BrowserUiState, showParentRow: Boolean = false): Int =
     infoNotes(state).size + if (showParentRow) 1 else 0
+
+// A soft tint that fades in and out on the item Go to location found.
+@Composable
+private fun Modifier.flash(on: Boolean, over: Boolean = false): Modifier {
+    val strength by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (on) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(if (on) 250 else 700),
+        label = "highlight",
+    )
+    if (strength == 0f) return this
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f * strength)
+    if (!over) return this.background(tint, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+    // Grid cells paint their own card, so the tint goes on top of it.
+    return this.drawWithContent {
+        drawContent()
+        drawRoundRect(tint, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()))
+    }
+}

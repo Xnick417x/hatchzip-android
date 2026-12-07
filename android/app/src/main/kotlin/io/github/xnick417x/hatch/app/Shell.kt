@@ -451,6 +451,10 @@ private fun AppNavHost(
                         openFolder(path.substringBeforeLast('/'))
                     }
                 },
+                onRevealLocal = { path ->
+                    BrowseStart.revealLocal(path)
+                    openFolder(path.substringBeforeLast('/'))
+                },
             )
         }
         composable<BrowseRoute> { back ->

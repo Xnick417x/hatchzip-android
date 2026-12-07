@@ -10,6 +10,7 @@ import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.data.NetworkServerStore
 import io.github.xnick417x.hatch.data.PlacesRepository
 import io.github.xnick417x.hatch.data.Recent
+import io.github.xnick417x.hatch.data.RecentsFilter
 import io.github.xnick417x.hatch.data.SavedAppStorage
 import io.github.xnick417x.hatch.data.SettingsRepository
 import io.github.xnick417x.hatch.engine.ArchiveRepository
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,11 +69,18 @@ class HomeViewModel(
     private val appStorageRepo: AndroidAppStorageRepository? = null,
     private val networkServerStore: NetworkServerStore? = null,
     private val networkRepo: NetworkRepository? = null,
+    private val phoneFiles: (RecentsFilter) -> Flow<List<PhoneFile>> = { flowOf(emptyList()) },
 ) : ViewModel() {
 
     private data class Places(val bookmarks: List<Bookmark>, val recents: List<Recent>)
 
     private val placesFlow: Flow<Places> = combine(places.bookmarks, places.recents, ::Places)
+
+    // New files on the phone, read again when Recents is cleared or trimmed.
+    private val phoneFlow: Flow<Pair<RecentsFilter, List<PhoneFile>>> = places.recentsFilter
+        .distinctUntilChanged()
+        .flatMapLatest { f -> phoneFiles(f).distinctUntilChanged().map { f to it } }
+        .onStart { emit(RecentsFilter() to emptyList()) }
 
     private val exists = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     private val journals = MutableStateFlow<Map<String, JournalRecord?>>(emptyMap())
@@ -102,7 +111,7 @@ class HomeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(engineAvailable = engineAvailable, engineProblem = engineProblem))
 
     private fun contentFlow(): Flow<HomeUiState> {
-        val placesState = combine(placesFlow, exists, journals, access) { p, e, j, a -> PlacesSnapshot(p, e, j, a) }
+        val placesState = combine(placesFlow, exists, journals, access, phoneFlow) { p, e, j, a, ph -> PlacesSnapshot(p, e, j, a, ph) }
         val work = combine(tasks.tasks, operations.operations, ::Pair)
         val storage = combine(volumes.volumes, folders, trash.items) { v, f, t -> Triple(v, f, t.size) }
         val net = combine(showServersOnHomeFlow, networkServersFlow, ::Pair)
@@ -114,6 +123,8 @@ class HomeViewModel(
                 HomeInputs(
                     bookmarks = p.places.bookmarks,
                     recents = p.places.recents,
+                    phoneFiles = p.phone.second,
+                    recentsFilter = p.phone.first,
                     exists = p.exists,
                     journals = p.journals,
                     hasAccess = p.hasAccess,
@@ -151,6 +162,7 @@ class HomeViewModel(
         val exists: Map<String, Boolean>,
         val journals: Map<String, JournalRecord?>,
         val hasAccess: Boolean,
+        val phone: Pair<RecentsFilter, List<PhoneFile>>,
     )
 
     init {
@@ -545,11 +557,22 @@ class HomeViewModel(
         }
     }
 
-    fun openRecent(path: String, isArchive: Boolean) = openPath(path, isArchive)
+    fun openRecent(path: String, isArchive: Boolean, isFile: Boolean = false) {
+        if (isFile && !isArchive) saving { places.recordOpenedFile(path) }
+        openPath(path, isArchive, isFile)
+    }
 
     // Checks again before leaving, since the cache may be stale.
     private fun isAppBundle(path: String): Boolean =
         path.lowercase(java.util.Locale.ROOT).let { p -> p.endsWith(".xapk") || p.endsWith(".apks") || p.endsWith(".apkm") }
+
+    fun goToLocation(path: String, isArchive: Boolean = false) {
+        viewModelScope.launch {
+            val there = !access.value || withContext(io) { runCatching { paths.exists(path) }.getOrDefault(true) }
+            exists.update { it + (path to there) }
+            _effects.send(if (there) HomeEffect.RevealLocal(path) else HomeEffect.Message(HomeMessage.NotFound(nameOf(path), isArchive)))
+        }
+    }
 
     private fun openPath(path: String, isArchive: Boolean, isFile: Boolean = false) {
         viewModelScope.launch {
@@ -587,6 +610,7 @@ class HomeViewModel(
                 appStorageRepo = files.appStorage,
                 networkServerStore = data.networkServers,
                 networkRepo = files.network,
+                phoneFiles = { PhoneRecents.files(app, it) },
             )
         }
     }

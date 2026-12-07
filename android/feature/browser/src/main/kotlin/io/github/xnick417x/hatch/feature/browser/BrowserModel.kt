@@ -43,6 +43,8 @@ internal data class BrowserUiState(
     val dialog: BrowserDialog? = null,
     // An item to scroll to once it is listed, as after "Show" on a new ZIP.
     val reveal: String? = null,
+    // Briefly tinted once scrolled to, so it is easy to spot.
+    val highlight: String? = null,
     val folderSizes: Map<String, Long> = emptyMap(),
 ) {
     val root: String get() = rootOf(volume)

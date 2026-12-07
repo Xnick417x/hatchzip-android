@@ -87,6 +87,7 @@ fun HomeScreen(
     onOpenAppStorageFolder: (treeUri: String, label: String, trail: List<Pair<String, String>>, isFile: Boolean) -> Unit =
         { uri, label, _, _ -> onOpenAppStorage(uri, label) },
     onOpenLocalFile: (path: String) -> Unit = { path -> onOpenFolder(path.substringBeforeLast('/')) },
+    onRevealLocal: (path: String) -> Unit = { path -> onOpenFolder(path.substringBeforeLast('/')) },
 ) {
     val app = LocalContext.current.applicationContext
     val viewModel: HomeViewModel = viewModel { HomeViewModel.create(app) }
@@ -113,6 +114,7 @@ fun HomeScreen(
     val openServerFolder by rememberUpdatedState(onOpenServerFolder)
     val openAppStorageFolder by rememberUpdatedState(onOpenAppStorageFolder)
     val openLocalFile by rememberUpdatedState(onOpenLocalFile)
+    val revealLocal by rememberUpdatedState(onRevealLocal)
     LaunchedEffect(viewModel) {
         val scope = this
         viewModel.effects.collect { effect ->
@@ -123,6 +125,7 @@ fun HomeScreen(
                 is HomeEffect.OpenServerFolder -> openServerFolder(effect.serverId, effect.path, effect.isFile)
                 is HomeEffect.OpenAppStorageFolder -> openAppStorageFolder(effect.treeUri, effect.label, effect.trail, effect.isFile)
                 is HomeEffect.OpenLocalFile -> openLocalFile(effect.path)
+                is HomeEffect.RevealLocal -> revealLocal(effect.path)
                 // A snackbar waits for its timeout; navigation must not wait behind it.
                 is HomeEffect.Message -> scope.launch {
                     val message = effect.message
@@ -162,6 +165,7 @@ fun HomeScreen(
             moveBookmark = viewModel::moveBookmark,
             openRecent = viewModel::openRecent,
             removeRecent = viewModel::removeRecent,
+            goToLocation = { viewModel.goToLocation(it) },
             clearRecents = viewModel::requestClearRecents,
             confirmClearRecents = viewModel::confirmClearRecents,
             openOrGrantAppStorage = { provider ->
@@ -212,8 +216,9 @@ class HomeActions(
     val confirmRenameBookmark: (String) -> Unit,
     val removeBookmark: (String) -> Unit,
     val moveBookmark: (path: String, up: Boolean) -> Unit,
-    val openRecent: (path: String, isArchive: Boolean) -> Unit,
+    val openRecent: (path: String, isArchive: Boolean, isFile: Boolean) -> Unit,
     val removeRecent: (String) -> Unit,
+    val goToLocation: (String) -> Unit = {},
     val clearRecents: () -> Unit,
     val confirmClearRecents: () -> Unit,
     val openOrGrantAppStorage: (AppStorageProvider) -> Unit = {},

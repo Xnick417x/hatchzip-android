@@ -351,8 +351,8 @@ class LocalOperationsRepository(
     }
 
     private fun pathsOf(op: FileOperation): List<String> = when (op) {
-        is FileOperation.Copy -> op.sources + op.destination
-        is FileOperation.Move -> op.sources + op.destination
+        is FileOperation.Copy -> op.sources + created(op.sources, op.destination)
+        is FileOperation.Move -> op.sources + created(op.sources, op.destination)
         is FileOperation.Delete -> op.paths
         is FileOperation.Trash -> op.paths
         is FileOperation.Restore -> op.items.map { it.originalPath }
@@ -363,6 +363,10 @@ class LocalOperationsRepository(
             if (parent != null && samePath(op.outputDir, parent)) listOf(op.archivePath) else listOf(op.archivePath, op.outputDir)
         }
     }
+
+    // Only the names a copy makes, so other work in that folder goes on.
+    private fun created(sources: List<String>, destination: String): List<String> =
+        sources.map { File(destination, File(it).name).path }
 
     private fun lockPaths(op: FileOperation): List<String> = when (op) {
         is FileOperation.Restore -> op.items.map { it.originalPath } + op.items.map { it.storedPath }

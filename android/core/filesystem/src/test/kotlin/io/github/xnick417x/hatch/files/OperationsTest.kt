@@ -249,6 +249,22 @@ class OperationsTest {
     }
 
     @Test
+    fun copiesIntoTheFolderOfABusyArchiveStillRun() = runBlocking<Unit> {
+        val archive = file("Download/game.zip", "extracting")
+        val photo = file("Pictures/photo.jpg", "jpeg")
+        val music = file("Download/song.mp3", "mp3")
+        val folder = File(root, "Download")
+        // Busy like an extraction: the archive and every folder that holds it.
+        ops.busy = { touched -> archive.path == touched || archive.path.startsWith("$touched/") }
+        assertEquals(OperationStatus.DONE, run(FileOperation.Copy(listOf(photo.path), folder.path)).status)
+        assertEquals("jpeg", File(folder, "photo.jpg").readText())
+        assertEquals(OperationStatus.DONE, run(FileOperation.Move(listOf(music.path), dir("Music").path)).status)
+        assertEquals(OperationStatus.FAILED, run(FileOperation.Copy(listOf(archive.path), dir("Other").path)).status)
+        assertEquals(OperationStatus.FAILED, run(FileOperation.Move(listOf(folder.path), dir("Elsewhere").path)).status)
+        assertTrue(archive.exists())
+    }
+
+    @Test
     fun aHalfExtractedArchiveIsNeverMovedOrCopiedWithoutItsProgress() = runBlocking<Unit> {
         val zip = file("Download/game.zip", "truncated")
         file("Download/game.zip.hatchzip", "journal")
@@ -404,5 +420,33 @@ class OperationsTest {
         assertEquals(doneA.message, OperationStatus.DONE, doneA.status)
         assertEquals(doneB.message, OperationStatus.DONE, doneB.status)
         assertEquals(1, peak.get())
+    }
+
+    @Test
+    fun aCopyBesideARunningCompressionDoesNotWait() = runBlocking<Unit> {
+        val source = file("work/a.txt", "alpha")
+        val photo = file("Pictures/photo.jpg", "jpeg")
+        val out = dir("out")
+        val release = CountDownLatch(1)
+        val sideOps = LocalOperationsRepository(
+            trash = trash,
+            freeSpace = { free },
+            backend = FakeCompressBackend {
+                release.await(10, TimeUnit.SECONDS)
+                Result.success(true)
+            },
+        )
+        val zip = sideOps.enqueue(FileOperation.Compress(listOf(source.parent), File(out, "work.zip").path, level = 6))
+        val copy = sideOps.enqueue(FileOperation.Copy(listOf(photo.path), out.path))
+        val copied = withTimeout(5_000) { sideOps.operations.first { l -> l.any { it.id == copy && !it.isActive } }.first { it.id == copy } }
+        assertEquals(copied.message, OperationStatus.DONE, copied.status)
+        assertTrue("the compression is still running", sideOps.operations.value.first { it.id == zip }.isActive)
+        // Copying into the folder being compressed still waits its turn.
+        val inside = sideOps.enqueue(FileOperation.Copy(listOf(photo.path), File(root, "work").path))
+        Thread.sleep(300)
+        assertEquals(OperationStatus.QUEUED, sideOps.operations.value.first { it.id == inside }.status)
+        release.countDown()
+        val done = withTimeout(10_000) { sideOps.operations.first { l -> l.none { it.isActive } } }
+        assertEquals(OperationStatus.DONE, done.first { it.id == inside }.status)
     }
 }

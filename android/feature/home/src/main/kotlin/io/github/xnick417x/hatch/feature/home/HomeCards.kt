@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
@@ -73,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -901,6 +903,9 @@ private fun BookmarkRow(entry: BookmarkEntry, actions: HomeActions) {
                     }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!entry.missing && entry.kind == BookmarkKind.LOCAL) {
+                        GoToLocationItem { menu = false; actions.goToLocation(entry.path) }
+                    }
                     if (!entry.missing) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.home_bookmark_rename)) },
@@ -965,7 +970,8 @@ internal fun RecentSection(recents: List<RecentEntry>, actions: HomeActions, mod
             )
         }
         val shown = if (expanded) recents else recents.take(RECENT_COLLAPSED)
-        shown.forEach { RecentRow(it, actions) }
+        // Each row keeps its own menu when the list changes under it.
+        shown.forEach { entry -> key(entry.path) { RecentRow(entry, actions) } }
         val hidden = recents.size - RECENT_COLLAPSED
         if (hidden > 0) {
             TextButton(
@@ -996,12 +1002,12 @@ private fun RecentRow(entry: RecentEntry, actions: HomeActions) {
             stringResource(R.string.home_recent_subtitle, entry.location, formats.relative(entry.openedAt))
         },
         selected = false,
-        onClick = { actions.openRecent(entry.path, entry.isArchive) },
+        onClick = { actions.openRecent(entry.path, entry.isArchive, entry.isFile) },
         onLongClick = { menu = true },
         dimmed = entry.missing,
         leading = {
             FileIcon(
-                if (entry.isArchive) FileKind.ARCHIVE else FileKind.FOLDER,
+                entry.kind ?: if (entry.isArchive) FileKind.ARCHIVE else FileKind.FOLDER,
                 Modifier.alpha(if (entry.missing) DIMMED else 1f),
             )
         },
@@ -1017,6 +1023,7 @@ private fun RecentRow(entry: RecentEntry, actions: HomeActions) {
                     }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!entry.missing) GoToLocationItem { menu = false; actions.goToLocation(entry.path) }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.home_recent_remove)) },
                         leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
@@ -1028,6 +1035,16 @@ private fun RecentRow(entry: RecentEntry, actions: HomeActions) {
                 }
             }
         },
+    )
+}
+
+// Opens the folder that holds the item, scrolled to it.
+@Composable
+private fun GoToLocationItem(onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.home_go_to_location)) },
+        leadingIcon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+        onClick = onClick,
     )
 }
 

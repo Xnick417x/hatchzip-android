@@ -151,7 +151,6 @@ internal class BrowserViewModel(
     init {
         if (handle.get<String>(KEY_EXTERNAL) == null) {
             handle[KEY_EXTERNAL] = startPath
-            record(startPath, isArchive = false)
         }
         viewModelScope.launch {
             combine(path, deps.settings.settings) { p, s -> p to s }.collect { (p, s) -> onPathOrSettings(p, s) }
@@ -379,6 +378,10 @@ internal class BrowserViewModel(
 
     // A bookmarked file opens once its folder lists here.
     private fun openPendingFile(p: String, items: List<FileItem>) {
+        BrowseMemory.localItemToReveal?.takeIf { parentOf(it) == p }?.let { target ->
+            BrowseMemory.localItemToReveal = null
+            _state.update { it.copy(reveal = target) }
+        }
         val want = BrowseMemory.localFileToOpen?.takeIf { parentOf(it) == p } ?: return
         BrowseMemory.localFileToOpen = null
         val item = items.firstOrNull { it.path == want }
@@ -404,14 +407,12 @@ internal class BrowserViewModel(
                 if (s.content == FolderContent.Ready) openPendingFile(to, s.items)
                 return
             }
-            record(to, isArchive = false)
             navigate(to)
             return
         }
         if (handle.get<String>(KEY_EXTERNAL) == to) return
         handle[KEY_EXTERNAL] = to
         if (to == _state.value.path) return
-        record(to, isArchive = false)
         navigate(to)
     }
 
@@ -442,7 +443,13 @@ internal class BrowserViewModel(
     }
 
     fun revealed() {
-        _state.update { it.copy(reveal = null) }
+        val target = _state.value.reveal
+        _state.update { it.copy(reveal = null, highlight = target ?: it.highlight) }
+        if (target == null) return
+        viewModelScope.launch {
+            delay(HIGHLIGHT_MILLIS)
+            _state.update { if (it.highlight == target) it.copy(highlight = null) else it }
+        }
     }
 
     fun open(item: FileItem) {
@@ -450,6 +457,7 @@ internal class BrowserViewModel(
             toggle(item.path)
             return
         }
+        if (!item.isDirectory && !(item.isArchive && deps.engineAvailable)) recordFile(item.path)
         when {
             item.isDirectory -> navigate(item.path)
             isPackageBundle(item.name) -> openXapk(item.path)
@@ -507,7 +515,7 @@ internal class BrowserViewModel(
     fun openWith(p: String) {
         val mime = io.github.xnick417x.hatch.files.mimeTypeOf(nameOf(p))
             .let { if (it == "application/octet-stream") "*/*" else it }
-        if (!deps.launcher.openWith(p, mime)) show(BrowserMessage.NoAppAtAll)
+        if (deps.launcher.openWith(p, mime)) recordFile(p) else show(BrowserMessage.NoAppAtAll)
     }
 
     private fun openWithAnyType(p: String) {
@@ -521,6 +529,10 @@ internal class BrowserViewModel(
 
     private fun record(p: String, isArchive: Boolean) {
         viewModelScope.launch { deps.places.recordRecent(p, isArchive) }
+    }
+
+    private fun recordFile(p: String) {
+        if (p.startsWith("/")) viewModelScope.launch { deps.places.recordOpenedFile(p) }
     }
 
     // Selection.
@@ -1305,3 +1317,6 @@ internal class BrowserViewModel(
         const val KEY_REQUEST = "browser_open_request"
     }
 }
+
+// How long an item found by Go to location stays tinted.
+private const val HIGHLIGHT_MILLIS = 1_500L

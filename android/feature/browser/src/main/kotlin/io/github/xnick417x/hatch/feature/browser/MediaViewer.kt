@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
@@ -279,6 +280,7 @@ internal fun MediaViewer(
     val context = LocalContext.current
     val canSaveRotation = canDelete && !isContentSource(current.path) && current.kind == FileKind.IMAGE && isJpeg(current.name) &&
         (imageRotation.roundToInt() % 360) != 0
+    val canEdit = remember(current.path, current.kind) { canEditMedia(context, current) }
 
     // Next photo every few seconds; stops at the last photo.
     LaunchedEffect(slideshow) {
@@ -388,6 +390,11 @@ internal fun MediaViewer(
                     } else {
                         null
                     },
+                    onEdit = if (canEdit) {
+                        { editMedia(context, current) }
+                    } else {
+                        null
+                    },
                 )
             }
 
@@ -482,6 +489,7 @@ private fun MediaTopBar(
     onDelete: () -> Unit,
     onSlideshow: (() -> Unit)? = null,
     onSetAs: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
     val subtitleParts = buildList {
         if (total > 1) add("$position / $total")
@@ -525,6 +533,15 @@ private fun MediaTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.browser_media_edit),
+                    tint = Color.White,
+                )
+            }
         }
         IconButton(onClick = onShowDetails) {
             Icon(
@@ -1658,6 +1675,79 @@ private fun setImageAs(context: android.content.Context, entry: MediaEntry) {
             android.content.Intent.createChooser(intent, null)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )
+    }
+}
+
+// The phone's own photo or video editor, through Android's chooser.
+private fun editMedia(context: android.content.Context, entry: MediaEntry) {
+    val mime = io.github.xnick417x.hatch.files.mimeTypeOf(entry.name)
+    if (isContentSource(entry.path)) {
+        startEditor(context, listOf(android.net.Uri.parse(entry.path)), mime)
+        return
+    }
+    val own = runCatching { io.github.xnick417x.hatch.files.FilesGraph.get(context).opener.uriFor(entry.path) }.getOrNull()
+    val indexed = galleryUri(context, entry)
+    if (indexed != null) {
+        startEditor(context, listOfNotNull(indexed, own), mime)
+        return
+    }
+    // Not in the gallery yet: a scan adds it and hands back its link.
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    android.media.MediaScannerConnection.scanFile(context.applicationContext, arrayOf(entry.path), arrayOf(mime)) { _, scanned ->
+        main.post { startEditor(context, listOfNotNull(scanned, own), mime) }
+    }
+}
+
+private fun startEditor(context: android.content.Context, links: List<android.net.Uri>, mime: String) {
+    val read = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+    val grants = listOf(read or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION, read)
+    // A link or grant Android won't let Hatch pass on falls back to the next.
+    for (uri in links) {
+        for (grant in grants) {
+            val intent = android.content.Intent(android.content.Intent.ACTION_EDIT)
+                .setDataAndType(uri, mime)
+                .addFlags(grant)
+            val started = runCatching {
+                context.startActivity(
+                    android.content.Intent.createChooser(intent, null)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or grant),
+                )
+            }.isSuccess
+            if (started) return
+        }
+    }
+}
+
+// Editors such as Google Photos work best with the gallery's own link.
+private fun galleryUri(context: android.content.Context, entry: MediaEntry): android.net.Uri? = runCatching {
+    val base = if (entry.kind == FileKind.VIDEO) {
+        android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    } else {
+        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    }
+    val column = android.provider.MediaStore.MediaColumns.DATA
+    context.contentResolver.query(base, arrayOf(android.provider.BaseColumns._ID), "$column = ?", arrayOf(entry.path), null)?.use { c ->
+        if (c.moveToFirst()) android.content.ContentUris.withAppendedId(base, c.getLong(0)) else null
+    }
+}.getOrNull()
+
+// Photos and videos on the phone or from another app, when an editor exists.
+internal fun canEditMedia(context: android.content.Context, entry: MediaEntry): Boolean {
+    if (entry.kind != FileKind.IMAGE && entry.kind != FileKind.VIDEO) return false
+    // Server files and archive previews live in Hatch's own storage.
+    if (!isContentSource(entry.path) && isAppPrivate(context, entry.path)) return false
+    val mime = io.github.xnick417x.hatch.files.mimeTypeOf(entry.name)
+    val probe = android.content.Intent(android.content.Intent.ACTION_EDIT)
+        .setDataAndType(android.net.Uri.parse("content://media/external/file/1"), mime)
+    return runCatching { context.packageManager.queryIntentActivities(probe, 0).isNotEmpty() }.getOrDefault(false)
+}
+
+private fun isAppPrivate(context: android.content.Context, path: String): Boolean {
+    val file = runCatching { File(path).canonicalPath }.getOrDefault(path)
+    val roots = listOfNotNull(context.dataDir, context.cacheDir, context.externalCacheDir, context.getExternalFilesDir(null)?.parentFile)
+    return roots.any { root ->
+        val r = runCatching { root.canonicalPath }.getOrDefault(root.path)
+        file == r || file.startsWith("$r/")
     }
 }
 

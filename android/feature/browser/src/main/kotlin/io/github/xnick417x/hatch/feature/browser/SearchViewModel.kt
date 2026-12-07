@@ -99,6 +99,7 @@ internal class SearchViewModel(
                 _effects.trySend(SearchEffect.OpenArchive(item.path))
             }
             !launcher.open(item.path) -> _effects.trySend(SearchEffect.Show(BrowserMessage.NoAppToOpen(item.path)))
+            else -> viewModelScope.launch { places.recordOpenedFile(item.path) }
         }
     }
 

@@ -74,6 +74,7 @@
     <string name="browser_add_bookmark">Add bookmark</string>
     <string name="browser_properties">Properties</string>
     <string name="browser_item_options">Options for %1$s</string>
+    <string name="browser_go_to_location">Go to location</string>
 
     <!-- Floating buttons -->
     <plurals name="browser_paste_copy">
@@ -492,6 +493,7 @@
     <string name="browser_pack_xapk_created">Created %1$s</string>
     <string name="browser_media_slideshow">Slideshow</string>
     <string name="browser_media_set_as">Set as</string>
+    <string name="browser_media_edit">Edit</string>
     <string name="browser_media_save_rotation">Save rotation</string>
     <string name="browser_sort_files_by">Sort files by</string>
     <string name="browser_sort_folders_by">Sort folders by</string>

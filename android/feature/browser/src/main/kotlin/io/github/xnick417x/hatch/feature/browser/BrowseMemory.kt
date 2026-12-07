@@ -13,6 +13,8 @@ internal object BrowseMemory {
     val remoteJumps = HashMap<String, String>()
     // Files a bookmark opens once their folder lists.
     var localFileToOpen: String? = null
+    // An item to scroll to and tint once its folder lists.
+    var localItemToReveal: String? = null
     val remoteFilesToOpen = HashMap<String, String>()
     val safFilesToOpen = HashMap<String, Pair<String, String>>()
     // Whether the pending file came from a Home bookmark.
@@ -90,6 +92,11 @@ object BrowseStart {
         BrowseMemory.localFileToOpen = path
         BrowseMemory.pendingReturnsHome = returnHome
         if (returnHome) BookmarkReturn.startCovering()
+    }
+
+    // The next listing of the item's folder scrolls to [path] and tints it.
+    fun revealLocal(path: String) {
+        BrowseMemory.localItemToReveal = path
     }
 
     fun remoteFile(serverId: String, path: String, returnHome: Boolean = false) {

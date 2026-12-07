@@ -2,12 +2,14 @@ package io.github.xnick417x.hatch.feature.home
 
 import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.Recent
+import io.github.xnick417x.hatch.data.RecentsFilter
 import io.github.xnick417x.hatch.engine.JournalRecord
 import io.github.xnick417x.hatch.engine.TaskKind
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRequest
 import io.github.xnick417x.hatch.engine.TaskState
 import io.github.xnick417x.hatch.files.AppStorageProvider
+import io.github.xnick417x.hatch.files.FileKind
 import io.github.xnick417x.hatch.files.FileOperation
 import io.github.xnick417x.hatch.files.NetworkServer
 import io.github.xnick417x.hatch.files.OperationState
@@ -39,6 +41,8 @@ internal data class HomeInputs(
     val appStorages: List<AppStorageProvider> = emptyList(),
     val showNetworkServersOnHome: Boolean = false,
     val networkServers: List<NetworkServer> = emptyList(),
+    val phoneFiles: List<PhoneFile> = emptyList(),
+    val recentsFilter: RecentsFilter = RecentsFilter(),
 )
 
 internal fun buildHomeState(input: HomeInputs): HomeUiState {
@@ -59,7 +63,7 @@ internal fun buildHomeState(input: HomeInputs): HomeUiState {
         networkServers = input.networkServers,
         quickAccess = quickAccess(input.folders, input.trashCount),
         bookmarks = bookmarkEntries(input.bookmarks, input.volumes, ::missing, input.networkServers, input.appStorages),
-        recents = recentEntries(input.recents, input.volumes, ::missing),
+        recents = recentEntries(input.recents, input.volumes, ::missing, input.phoneFiles, input.recentsFilter),
         dialog = input.dialog,
     )
 }
@@ -205,16 +209,46 @@ internal fun recentEntries(
     recents: List<Recent>,
     volumes: List<Volume>,
     missing: (String) -> Boolean,
-): List<RecentEntry> = recents.sortedByDescending { it.openedAt }.map { r ->
-    RecentEntry(
-        path = r.path,
-        name = nameOf(r.path),
-        location = displayPath(parentOf(r.path), volumes),
-        isArchive = r.isArchive,
-        openedAt = r.openedAt,
-        missing = missing(r.path),
-    )
+    phone: List<PhoneFile> = emptyList(),
+    filter: RecentsFilter = RecentsFilter(),
+): List<RecentEntry> {
+    val opened = recents.map { r ->
+        val name = nameOf(r.path)
+        RecentEntry(
+            path = r.path,
+            name = name,
+            location = displayPath(parentOf(r.path), volumes),
+            isArchive = r.isArchive,
+            openedAt = r.openedAt,
+            missing = missing(r.path),
+            kind = if (r.isFile) FileKind.of(name, isDirectory = false) else null,
+            isFile = r.isFile,
+        )
+    }
+    val known = recents.mapTo(HashSet()) { it.path }
+    val found = phone.filter { f ->
+        f.path !in known && f.path !in filter.removed && f.addedAt > filter.clearedAt &&
+            filter.extractions.none { s -> f.addedAt in s.from..s.to && isWithin(f.path, s.path) }
+    }.map { f ->
+        val name = nameOf(f.path)
+        val kind = FileKind.of(name, isDirectory = false)
+        RecentEntry(
+            path = f.path,
+            name = name,
+            location = displayPath(parentOf(f.path), volumes),
+            isArchive = kind == FileKind.ARCHIVE,
+            openedAt = f.addedAt,
+            missing = false,
+            kind = kind,
+            isFile = true,
+        )
+    }
+    return (opened + found).sortedByDescending { it.openedAt }.take(MAX_RECENT_ROWS)
 }
+
+private fun isWithin(path: String, folder: String): Boolean = path == folder || path.startsWith(folder.trimEnd('/') + "/")
+
+private const val MAX_RECENT_ROWS = 32
 
 // Volume root shown by name, like "Internal storage/Download".
 internal fun displayPath(path: String, volumes: List<Volume>): String {

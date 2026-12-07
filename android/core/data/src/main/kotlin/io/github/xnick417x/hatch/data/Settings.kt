@@ -2,6 +2,7 @@ package io.github.xnick417x.hatch.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -269,7 +270,20 @@ data class Recent(
     val path: String,
     val isArchive: Boolean,
     val openedAt: Long,
+    val isFile: Boolean = false,
 )
+
+// What keeps the phone's new files out of Recents.
+@Serializable
+data class RecentsFilter(
+    val clearedAt: Long = 0,
+    val removed: List<String> = emptyList(),
+    val extractions: List<ExtractedSpan> = emptyList(),
+)
+
+// Files Hatch extracted, copied or moved here then stay out of Recents.
+@Serializable
+data class ExtractedSpan(val path: String, val from: Long, val to: Long)
 
 // Starred folders, and the archives and folders opened lately.
 interface PlacesRepository {
@@ -283,6 +297,9 @@ interface PlacesRepository {
     suspend fun recordRecent(path: String, isArchive: Boolean)
     suspend fun removeRecent(path: String)
     suspend fun clearRecents()
+    suspend fun recordOpenedFile(path: String) {}
+    val recentsFilter: Flow<RecentsFilter> get() = kotlinx.coroutines.flow.flowOf(RecentsFilter())
+    suspend fun recordExtraction(span: ExtractedSpan) {}
 }
 
 private val Context.places: DataStore<Preferences> by preferencesDataStore(name = "places")
@@ -298,6 +315,7 @@ class DataStorePlacesRepository(context: Context) : PlacesRepository {
     private val recentsKey = stringPreferencesKey("recents")
     private val bookmarkList = ListSerializer(Bookmark.serializer())
     private val recentList = ListSerializer(Recent.serializer())
+    private val filterKey = stringPreferencesKey("recents_filter")
 
     private fun bookmarksOf(p: Preferences) =
         p[bookmarksKey]?.let { runCatching { json.decodeFromString(bookmarkList, it) }.getOrNull() } ?: emptyList()
@@ -306,6 +324,23 @@ class DataStorePlacesRepository(context: Context) : PlacesRepository {
         p[recentsKey]?.let { runCatching { json.decodeFromString(recentList, it) }.getOrNull() } ?: emptyList()
 
     override val bookmarks: Flow<List<Bookmark>> = store.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::bookmarksOf)
+    private fun filterOf(p: Preferences) =
+        p[filterKey]?.let { runCatching { json.decodeFromString(RecentsFilter.serializer(), it) }.getOrNull() } ?: RecentsFilter()
+
+    private fun MutablePreferences.editFilter(f: (RecentsFilter) -> RecentsFilter) {
+        this[filterKey] = json.encodeToString(RecentsFilter.serializer(), f(filterOf(this)))
+    }
+
+    override val recentsFilter: Flow<RecentsFilter> =
+        historyStore.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::filterOf)
+
+    override suspend fun recordExtraction(span: ExtractedSpan) {
+        val now = System.currentTimeMillis()
+        historyStore.edit { p ->
+            p.editFilter { f -> f.copy(extractions = (listOf(span) + f.extractions.filter { it.to > now }).take(MAX_SPANS)) }
+        }
+    }
+
     override val recents: Flow<List<Recent>> = historyStore.data.catch { emit(androidx.datastore.preferences.core.emptyPreferences()) }.map(::recentsOf)
 
     private suspend fun editBookmarks(f: (List<Bookmark>) -> List<Bookmark>) {
@@ -326,23 +361,37 @@ class DataStorePlacesRepository(context: Context) : PlacesRepository {
         if (from !in list.indices || to !in list.indices) list else list.toMutableList().apply { add(to, removeAt(from)) }
     }
 
-    override suspend fun recordRecent(path: String, isArchive: Boolean) {
+    override suspend fun recordRecent(path: String, isArchive: Boolean) = record(Recent(path, isArchive, System.currentTimeMillis()))
+
+    override suspend fun recordOpenedFile(path: String) =
+        record(Recent(path, isArchive = false, openedAt = System.currentTimeMillis(), isFile = true))
+
+    private suspend fun record(recent: Recent) {
+        val path = recent.path
         historyStore.edit { p ->
-            val list = listOf(Recent(path, isArchive, System.currentTimeMillis())) + recentsOf(p).filterNot { it.path == path }
+            val list = listOf(recent) + recentsOf(p).filterNot { it.path == path }
             p[recentsKey] = json.encodeToString(recentList, list.take(MAX_RECENTS))
         }
     }
 
     override suspend fun removeRecent(path: String) {
-        historyStore.edit { p -> p[recentsKey] = json.encodeToString(recentList, recentsOf(p).filterNot { it.path == path }) }
+        historyStore.edit { p ->
+            p[recentsKey] = json.encodeToString(recentList, recentsOf(p).filterNot { it.path == path })
+            p.editFilter { f -> f.copy(removed = (listOf(path) + f.removed.filterNot { it == path }).take(MAX_REMOVED)) }
+        }
     }
 
     override suspend fun clearRecents() {
-        historyStore.edit { p -> p.remove(recentsKey) }
+        historyStore.edit { p ->
+            p.remove(recentsKey)
+            p.editFilter { it.copy(clearedAt = System.currentTimeMillis(), removed = emptyList()) }
+        }
     }
 
     private companion object {
-        const val MAX_RECENTS = 40
+        const val MAX_RECENTS = 32
+        const val MAX_REMOVED = 96
+        const val MAX_SPANS = 50
     }
 }
 
