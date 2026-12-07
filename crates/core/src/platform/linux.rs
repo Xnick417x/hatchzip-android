@@ -5,11 +5,11 @@ use std::path::Path;
 
 pub use super::unix::{
     allocated_bytes, apply_mode, create_new_no_follow, device, file_identity, flush_renamed,
-    foreign_owner, is_locked, link_count, local_parts, local_time, meta_identity, mode_hides,
-    name_problem, names, open_existing_no_follow, open_folder_no_follow, open_read_no_follow,
-    open_source, path_identity, path_len, read_back_open, read_back_read, remove_same, same_file,
-    same_filesystem, set_len_now, sync_dir, unlock_file, unlock_folder, unread_cause,
-    zip_link_target, zip_mode,
+    foreign_owner, is_locked, journal_save_orders_renames, link_count, local_parts, local_time,
+    meta_identity, mode_hides, name_problem, names, open_existing_no_follow, open_folder_no_follow,
+    open_read_no_follow, open_source, path_identity, path_len, read_back_open, read_back_read,
+    remove_same, rename_flushed, same_file, same_filesystem, set_len_now, sync_dir, unlock_file,
+    unlock_folder, unread_cause, zip_link_target, zip_mode,
 };
 
 // Android has its own; see android.rs.

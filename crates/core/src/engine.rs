@@ -170,11 +170,20 @@ impl std::fmt::Display for InTheWay {
 
 impl std::error::Error for InTheWay {}
 
+/// Whether an output rename must flush its new name: when the output is on
+/// another volume from the journal, or on a file system whose journal save
+/// does not order the rename.
+fn names_need_flush(job: &Job, out: &Path) -> bool {
+    !(fsutil::same_filesystem(job.storage.primary(), out)
+        && platform::journal_save_orders_renames(out))
+}
+
 /// Gives a finished file its name. In a shared folder nothing already at
-/// that name is replaced.
-fn place(part: &Path, dest: &Path, shared: bool) -> Result<()> {
+/// that name is replaced. `flush` flushes the new name; see
+/// [`names_need_flush`].
+fn place(part: &Path, dest: &Path, shared: bool, flush: bool) -> Result<()> {
     if !shared {
-        return Ok(fs::rename(part, dest)?);
+        return Ok(platform::rename_flushed(part, dest, flush)?);
     }
     appear(dest);
     match platform::rename_no_replace(part, dest) {
@@ -2495,7 +2504,7 @@ impl OpenFile {
     }
 
     /// Gives the finished file its metadata and its real name.
-    fn finish(self, sync_each: bool, shared: bool) -> Result<()> {
+    fn finish(self, sync_each: bool, shared: bool, flush: bool) -> Result<()> {
         if self.written != self.item.size {
             bail!("it is smaller than the archive records");
         }
@@ -2507,7 +2516,7 @@ impl OpenFile {
             self.file.sync_all()?;
         }
         drop(self.file);
-        place(&self.part, &self.dest, shared)
+        place(&self.part, &self.dest, shared, flush)
     }
 }
 
@@ -2723,6 +2732,9 @@ impl Run<'_> {
         let out = self.journal.output.clone();
         fs::create_dir_all(&out)
             .with_context(|| format!("creating output folder {}", out.display()))?;
+        // On one NTFS or ReFS volume the journal save that follows each
+        // rename flushes the same log; anywhere else each rename is flushed.
+        let flush_names = names_need_flush(&self.job, &out);
 
         // Keeping the archive frees nothing, which is exactly the case of an
         // output on another disk: nothing is streamed or punched.
@@ -2740,7 +2752,7 @@ impl Run<'_> {
         if let Some(r) = self.journal.replace.as_mut()
             && !r.moved
         {
-            replace::set_aside(&self.job, &out)?;
+            replace::set_aside(&self.job, &out, flush_names)?;
             r.moved = true;
             self.journal.save(&self.paths)?;
             self.job.started = true;
@@ -3194,6 +3206,7 @@ impl Run<'_> {
         stretch: &mut Stretch,
     ) -> Result<Option<Extracted>> {
         let reads_back = self.reads_back();
+        let flush_names = names_need_flush(&self.job, out);
         *stretch = Stretch::after(&at);
         let window = match stream.codec {
             Codec::Stored => Vec::new(),
@@ -3306,7 +3319,7 @@ impl Run<'_> {
         // From here a crash leaves the finished file under its real name
         // while the journal still holds the last point; `open_part` takes it
         // back as the part file.
-        place(part, dest, self.job.shared)?;
+        place(part, dest, self.job.shared, flush_names)?;
         let written = reads_back.then(|| stretch.written(item, At::Final, owner_cannot_read(item)));
         Ok(Some(Extracted {
             links: Vec::new(),
@@ -3392,6 +3405,7 @@ impl Run<'_> {
         let unit = self.job.units[i].start;
         let step = stream_step();
         let reads_back = self.reads_back();
+        let flush_names = names_need_flush(&self.job, out);
         // Files finished since the last point, to read back at the next.
         let mut written = Vec::new();
         // With the output on another disk, freeing the archive's space
@@ -3530,7 +3544,7 @@ impl Run<'_> {
                     let path = f.item.path.clone();
                     let parent = f.dest.parent().map(Path::to_path_buf);
                     let whole = f.unread(false);
-                    f.finish(platform::SYNC_EACH_FILE && !self.journal.keep, self.job.shared)
+                    f.finish(platform::SYNC_EACH_FILE && !self.journal.keep, self.job.shared, flush_names)
                         .with_context(|| format!("extracting '{}'", path.display()))?;
                     written.extend(whole);
                     dirs.extend(parent);
@@ -3737,6 +3751,7 @@ impl Run<'_> {
         let on_bytes = &*self.progress.on_bytes;
         let sync_each = platform::SYNC_EACH_FILE && !self.journal.keep;
         let reads_back = self.reads_back();
+        let flush_names = names_need_flush(&self.job, out);
         if self.job.format.serial() || (cfg!(target_os = "android") && self.job.format_name == "7z") {
             let mut sink = DiskSink {
                 out,
@@ -3748,6 +3763,7 @@ impl Run<'_> {
                 only: self.job.selection(),
                 sync_each,
                 shared: self.job.shared,
+                flush_names,
                 watch: Watch::over(&self.job),
             };
             let mut worker = self
@@ -3793,6 +3809,7 @@ impl Run<'_> {
                         only: self.job.selection(),
                         sync_each,
                         shared: self.job.shared,
+                        flush_names,
                         watch: Watch::over(&self.job),
                     };
                     (self.job.format.worker(threads), sink)
@@ -4806,6 +4823,8 @@ struct DiskSink<'a> {
     sync_each: bool,
     /// See [`Job::shared`].
     shared: bool,
+    /// Whether a finished file flushes its new name; see [`names_need_flush`].
+    flush_names: bool,
     watch: Watch<'a>,
 }
 
@@ -5028,7 +5047,7 @@ impl DiskSink<'_> {
             }
             return passed;
         }
-        if let Err(e) = place(&part, &dest, self.shared) {
+        if let Err(e) = place(&part, &dest, self.shared, self.flush_names) {
             let _ = fs::remove_file(&part);
             return Err(e);
         }

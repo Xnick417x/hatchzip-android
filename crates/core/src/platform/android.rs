@@ -8,12 +8,13 @@ use std::path::Path;
 pub use super::linux::{
     MAX_PATH_LEN, NORMALIZES_NAMES, allocated_bytes, apply_mode, case_sensitive,
     create_new_no_follow, device, file_identity, flush_renamed, foreign_owner, ignores_case,
-    is_locked, link_count, local_parts, local_time, lost_metadata, max_file_size, meta_identity,
-    mode_hides, name_problem, names, open_existing_no_follow, open_folder_no_follow,
-    open_read_no_follow, open_source, path_identity, path_len, punch_hole, punch_margin,
-    punch_overlap, read_back_open, read_back_read, remove_same, rename_no_replace, same_file,
-    same_filesystem, set_len_now, special_file, state_dir, sync_dir, sync_root, system_folders,
-    unlock_file, unlock_folder, unread_cause, unreliable_filesystem, zip_link_target, zip_mode,
+    is_locked, journal_save_orders_renames, link_count, local_parts, local_time, lost_metadata,
+    max_file_size, meta_identity, mode_hides, name_problem, names, open_existing_no_follow,
+    open_folder_no_follow, open_read_no_follow, open_source, path_identity, path_len, punch_hole,
+    punch_margin, punch_overlap, read_back_open, read_back_read, remove_same, rename_flushed,
+    rename_no_replace, same_file, same_filesystem, set_len_now, special_file, state_dir, sync_dir,
+    sync_root, system_folders, unlock_file, unlock_folder, unread_cause, unreliable_filesystem,
+    zip_link_target, zip_mode,
 };
 
 // Advisory flock, so our own readers aren't blocked.
