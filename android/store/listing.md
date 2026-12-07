@@ -31,10 +31,11 @@ Compressing
 - Compress files and folders into ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream formats
 - Choose compression levels (Store through Maximum)
 - Optional password encryption with AES-256, AES-128, or ZipCrypto
-- Run several compressions and extractions at the same time, each with its own Cancel
+- Run several compressions and extractions at the same time, each with its own Cancel, while copies and moves keep going
 
 Built-in viewers & editor
 - Swipeable image, video, and audio viewer with pinch-to-zoom, rotate, Fit/Fill, playback speed, loop, mute, scrubbing, and media metadata details
+- Edit button that opens the current photo or video in your editor app
 - Built-in text editor (with find, word wrap, and save) and offline HTML viewer
 
 Managing files
@@ -42,7 +43,9 @@ Managing files
 - Copy, cut, paste, move, rename, delete, and share with live progress and cancel
 - Trash with undo, plus an option to delete permanently
 - Search by name, sort, list or grid view, image/video thumbnails, APK app icons, and hidden files
-- Bookmarks and recent folders and archives
+- Recents with the files you opened, new downloads, photos and screenshots, extracted folders, and archives you made
+- Go to location from Recents, bookmarks, and search opens the folder and highlights the item
+- Bookmarks for files and folders
 - Dual-pane layout on tablets and foldables
 
 Network & Wi-Fi transfer

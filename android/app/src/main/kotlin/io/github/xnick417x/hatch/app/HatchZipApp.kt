@@ -63,7 +63,7 @@ class HatchZipApp : Application(), SingletonImageLoader.Factory {
             files.operations.activePaths().any { Busy.touches(task, it) }
         }
 
-        RecentsRecorder(scope, engine.tasks, files.operations, data.places) { paths ->
+        RecentsRecorder(scope, engine.tasks, files.operations, data.places, RunSnapshots(java.io.File(filesDir, "recent-runs"))) { paths ->
             android.media.MediaScannerConnection.scanFile(this, paths.toTypedArray(), null, null)
         }.start()
 

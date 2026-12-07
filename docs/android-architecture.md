@@ -218,7 +218,7 @@ What "fully featured" means for the first release, in the order a person meets i
 | Open and share | `ACTION_VIEW` and `ACTION_SEND` through a `FileProvider` so other apps never receive a raw path |
 | Properties | Path, size, allocated size for sparse files, dates, permissions, for a folder the total counted in the background, SHA-256 on request |
 | Search | Within the current folder tree, streaming results, by name; content search is out of scope |
-| Bookmarks and recents | Starred folders in the drawer; recently opened archives and folders on the home screen |
+| Bookmarks and recents | Bookmarked files and folders on the home screen. Recents merges files opened in Hatch, archives viewed or compressed, an extraction's top folder (or its destination when the archive has several top items), and new files MediaStore lists in the standard folders; copies and moves add nothing. `RecentsRecorder` in `:app` records extractions, keeping the destination's snapshot in `RunSnapshots` so a continued run still finds its top folder. Go to location opens the parent folder, scrolls to the item and highlights it |
 | Half-extracted archives | A `.hatchzip` journal next to an archive shows a badge on the row with "Continue" and "Restore", the same two choices the desktop app offers |
 | Media | After an operation finishes, `MediaScannerConnection.scanFile` on the touched paths so galleries see them |
 

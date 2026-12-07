@@ -12,15 +12,16 @@ Extracting (FOSS build):
 Compressing:
 - Create ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, TAR.LZ4, and single-stream archives
 - Select compression levels and optional password encryption (AES-256, AES-128, ZipCrypto)
-- Run several compressions and extractions at the same time, each with its own Cancel
+- Run several compressions and extractions at the same time, each with its own Cancel, while copies and moves keep going
 
 Built-in viewers & editor:
-- Swipeable image, video, and audio viewer with pinch-zoom, rotate, scrubbing, playback speed, loop, mute, and details sheet
+- Swipeable image, video, and audio viewer with pinch-zoom, rotate, scrubbing, playback speed, loop, mute, details sheet, and an Edit button for your editor app
 - Built-in text editor (find, word wrap, save) and offline HTML viewer
 
 Managing files & network transfers:
 - Internal storage, SD cards, USB drives, and App Storage (SAF)
 - Copy, cut, paste, move, rename, delete, share, search, sort, Trash with undo, APK icons, and dual-pane tablet layout
+- Recents with the files you opened, new downloads, photos and screenshots, extracted folders, and new archives, plus Go to location from Recents, bookmarks, and search
 - Built-in FTP, FTPS, and SFTP client plus an optional local Wi-Fi FTP server for cable-free transfers
 - Material You dynamic colors, pure black OLED dark theme, and high contrast
 

@@ -2,6 +2,7 @@ package io.github.xnick417x.hatch.app
 
 import io.github.xnick417x.hatch.data.ExtractedSpan
 import io.github.xnick417x.hatch.data.PlacesRepository
+import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRepository
 import io.github.xnick417x.hatch.engine.TaskRequest
@@ -24,6 +25,8 @@ internal class RecentsRecorder(
     private val tasks: TaskRepository,
     private val operations: OperationsRepository,
     private val places: PlacesRepository,
+    // Lets a continued run find the folder its first run made.
+    private val runs: RunSnapshots? = null,
     // Asks Android to list files now, not whenever it gets to them.
     private val scan: (List<String>) -> Unit = {},
 ) {
@@ -41,9 +44,14 @@ internal class RecentsRecorder(
             tasks.finished.collect { event ->
                 val t = event.task
                 val taken = if (t.phase.isDone()) before.remove(t.id) else before[t.id]
+                if (t.request is TaskRequest.Restore && t.phase == TaskPhase.RESTORED) {
+                    withContext(Dispatchers.IO) { runs?.drop(t.request.archive) }
+                }
                 if (t.request !is TaskRequest.Extract || t.phase != TaskPhase.EXTRACTED) return@collect
                 val output = t.output ?: return@collect
-                val folder = withContext(Dispatchers.IO) { rootOf(output, taken, t.request as TaskRequest.Extract) }
+                val folder = withContext(Dispatchers.IO) {
+                    rootOf(output, taken, t.request as TaskRequest.Extract).also { runs?.drop(t.request.archive) }
+                }
                 val from = t.startedAt ?: t.createdAt
                 val to = (t.finishedAt ?: System.currentTimeMillis()) + SCAN_GRACE
                 runCatching {
@@ -90,8 +98,14 @@ internal class RecentsRecorder(
         val request = t.request as TaskRequest.Extract
         val dir = request.output ?: File(request.archive).parent ?: return
         before[t.id] = dir to emptySet()
-        val names = withContext(Dispatchers.IO) { File(dir).list()?.toSet() ?: emptySet() }
-        before[t.id] = dir to names
+        before[t.id] = withContext(Dispatchers.IO) {
+            // A continued run uses what its first run saw, not the folder it already made.
+            val resumed = File(Archives.journalOf(request.archive)).exists()
+            val saved = if (resumed) runs?.load(request.archive) else null
+            saved ?: (dir to (File(dir).list()?.toSet() ?: emptySet())).also {
+                if (!resumed) runs?.save(request.archive, it.first, it.second)
+            }
+        }
     }
 
     // The archive's one top folder if it made one, else where it went.

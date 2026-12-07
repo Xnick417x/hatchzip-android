@@ -12,6 +12,10 @@ Ticked when it is merged and tested, not when it is started.
 - [x] More grid/list view sizes for files and pictures
 - [x] Simultaneous compressions and extractions
 - [x] Reliable Cancel for compression and extraction
+- [x] Copy and move while an extraction or compression runs
+- [x] Edit button in the photo and video viewer
+- [x] Recents with opened files, new downloads, photos and screenshots, extracted folders and new archives
+- [x] Go to location from Recents, bookmarks and search
 - [ ] Root permissions support
 
 ## Launch: before announcing anywhere
