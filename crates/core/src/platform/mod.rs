@@ -1,15 +1,18 @@
 //! Everything that differs between operating systems. Each file provides the
 //! same items; nothing outside this module may use `cfg(target_os)`.
+//! Android, whose kernel is Linux, takes `linux.rs` and replaces the items
+//! that differ in `android.rs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub(crate) type FileId = [u64; 2];
 
 #[cfg(unix)]
 mod unix;
 #[cfg(all(test, unix))]
 pub use unix::link_folder;
 
-// Android shares the Linux code (see android.rs).
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -106,6 +109,8 @@ impl Lost {
 
 /// An absolute environment variable as a path. Relative values are ignored,
 /// so a crafted variable cannot send profile state into the archive's folder.
+/// Android's state folder comes from the app, never from the environment.
+#[cfg(not(target_os = "android"))]
 pub fn absolute_env(name: &str) -> Option<std::path::PathBuf> {
     std::env::var_os(name)
         .map(std::path::PathBuf::from)

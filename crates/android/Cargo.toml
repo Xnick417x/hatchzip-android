@@ -23,10 +23,10 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] 
 # 0.21 matches the Android JNI bridge API.
 jni = { version = "0.21.1", default-features = false }
 lz4_flex = "0.14.0"
-lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "optimization", "encoder", "xz"] }
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "optimization", "encoder", "xz"] }
 serde.workspace = true
 serde_json.workspace = true
-sevenz-rust2 = { version = "0.25.0", default-features = false, features = ["compress", "aes256", "bzip2", "deflate", "zstd"] }
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["compress", "aes256", "bzip2", "deflate", "zstd"] }
 tar.workspace = true
 zip.workspace = true
 zstd = { workspace = true, features = ["zstdmt"] }

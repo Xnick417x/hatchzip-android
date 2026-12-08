@@ -1,10 +1,16 @@
-//! Shared by Linux and macOS.
+//! Shared by Linux, Android and macOS.
 
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::SystemTime;
+
+#[cfg(feature = "rar")]
+#[cfg_attr(target_os = "android", allow(clippy::unnecessary_cast))]
+pub(crate) fn decode_rar_path(name: &[unrar_ng_sys::WCHAR]) -> Option<String> {
+    name.iter().map(|&c| char::from_u32(c as u32)).collect()
+}
 
 pub fn same_filesystem(a: &Path, b: &Path) -> bool {
     match (fs::metadata(a), fs::metadata(b)) {
@@ -15,7 +21,7 @@ pub fn same_filesystem(a: &Path, b: &Path) -> bool {
 
 /// Opens the archive for writing and makes sure no other HatchZip run has it.
 /// The lock is advisory, so it never gets in the way of our own readers.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg(not(target_os = "android"))]
 pub fn open_exclusive(path: &Path) -> io::Result<File> {
     let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     match file.try_lock() {
@@ -120,9 +126,15 @@ pub fn foreign_owner(meta: &fs::Metadata) -> bool {
     meta.uid() != unsafe { libc::geteuid() }
 }
 
+/// Whether every user of the computer may read the file, which a password
+/// file must not allow.
+pub fn others_can_read(meta: &fs::Metadata) -> bool {
+    meta.mode() & 0o004 != 0
+}
+
 /// Extraction makes symbolic links again here, so a link packed and removed
 /// comes back as a link.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg(not(target_os = "android"))]
 pub const LINKS_COME_BACK: bool = true;
 
 /// The names of the extended attributes of the item at `path`, a link's own
@@ -290,6 +302,16 @@ pub fn link_count(path: &Path) -> io::Result<u64> {
     Ok(fs::metadata(path)?.nlink())
 }
 
+pub(crate) fn file_link_count(file: &File) -> io::Result<u64> {
+    Ok(file.metadata()?.nlink())
+}
+
+#[cfg(feature = "rar")]
+pub(crate) fn file_id(file: &File) -> io::Result<super::FileId> {
+    // Device numbers identify mounts and can change after reconnecting a drive.
+    Ok([0, file.metadata()?.ino()])
+}
+
 /// Unix filesystems take any name without `/` or NUL, which path parsing
 /// already rules out, up to 255 bytes. A file is first written under its
 /// name plus `.hatchzip-part`, so that has to fit too.
@@ -318,7 +340,7 @@ pub fn apply_mode(file: &File, mode: Option<u32>) -> io::Result<()> {
     }
 }
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg(not(target_os = "android"))]
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
     match fs::symlink_metadata(link) {
         Ok(_) => fs::remove_file(link)?,
@@ -419,14 +441,14 @@ pub fn journal_save_orders_renames(_dir: &Path) -> bool {
 
 /// Makes a symbolic link where nothing is, failing with `AlreadyExists`
 /// where something is.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg(not(target_os = "android"))]
 pub fn create_symlink_new(link: &Path, target: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, link)
 }
 
 /// Whether the symlink at `path` is one this run made, pointing at
 /// `target` as the archive names it.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+#[cfg(not(target_os = "android"))]
 pub fn symlink_is_ours(path: &Path, target: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
         && fs::read_link(path).is_ok_and(|t| t == target)

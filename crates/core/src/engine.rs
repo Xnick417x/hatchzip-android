@@ -39,7 +39,7 @@
 //! such as a solid 7z block, is still decoded whole, and what was not
 //! selected is read and discarded.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -54,7 +54,7 @@ use crate::archive::storage::{Reads, Storage, Tail};
 use crate::archive::targz::{Event, Profile};
 use crate::archive::{
     self, BlockRestarts, Codec, DamagedData, Fault, Format, Item, Kind, PasswordCheck, Proof, Sink,
-    SolidWalker, Stream, Unit, Worker, lzma2,
+    SolidStream, SolidWalker, Stream, Unit, Worker, lzma2,
 };
 use crate::journal::{Damage, DamagedEntry, Journal, Link, Paths, Resume, TarAt};
 use crate::{folders, fsutil, platform, replace};
@@ -714,7 +714,50 @@ impl Job {
         password: Option<&str>,
         reads: Arc<Reads>,
     ) -> Result<Self> {
-        let mut storage = Storage::open(path, writable)?;
+        Self::open_storage(Storage::open(path, writable)?, password, reads)
+    }
+
+    #[cfg(feature = "rar")]
+    pub(crate) fn open_selected_rar(
+        primary: &Path,
+        selected: &[PathBuf],
+        writable: bool,
+        keep: bool,
+        password: Option<&str>,
+        reads: Arc<Reads>,
+    ) -> Result<Self> {
+        let mut storage = Storage::open_selected_rar(primary, selected, writable)?;
+        if !keep {
+            let identified = storage.identify_rar();
+            if writable {
+                identified?;
+            }
+        }
+        if keep || !writable {
+            storage.protect();
+        }
+        let mut job = Self::open_storage(storage, password, reads)?;
+        job.case_clashes = Box::new(job.check_layout()?);
+        Ok(job)
+    }
+
+    pub(crate) fn reopen_rar_prefix(&self, committed: u64) -> Result<Self> {
+        let paths = self
+            .storage
+            .parts()
+            .iter()
+            .take_while(|part| part.start < committed)
+            .map(|part| part.path.clone())
+            .collect();
+        let storage = Storage::open_paths(paths, false)?.with_rar_selection();
+        Self::open_storage(storage, None, Default::default())
+    }
+
+    fn open_storage(
+        mut storage: Storage,
+        password: Option<&str>,
+        reads: Arc<Reads>,
+    ) -> Result<Self> {
         storage.count_reads(reads);
         let storage = Arc::new(storage);
         let opened = archive::open(&storage, None, password)?;
@@ -959,7 +1002,53 @@ impl Job {
         password: Option<&str>,
         reads: Arc<Reads>,
     ) -> Result<Self> {
-        let mut storage = Storage::from_parts(&journal.parts, writable)?;
+        #[cfg(feature = "rar")]
+        if journal.selected_rar() && journal.keep {
+            let samples = journal.kept_rar_samples()?;
+            for (i, (path, expected_len)) in journal.active_parts().iter().enumerate() {
+                match fs::metadata(path) {
+                    Ok(metadata) if metadata.is_file() && metadata.len() == *expected_len => {}
+                    Ok(_) => bail!(
+                        "{} has changed. Put the original RAR volume back to continue. Nothing was modified",
+                        path.display()
+                    ),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        if i > 0 {
+                            return Err(crate::archive::MovedRarVolume {
+                                expected: path.clone(),
+                            }
+                            .into());
+                        }
+                        bail!(
+                            "{} is missing. Reconnect its drive or return the volume to that location to continue. Nothing was modified",
+                            path.display()
+                        );
+                    }
+                    Err(error) => {
+                        return Err(error).with_context(|| format!("reading {}", path.display()));
+                    }
+                }
+                let sample = fs::File::open(path)
+                    .and_then(|file| {
+                        crate::archive::bound_volume::kept_sample(&file, *expected_len)
+                    })
+                    .with_context(|| format!("checking the kept RAR volume {}", path.display()))?;
+                if sample != samples[i] {
+                    bail!(
+                        "{} is no longer the original RAR volume. Put the original volume back to continue. Nothing was modified",
+                        path.display()
+                    );
+                }
+            }
+        }
+        let mut storage = Storage::from_parts(journal.active_parts(), writable)?;
+        if journal.selected_rar() {
+            storage = storage.with_rar_selection();
+        }
+        if let Some(ids) = journal.rar_bindings()? {
+            storage = storage.with_rar_bindings(ids);
+            storage.check_rar_prefix(journal.committed_len)?;
+        }
         storage.count_reads(reads);
         let storage = Arc::new(storage);
         let current = storage.current_len()?;
@@ -982,7 +1071,12 @@ impl Job {
             );
         }
         let point = journal.resume.as_ref();
-        let opened = archive::open(&storage, Some((&journal.format, tail, point)), password)?;
+        let opened = if journal.selected_rar() && journal.keep {
+            // Every original volume is present when a kept set resumes.
+            archive::open(&storage, None, password)?
+        } else {
+            archive::open(&storage, Some((&journal.format, tail, point)), password)?
+        };
         let mut job = Self::build(storage, opened, journal.committed_len)?;
         if let Some(only) = &journal.only {
             // The selection never streams, so it never leaves a point.
@@ -1016,7 +1110,10 @@ impl Job {
         // The last run committed a batch but stopped before truncating. Cut
         // only once everything above agrees with the journal: one that does
         // not belong to this archive must leave it as it was.
-        if current > journal.committed_len && writable && !journal.keep {
+        if writable
+            && !journal.keep
+            && (current > journal.committed_len || job.storage.rar_bindings().is_some())
+        {
             job.storage.set_len(journal.committed_len)?;
         }
         Ok(job)
@@ -1399,6 +1496,11 @@ impl Job {
     /// Why the archive can't be extracted in place, if it can't. It can
     /// still be extracted while it is kept.
     pub fn in_place_refusal(&self) -> Option<String> {
+        if self.selected_rar_requires_keep() {
+            return Some(
+                "RAR volumes selected in separate locations are kept during extraction".into(),
+            );
+        }
         self.format.refuses_in_place().or_else(|| {
             self.storage.hard_linked().map(|path| {
                 format!(
@@ -1445,6 +1547,12 @@ impl Job {
         self.block_restarts(stream_threshold(), stop)
     }
 
+    /// A selected set needs stable identities for every volume before its
+    /// files can be reclaimed in place.
+    pub fn selected_rar_requires_keep(&self) -> bool {
+        self.storage.selected_rar() && self.storage.rar_bindings().is_none()
+    }
+
     pub fn item_count(&self) -> usize {
         self.units.iter().map(|u| u.items.len()).sum()
     }
@@ -1462,6 +1570,21 @@ impl Job {
         self.resume
             .as_ref()
             .filter(|r| r.unit == self.units[i].start)
+    }
+
+    /// The stream `units[i]` is, if the format decodes it as one.
+    fn solid_of(&self, i: usize) -> Option<&dyn SolidStream> {
+        self.format.solid_unit(&self.units[i])
+    }
+
+    /// Where `units[i]`'s bytes end: the top of the archive for the first
+    /// unit, otherwise where the unit extracted before it begins.
+    fn unit_end(&self, i: usize) -> u64 {
+        if i == 0 {
+            self.top
+        } else {
+            self.units[i - 1].start
+        }
     }
 
     /// Where the data of `units[i]` lies, if it is one file whose decoding
@@ -1496,7 +1619,7 @@ impl Job {
     /// saved yet; `reclaims` that freed archive space lands on the output's
     /// disk.
     pub fn space_needed(&self, fresh: bool, reclaims: bool) -> (u64, i128) {
-        let streamed = |i: usize, span: i128| match self.format.solid() {
+        let streamed = |i: usize, span: i128| match self.solid_of(i) {
             Some(solid) => Some(self.solid_cost(i, solid.profile(), span, reclaims)),
             None => self
                 .streams(i, reclaims)
@@ -1504,6 +1627,44 @@ impl Job {
         };
         let tail = self.storage.original_len().saturating_sub(self.tail_start);
         replay(&self.units, self.top, tail, fresh, reclaims, streamed)
+    }
+
+    /// Replays whole RAR units against the destination drive. A unit can
+    /// span several volumes, so the bytes freed at commit may land on more
+    /// than one drive. The offset is in the joined archive.
+    pub(crate) fn selected_rar_space(&self, out: &Path) -> ((u64, i128), bool) {
+        let parts = self.storage.parts();
+        let mut before = Vec::with_capacity(parts.len());
+        let mut total = 0;
+        for part in parts {
+            let local = part.start < self.top && fsutil::same_filesystem(&part.path, out);
+            before.push((total, local));
+            if local {
+                total += part.len;
+            }
+        }
+        let mut last = parts.len() - 1;
+        let mut local_before = |at: u64| {
+            while parts[last].start > at {
+                last -= 1;
+            }
+            let (earlier, local) = before[last];
+            earlier + if local { at - parts[last].start } else { 0 }
+        };
+        let reclaimable = local_before(self.top);
+        let mut previous = reclaimable;
+        let mut extra = 0;
+        let mut peak = 0;
+        for unit in &self.units {
+            extra += i128::from(on_disk(unit));
+            peak = peak.max(extra);
+            let remaining = local_before(unit.start);
+            extra -= i128::from(previous - remaining);
+            previous = remaining;
+        }
+        // The first volume's remaining headers only go at final cleanup.
+        extra -= i128::from(previous);
+        ((peak as u64, extra), reclaimable > 0)
     }
 
     /// What streaming `units[i]` costs in free space: `(rise, net)`, the most
@@ -1567,8 +1728,11 @@ impl Job {
             Some(_) => on_disk(&self.units[i]),
             None => p.files + p.links,
         } as i128;
-        // Assumed punched already, as for a single streamed file.
-        let freed = self.resumed(i).map_or(0, |r| r.bit / 8) as i128;
+        // Assumed punched already, as for a single streamed file. The
+        // unit's own bytes start at its start, not at the archive's.
+        let freed =
+            self.resumed(i)
+                .map_or(0, |r| (r.bit / 8).saturating_sub(self.units[i].start)) as i128;
         let net = if reclaims {
             out_left - (span - freed)
         } else {
@@ -1586,9 +1750,10 @@ impl Job {
         (rise.max(net), net)
     }
 
-    /// The entry a resume point stopped inside of, if any: the first item of
-    /// the first unit, whose part file holds `written` bytes.
-    fn open_entry(&self) -> Option<&Item> {
+    /// The unit a resume point stopped inside of a file of, if any: the one
+    /// that starts where the point says. A load checks that this is the
+    /// first one left.
+    fn open_unit(&self) -> Option<usize> {
         let r = self.resume.as_ref()?;
         let inside = match &r.stream {
             Some(s) => matches!(s.at, TarAt::File { .. }),
@@ -1597,7 +1762,13 @@ impl Job {
         if !inside {
             return None;
         }
-        self.units.first().and_then(|u| u.items.first())
+        self.units.iter().position(|u| u.start == r.unit)
+    }
+
+    /// The entry a resume point stopped inside of, if any: the first item
+    /// of its unit, whose part file holds `written` bytes.
+    fn open_entry(&self) -> Option<&Item> {
+        self.units[self.open_unit()?].items.first()
     }
 
     /// Output a crashed run wrote for units it never committed. Nothing was
@@ -1627,11 +1798,13 @@ impl Job {
         if !self.started {
             return Vec::new();
         }
-        let open = preserve_open && self.open_entry().is_some();
+        let open = self
+            .open_unit()
+            .filter(|&i| preserve_open && !self.units[i].items.is_empty());
         let mut found = Vec::new();
         for (i, u) in self.units.iter().enumerate() {
             for (k, item) in u.items.iter().enumerate() {
-                if item.kind != Kind::File || (open && i == 0 && k == 0) {
+                if item.kind != Kind::File || (open == Some(i) && k == 0) {
                     continue;
                 }
                 let dest = out.join(&item.path);
@@ -1915,7 +2088,13 @@ fn write_damaged_list(journal: &Journal, out: &Path) -> Result<Option<PathBuf>> 
     if journal.damaged.is_empty() {
         return Ok(None);
     }
-    let text = damaged_list(journal);
+    leave_list(&damaged_list(journal), out).map(Some)
+}
+
+/// Leaves `text` in `out` as [`DAMAGED_LIST`], or under the next free name
+/// with a number; see [`write_damaged_list`]. Salvage leaves its list of
+/// lost entries the same way.
+pub(crate) fn leave_list(text: &str, out: &Path) -> Result<PathBuf> {
     let (stem, ext) = DAMAGED_LIST
         .rsplit_once('.')
         .unwrap_or((DAMAGED_LIST, "txt"));
@@ -1929,13 +2108,13 @@ fn write_damaged_list(journal: &Journal, out: &Path) -> Result<Option<PathBuf>> 
                 file.write_all(text.as_bytes())
                     .and_then(|()| file.sync_all())
                     .with_context(|| format!("writing {}", path.display()))?;
-                return Ok(Some(path));
+                return Ok(path);
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 let ours = fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
                     && fs::read(&path).is_ok_and(|there| there == text.as_bytes());
                 if ours {
-                    return Ok(Some(path));
+                    return Ok(path);
                 }
             }
             Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
@@ -2729,9 +2908,21 @@ impl Stretch {
 
 impl Run<'_> {
     pub fn execute(mut self) -> Result<Outcome> {
+        if self.job.storage.selected_rar() != self.journal.selected_rar()
+            || (!self.journal.keep
+                && self.job.storage.rar_bindings() != self.journal.rar_bindings()?.as_deref())
+        {
+            bail!("The selected RAR set does not match this extraction. Nothing was modified");
+        }
         let out = self.journal.output.clone();
+        let created: Vec<PathBuf> = out
+            .ancestors()
+            .take_while(|dir| !dir.as_os_str().is_empty() && fs::symlink_metadata(dir).is_err())
+            .map(Path::to_path_buf)
+            .collect();
         fs::create_dir_all(&out)
             .with_context(|| format!("creating output folder {}", out.display()))?;
+        flush_created_folders(&created)?;
         // On one NTFS or ReFS volume the journal save that follows each
         // rename flushes the same log; anywhere else each rename is flushed.
         let flush_names = names_need_flush(&self.job, &out);
@@ -2744,8 +2935,11 @@ impl Run<'_> {
                  kept. Nothing was modified"
             );
         }
-        let reclaims =
-            !self.journal.keep && fsutil::same_filesystem(self.job.storage.primary(), &out);
+        // A selected set commits whole units across drives. The first
+        // volume's punching support says nothing about the others.
+        let reclaims = !self.journal.keep
+            && !self.job.storage.selected_rar()
+            && fsutil::same_filesystem(self.job.storage.primary(), &out);
         if self.journal.keep {
             self.job.storage.protect();
         }
@@ -2762,7 +2956,7 @@ impl Run<'_> {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok(Outcome::Paused);
             }
-            if let Some(solid) = self.job.format.solid() {
+            if let Some(solid) = self.job.solid_of(next) {
                 let walk = solid.walk(self.job.resumed(next))?;
                 let what = describe(std::slice::from_ref(&self.job.units[next]));
                 let extracted = self.stream_solid(next, walk, reclaims, &out);
@@ -3009,7 +3203,10 @@ impl Run<'_> {
         // wrote one file after the other and is read back the same way, so
         // that a disk is never asked for more files at once than it was
         // given.
-        let together = !self.job.format.serial() && self.job.format.solid().is_none();
+        let together = !self.job.format.serial()
+            && batch
+                .iter()
+                .all(|u| self.job.format.solid_unit(u).is_none());
         match read_back(&written, self.checking(out), together) {
             Err(e) if is_interrupt(&e) => return Ok(false),
             done => done?,
@@ -3403,6 +3600,7 @@ impl Run<'_> {
         out: &Path,
     ) -> Result<Option<Extracted>> {
         let unit = self.job.units[i].start;
+        let end = self.job.unit_end(i);
         let step = stream_step();
         let reads_back = self.reads_back();
         let flush_names = names_need_flush(&self.job, out);
@@ -3411,7 +3609,7 @@ impl Run<'_> {
         // With the output on another disk, freeing the archive's space
         // doesn't help it, and the space check didn't count on it.
         let mut punching = self.job.punch_support().filter(|_| reclaims);
-        let profile = match self.job.format.solid() {
+        let profile = match self.job.solid_of(i) {
             Some(s) => s.profile().clone(),
             None => bail!("the archive is not a compressed stream"),
         };
@@ -3421,10 +3619,11 @@ impl Run<'_> {
         };
         // A file left out of the selection is read past, not written.
         let mut skipping = false;
-        // This run hasn't punched anything yet. Its first punch starts at 0,
+        // This run hasn't punched anything yet. Its first punch starts at the
+        // unit's start (0 for a compressed tar, which is the whole archive),
         // in case the last run stopped between journaling a point and
         // punching up to it.
-        let mut punched = 0;
+        let mut punched = unit;
         let mut since_point = 0u64;
         let mut checked = 0u64;
         let mut open: Option<OpenFile> = None;
@@ -3571,6 +3770,7 @@ impl Run<'_> {
                         punching,
                         &mut punched,
                         &written,
+                        end,
                     ) {
                         Ok(punching) => punching,
                         // A stop request during the read back: the point
@@ -3614,6 +3814,7 @@ impl Run<'_> {
         punching: Option<Punch>,
         punched: &mut u64,
         written: &[Written],
+        unit_end: u64,
     ) -> Result<Option<Punch>> {
         if !self.journal.keep {
             if let Some(f) = open {
@@ -3650,6 +3851,7 @@ impl Run<'_> {
         read_back(written, self.checking(out), false)?;
 
         let byte = point.bit / 8;
+        let start = point.unit;
         self.journal.links.append(links);
         self.journal.resume = Some(point.clone());
         self.journal.save(&self.paths)?;
@@ -3670,7 +3872,9 @@ impl Run<'_> {
             // earlier covers it; it still never reaches `byte`, the point a
             // resume parses.
             *punched = byte.saturating_sub(punch.overlap);
-            (self.progress.on_commit)(self.job.top - byte);
+            // What is left of the archive: the unit's end less what was
+            // freed inside it, which is `top - byte` for a whole archive.
+            (self.progress.on_commit)(unit_end - (byte - start));
         }
         crash_point("stream-after-punch");
         Ok(punching)
@@ -4465,6 +4669,10 @@ fn meddle(out: &Path, on_disk: &Path) {
 /// has its links and side files left to deal with; `session::open` hands
 /// one over only once every entry is journaled as extracted.
 pub fn finish_orphaned(journal: &mut Journal, paths: &Paths) -> Result<Finished> {
+    let rar_bindings = journal.rar_bindings()?;
+    if rar_bindings.is_some() {
+        crate::archive::storage::check_rar_volume_folders(journal.active_parts())?;
+    }
     let out = journal.output.clone();
     make_links_and_settle(journal, paths, &out)?;
     let warning = set_folders(journal, paths, &out)?;
@@ -4472,12 +4680,16 @@ pub fn finish_orphaned(journal: &mut Journal, paths: &Paths) -> Result<Finished>
     // The final commit was interrupted before the archive was removed, and
     // all of it is free to go now. A kept archive stays.
     if journal.done && !journal.keep {
-        for (part, _) in &journal.parts {
-            match fs::remove_file(part) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                    return Err(e).with_context(|| format!("deleting {}", part.display()));
+        if let Some(ids) = rar_bindings {
+            crate::archive::storage::remove_bound_rar(journal.active_parts(), &ids)?;
+        } else {
+            for (part, _) in &journal.parts {
+                match fs::remove_file(part) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        return Err(e).with_context(|| format!("deleting {}", part.display()));
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
@@ -4561,28 +4773,28 @@ fn set_folders(journal: &Journal, paths: &Paths, out: &Path) -> Result<Option<St
 }
 
 /// The last step of a run, when every file is extracted and the archive is
-/// gone: a link that can't be made is all that is left. The journal keeps
-/// the links, so once the cause is fixed a resumed run makes them and
-/// finishes.
+/// gone: links still need to be made and flushed. The journal keeps the
+/// links so a resumed run can finish them.
 fn make_final_links(links: &[Link], out: &Path, shared: bool) -> Result<()> {
-    let made = match shared {
-        true => make_each(links, &|link| make_new_link(link, out)),
-        false => make_links(links, out),
+    let made = if shared {
+        make_each(links, out, &|link| make_new_link(link, out))
+    } else {
+        make_links(links, out)
     };
     made.map_err(|e| {
         anyhow!(
             "every file is extracted, but {e:#}\nThe links are kept. Resolve the problem shown for \
              each one, for example by moving or renaming a folder that is in the way, then \
-             resume the extraction to create them"
+             resume the extraction"
         )
     })
 }
 
-/// Makes `links`. Each one is tried, and the error lists every one that
-/// failed and why. A symbolic link that was made is made again by the next
-/// call, replacing itself; a hard link already in place is left as it is.
+/// Makes and flushes `links` for extraction and restore. A symbolic link
+/// that was made is made again on retry. A hard link already in place is
+/// flushed again without replacing it.
 pub(crate) fn make_links(links: &[Link], out: &Path) -> Result<()> {
-    make_each(links, &|link| make_link(link, out))
+    make_each(links, out, &|link| make_link(link, out))
 }
 
 /// In a shared folder, what is at a link's path belongs to the folder's
@@ -4640,17 +4852,22 @@ fn make_way_for_links(journal: &mut Journal, paths: &Paths, out: &Path) -> Resul
     Ok(todo)
 }
 
-fn make_each(links: &[Link], make: &dyn Fn(&Link) -> Result<()>) -> Result<()> {
+fn make_each(links: &[Link], out: &Path, make: &dyn Fn(&Link) -> Result<()>) -> Result<()> {
     let failed: Vec<(&Link, anyhow::Error)> = links
         .iter()
-        .filter_map(|link| make(link).err().map(|e| (link, e)))
+        .filter_map(|link| {
+            make(link)
+                .and_then(|()| flush_link(&out.join(&link.path)))
+                .err()
+                .map(|e| (link, e))
+        })
         .collect();
     if failed.is_empty() {
-        return Ok(());
+        return flush_link_folders(links, out);
     }
     let mut msg = match failed.len() {
-        1 => "1 link could not be created:".to_string(),
-        n => format!("{n} links could not be created:"),
+        1 => "1 link could not be created or flushed:".to_string(),
+        n => format!("{n} links could not be created or flushed:"),
     };
     for (link, e) in failed.iter().take(10) {
         let kind = if link.hard {
@@ -4668,6 +4885,42 @@ fn make_each(links: &[Link], make: &dyn Fn(&Link) -> Result<()>) -> Result<()> {
         msg.push_str(&format!("\n  and {} more", failed.len() - 10));
     }
     Err(anyhow!(msg))
+}
+
+fn flush_link(path: &Path) -> Result<()> {
+    // The journal may be on another volume and cannot flush this name.
+    let result = if test_knob("HATCHZIP_FAIL_LINK_FLUSH").is_some() {
+        Err(io::Error::other("simulated link flush failure"))
+    } else {
+        platform::flush_renamed(path)
+    };
+    result.with_context(|| format!("flushing {}", path.display()))
+}
+
+/// On Linux and macOS a link's name is durable once its folder is flushed,
+/// and so is a folder made for it. The journal may be on another volume,
+/// so its removal orders neither. One `syncfs` on Linux, each folder on
+/// macOS; Windows flushed each name in [`flush_link`].
+fn flush_link_folders(links: &[Link], out: &Path) -> Result<()> {
+    if links.is_empty() {
+        return Ok(());
+    }
+    if test_knob("HATCHZIP_FAIL_LINK_FOLDER_FLUSH").is_some() {
+        bail!("simulated link folder flush failure");
+    }
+    platform::sync_batch(out).with_context(|| format!("flushing {}", out.display()))?;
+    if !platform::SYNC_EACH_FILE {
+        return Ok(());
+    }
+    let dirs: BTreeSet<PathBuf> = links
+        .iter()
+        .flat_map(|link| link.path.ancestors().skip(1))
+        .map(|dir| out.join(dir))
+        .collect();
+    for dir in dirs {
+        fsutil::sync_dir(&dir)?;
+    }
+    Ok(())
 }
 
 fn make_link(link: &Link, out: &Path) -> Result<()> {
@@ -4749,7 +5002,14 @@ fn make_link(link: &Link, out: &Path) -> Result<()> {
                     }
                     _ => {}
                 }
-                if let Err(e) = fs::copy(&target, &part)
+                // Linux flushes the copy with its folder's `syncfs`.
+                let copied =
+                    fs::copy(&target, &part).and_then(|_| match platform::SYNC_EACH_FILE {
+                        // Windows flushes only through a handle that can write.
+                        true => fs::OpenOptions::new().write(true).open(&part)?.sync_all(),
+                        false => Ok(()),
+                    });
+                if let Err(e) = copied
                     .with_context(|| format!("copying {} to {}", target.display(), part.display()))
                 {
                     let _ = fs::remove_file(&part);
@@ -5374,6 +5634,28 @@ fn describe(units: &[Unit]) -> String {
     }
 }
 
+/// Flushes the entry of each folder made for the output in the folder above
+/// it, from the topmost down. A batch flushes its folders up to the output
+/// folder only, so without this a power cut could lose the output folder,
+/// and every file in it, after the archive is cut. On Linux the batch's
+/// `syncfs` covers these entries too; on Windows a folder cannot be
+/// flushed (see `platform::sync_dir`).
+fn flush_created_folders(created: &[PathBuf]) -> Result<()> {
+    if created.is_empty() {
+        return Ok(());
+    }
+    if test_knob("HATCHZIP_FAIL_OUTPUT_FOLDER_FLUSH").is_some() {
+        bail!("simulated output folder flush failure");
+    }
+    if !platform::SYNC_EACH_FILE {
+        return Ok(());
+    }
+    for dir in created.iter().rev() {
+        fsutil::sync_dir(dir.parent().unwrap_or(Path::new(".")))?;
+    }
+    Ok(())
+}
+
 /// Settings only the test suite uses. Release builds ignore them.
 fn test_knob(name: &str) -> Option<u32> {
     if !cfg!(debug_assertions) {
@@ -5814,6 +6096,100 @@ mod tests {
         }
     }
 
+    /// Three units at 40, 20 and 0 of a 64 byte archive, as a job holds them.
+    fn three_units(test: &str) -> (PathBuf, Job) {
+        let (dir, storage) = storage(test);
+        let units = vec![unit(40, "c", 24), unit(20, "b", 20), unit(0, "a", 20)];
+        (dir, Job::build(storage, opened(units, 60), 64).unwrap())
+    }
+
+    fn point(unit: u64, bit: u64) -> Resume {
+        Resume {
+            unit,
+            written: 3,
+            bit,
+            crc: 0,
+            stream: None,
+        }
+    }
+
+    /// A unit's bytes end where the unit extracted before it begins, and the
+    /// first one's at the top of the archive.
+    #[test]
+    fn a_unit_ends_where_the_one_before_it_begins() {
+        let (dir, job) = three_units("unit-end");
+        assert_eq!(
+            [job.unit_end(0), job.unit_end(1), job.unit_end(2)],
+            [64, 40, 20]
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A resume point names its unit by offset, and it need not be the first
+    /// one left.
+    #[test]
+    fn a_resume_point_finds_its_unit_by_offset() {
+        let (dir, mut job) = three_units("open-unit");
+        assert_eq!(job.open_unit(), None);
+        job.resume = Some(point(20, 200));
+        assert_eq!(job.open_unit(), Some(1));
+        assert_eq!(job.open_entry().unwrap().path, Path::new("b"));
+        assert_eq!(job.open_path(), Some(Path::new("b")));
+        assert!(job.resumed(1).is_some() && job.resumed(0).is_none());
+        // A point at no unit's start is no open file.
+        job.resume = Some(point(21, 200));
+        assert_eq!(job.open_unit(), None);
+        assert!(job.open_entry().is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The crashed output a run keeps is the open file of the unit the point
+    /// is in, wherever that unit is; the others' go.
+    #[test]
+    fn uncommitted_output_keeps_the_open_file_of_a_later_unit() {
+        let (dir, mut job) = three_units("uncommitted-open");
+        let out = scratch("uncommitted-open-out");
+        for name in ["a", "b", "c"] {
+            fs::write(out.join(name), b"x").unwrap();
+        }
+        job.started = true;
+        job.resume = Some(point(20, 200));
+        let names = |found: Vec<(PathBuf, u64)>| {
+            let mut n: Vec<_> = found.into_iter().map(|(p, _)| p).collect();
+            n.sort();
+            n
+        };
+        assert_eq!(names(job.uncommitted(&out)), [out.join("a"), out.join("c")]);
+        assert_eq!(
+            names(job.discarded_output(&out)),
+            [out.join("a"), out.join("b"), out.join("c")]
+        );
+        fs::remove_dir_all(&out).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What a resume point already freed is counted from its unit's start,
+    /// not the archive's.
+    #[test]
+    fn a_resumed_unit_has_freed_only_what_is_past_its_start() {
+        let (dir, mut job) = three_units("solid-cost");
+        job.punch.set(None).ok();
+        let profile = Profile {
+            files: 100,
+            links: 0,
+            lead: 0,
+            gap: 0,
+        };
+        // Nothing freed yet, then 10 bytes into the unit at 20.
+        assert_eq!(job.solid_cost(1, &profile, 50, true).1, 50);
+        job.resume = Some(point(20, 30 * 8));
+        assert_eq!(job.solid_cost(1, &profile, 50, true).1, 60);
+        // A point before the unit's start frees nothing of it.
+        job.resume = Some(point(20, 10 * 8));
+        assert_eq!(job.solid_cost(1, &profile, 50, true).1, 50);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// An empty folder of this test's own, under the system's temporary one.
     fn scratch(test: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("hatchzip-{test}-{}", std::process::id()));
@@ -6087,6 +6463,26 @@ mod tests {
             .unwrap();
         assert!(err.to_string().contains("no longer a file"), "{err}");
         fs::remove_dir_all(&out).unwrap();
+    }
+
+    #[test]
+    fn shared_link_finalization_preserves_an_existing_file() {
+        let out = tempfile::tempdir().unwrap();
+        fs::write(out.path().join("target"), b"archive data").unwrap();
+        fs::write(out.path().join("occupied"), b"user data").unwrap();
+        let links = ["occupied", "new"].map(|name| Link {
+            path: name.into(),
+            target: "target".into(),
+            hard: false,
+        });
+
+        let err = make_final_links(&links, out.path(), true).unwrap_err();
+        assert!(err.to_string().contains("1 link could not be created"));
+        assert_eq!(fs::read(out.path().join("occupied")).unwrap(), b"user data");
+        assert!(platform::symlink_is_ours(
+            &out.path().join("new"),
+            Path::new("target")
+        ));
     }
 
     /// A hard link that falls back to a copy never writes into a leftover

@@ -2,11 +2,15 @@
 //! units, byte ranges that can be truncated away once every file in them is
 //! safely on disk, and a way to decode one unit.
 
+pub(crate) mod bound_volume;
 pub mod lzma2;
 #[cfg(feature = "rar")]
 mod rar;
 pub mod resumable;
 mod sevenz;
+// The engine starts walking blocks with it in a later change.
+#[allow(dead_code)]
+mod sevenz_walk;
 pub mod storage;
 mod tar;
 mod tarbz2;
@@ -27,6 +31,7 @@ use std::time::SystemTime;
 use anyhow::{Context, Result, bail};
 
 use crate::journal::Resume;
+use crate::platform;
 use storage::{Storage, Tail};
 use targz::Event;
 use targz::Profile;
@@ -115,6 +120,43 @@ impl std::fmt::Display for WrongPassword {
 }
 
 impl std::error::Error for WrongPassword {}
+
+/// A RAR volume is missing from the sequence. Front ends can name the
+/// expected part without parsing the diagnostic.
+#[derive(Debug)]
+pub struct MissingRarVolume {
+    pub expected: PathBuf,
+}
+
+impl std::fmt::Display for MissingRarVolume {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} is missing. Put every volume in one folder and try again. Nothing was modified",
+            self.expected.display()
+        )
+    }
+}
+
+impl std::error::Error for MissingRarVolume {}
+
+/// A paused RAR extraction needs a volume at a new location.
+#[derive(Debug)]
+pub struct MovedRarVolume {
+    pub expected: PathBuf,
+}
+
+impl std::fmt::Display for MovedRarVolume {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} is missing and still holds remaining RAR data. Reconnect the drive or return the original volume to continue",
+            self.expected.display()
+        )
+    }
+}
+
+impl std::error::Error for MovedRarVolume {}
 
 /// The archive is damaged, found while opening it and before anything was
 /// touched. Front ends look for this error to report damage as such.
@@ -344,6 +386,16 @@ pub trait Format: Send + Sync {
         None
     }
 
+    /// The stream `unit` is, if it is one: a unit of its own that decodes
+    /// only from its front, whose bytes the engine frees while it is
+    /// extracted, starting at the unit's start. For a compressed tar the
+    /// one unit is the whole archive, which is what the default says.
+    /// [`Format::solid`] stays "the whole archive is one stream": a format
+    /// that overrides only this one has streamed units but is not a stream.
+    fn solid_unit(&self, _unit: &Unit) -> Option<&dyn SolidStream> {
+        self.solid()
+    }
+
     /// The decoder finds a unit only by reading everything before it, and
     /// one handle can't be shared between threads. A batch is then decoded
     /// on one thread by one worker, lowest unit first, so the worker can
@@ -508,6 +560,10 @@ pub fn open(
         Some((name, tail, point)) => (name.to_string(), Some(tail), point),
         None => (sniff(storage)?.to_string(), None, None),
     };
+    #[cfg(feature = "rar")]
+    if storage.selected_rar() && name != RAR {
+        bail!("{} is not a RAR archive", storage.primary().display());
+    }
     match name.as_str() {
         "zip" => zip::open(storage, tail, password),
         zip::SPLIT => zip::open_split(storage, tail, password),
@@ -544,7 +600,51 @@ pub struct NewIndex {
 /// the space check needs. Damage found here, in the pass that runs before
 /// anything is touched and again from the resume point of a resumed run,
 /// stops the run.
-fn scan(solid: &dyn SolidStream, from: Option<&Resume>) -> Result<(Vec<Item>, Profile)> {
+///
+/// A pass from the start of a single-file archive is remembered in the
+/// storage's [`storage::Reads`] when a front end asked for that with
+/// [`storage::Reads::remember_scans`]. A later open of the same file with the same
+/// `Reads` reuses it instead of decoding the stream again, but only when the
+/// file is exactly as it was when the pass began (see [`Scanned`]).
+fn scan(
+    storage: &Storage,
+    solid: &dyn SolidStream,
+    from: Option<&Resume>,
+) -> Result<(Vec<Item>, Profile)> {
+    let identity = storage.identity().filter(|_| from.is_none());
+    if let Some(now) = identity
+        && let Some(known) = storage.reads().scanned()
+        && known.identity == now
+    {
+        return Ok((known.items.clone(), known.profile.clone()));
+    }
+    let (items, profile) = walk_scan(solid, from)?;
+    if let Some(identity) = identity
+        && storage.reads().remembers()
+    {
+        storage.reads().keep_scan(Some(Arc::new(Scanned {
+            identity,
+            items: items.clone(),
+            profile: profile.clone(),
+        })));
+    }
+    Ok((items, profile))
+}
+
+/// The listing and measure of one whole pass over a compressed tar, with the
+/// file's identity (size, times, inode, volume) from before the pass began.
+/// Only an open that finds the file with that exact identity may use it, so
+/// anything that changed the file since, or replaced it, makes the next open
+/// decode the stream itself. What the extraction later checks while it writes
+/// (checksums, sizes) is not part of this and is never skipped.
+#[derive(Debug)]
+pub struct Scanned {
+    identity: platform::Identity,
+    items: Vec<Item>,
+    profile: Profile,
+}
+
+fn walk_scan(solid: &dyn SolidStream, from: Option<&Resume>) -> Result<(Vec<Item>, Profile)> {
     let from_byte = from.map_or(0, |r| r.bit / 8);
     let mut w = solid.walk(from)?;
     let mut items = Vec::new();

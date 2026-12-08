@@ -1,26 +1,25 @@
-// Linux code, but each file and folder is fsynced for FUSE.
+//! Android. The kernel is Linux, so everything not here comes from
+//! `linux.rs`; what is here is what bionic or Android's storage does
+//! differently.
 
-use std::fs::{self, File};
+use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
 use std::path::Path;
 
-pub use super::linux::{
-    MAX_PATH_LEN, NORMALIZES_NAMES, allocated_bytes, apply_mode, case_sensitive,
-    create_new_no_follow, device, file_identity, flush_renamed, foreign_owner, ignores_case,
-    is_locked, journal_save_orders_renames, link_count, local_parts, local_time, lost_metadata,
-    max_file_size, meta_identity, mode_hides, name_problem, names, open_existing_no_follow,
-    open_folder_no_follow, open_read_no_follow, open_source, path_identity, path_len, punch_hole,
-    punch_margin, punch_overlap, read_back_open, read_back_read, remove_same, rename_flushed,
-    rename_no_replace, same_file, same_filesystem, set_len_now, special_file, state_dir, sync_dir,
-    sync_root, system_folders, unlock_file, unlock_folder, unread_cause, unreliable_filesystem,
-    zip_link_target, zip_mode,
-};
+pub use super::linux::*;
 
-// Advisory flock, so our own readers aren't blocked.
+/// Opens the archive for writing and makes sure no other HatchZip run has it.
+/// The lock is advisory, so it never gets in the way of our own readers.
+/// The standard library's `File::try_lock` is unsupported on Android, so
+/// this asks for the same `flock` itself.
 pub fn open_exclusive(path: &Path) -> io::Result<File> {
-    let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
     loop {
+        // SAFETY: the descriptor is open for as long as `file` is.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
             return Ok(file);
         }
@@ -37,21 +36,16 @@ pub fn open_exclusive(path: &Path) -> io::Result<File> {
 
 // Falls back to a text file where storage refuses links.
 pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
-    match fs::symlink_metadata(link) {
-        Ok(_) => fs::remove_file(link)?,
+    match std::fs::symlink_metadata(link) {
+        Ok(_) => std::fs::remove_file(link)?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
     match std::os::unix::fs::symlink(target, link) {
         Ok(()) => Ok(()),
-        Err(e)
-            if matches!(
-                e.raw_os_error(),
-                Some(libc::EPERM | libc::EACCES | libc::ENOSYS | libc::EOPNOTSUPP)
-            ) =>
-        {
+        Err(e) if refuses_links(&e) => {
             use std::os::unix::ffi::OsStrExt;
-            fs::write(link, target.as_os_str().as_bytes())
+            std::fs::write(link, target.as_os_str().as_bytes())
         }
         Err(e) => Err(e),
     }
@@ -62,15 +56,10 @@ pub const LINKS_COME_BACK: bool = false;
 
 pub fn create_symlink_new(link: &Path, target: &Path) -> io::Result<()> {
     match std::os::unix::fs::symlink(target, link) {
-        Err(e)
-            if matches!(
-                e.raw_os_error(),
-                Some(libc::EPERM | libc::EACCES | libc::ENOSYS | libc::EOPNOTSUPP)
-            ) =>
-        {
+        Err(e) if refuses_links(&e) => {
             use std::io::Write;
             use std::os::unix::ffi::OsStrExt;
-            fs::OpenOptions::new()
+            std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(link)?
@@ -84,13 +73,20 @@ pub fn create_symlink_new(link: &Path, target: &Path) -> io::Result<()> {
 pub fn symlink_is_ours(path: &Path, target: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let want = target.as_os_str().as_bytes();
-    match fs::symlink_metadata(path) {
-        Ok(m) if m.is_symlink() => fs::read_link(path).is_ok_and(|t| t == target),
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.is_symlink() => std::fs::read_link(path).is_ok_and(|t| t == target),
         Ok(m) if m.is_file() && m.len() == want.len() as u64 => {
-            fs::read(path).is_ok_and(|b| b == want)
+            std::fs::read(path).is_ok_and(|b| b == want)
         }
         _ => false,
     }
+}
+
+fn refuses_links(e: &io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(libc::EPERM | libc::EACCES | libc::ENOSYS | libc::EOPNOTSUPP)
+    )
 }
 
 // UnRAR takes a wide string on Android, as on macOS.
@@ -116,9 +112,45 @@ impl RarName {
     }
 }
 
+/// An app has no home folder to keep state in, and nothing should be
+/// written before the app has said where, so there is none yet.
+pub fn state_dir() -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Shared storage is a FUSE file system, where `syncfs` does not reach the
+/// disk, so each file is flushed on its own as on macOS.
 pub const SYNC_EACH_FILE: bool = true;
 
-// Each file and folder is synced on its own.
 pub fn sync_batch(_output: &Path) -> io::Result<()> {
     Ok(())
+}
+
+/// Frees `len` bytes at `offset` without changing the file's length. Returns
+/// `Ok(false)` when the filesystem can't, as Android 11's shared storage
+/// can't. The kernel zeroes partial blocks at either end and frees the
+/// whole ones in between, so the range needs no alignment.
+///
+/// `fallocate64` rather than `fallocate`, whose `off_t` is 32 bits on 32-bit
+/// Android and would stop at 2 GiB.
+pub fn punch_hole(file: &File, offset: u64, len: u64) -> io::Result<bool> {
+    if len == 0 {
+        return Ok(true);
+    }
+    let (Ok(off), Ok(len)) = (i64::try_from(offset), i64::try_from(len)) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    loop {
+        let mode = libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE;
+        // SAFETY: the descriptor is open for as long as `file` is.
+        if unsafe { libc::fallocate64(file.as_raw_fd(), mode, off, len) } == 0 {
+            return Ok(true);
+        }
+        let e = io::Error::last_os_error();
+        match e.raw_os_error() {
+            Some(libc::EINTR) => continue,
+            Some(libc::EOPNOTSUPP | libc::ENOSYS) => return Ok(false),
+            _ => return Err(e),
+        }
+    }
 }

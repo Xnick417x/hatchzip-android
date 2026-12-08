@@ -87,6 +87,8 @@ impl Recorder {
 }
 
 fn run(request: &str, listener: &mut Recorder) -> i64 {
+    // Android keeps no records until the app names a folder, as the app does.
+    bridge::init(&std::env::temp_dir().join("hatch-bridge-test-state").to_string_lossy());
     let request = bridge::parse_request(request).unwrap();
     let (id, state) = bridge::task_new();
     bridge::task_run(&request, &state, listener);
