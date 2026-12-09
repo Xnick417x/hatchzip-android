@@ -19,6 +19,7 @@ Unofficial Hatchzip for Android</h1>
   <a href="#features">Features</a> ·
   <a href="#flavors">Full vs FOSS</a> ·
   <a href="#screenshots">Screenshots</a> ·
+  <a href="#languages">Languages</a> ·
   <a href="#building-from-source">Build from Source</a> ·
   <a href="#license-and-attribution">Licenses &amp; Upstream</a>
 </p>
@@ -31,10 +32,6 @@ Unofficial Hatchzip for Android</h1>
 > **Unofficial Android port — Built on [HatchZip](https://github.com/xevrion/hatchzip)** ([hatchzip.dev](https://hatchzip.dev)).
 > Hatch is an independent, community-maintained Android app embedding the upstream Rust extraction engine (`hatchzip-core`) via JNI so large archives shrink as they unpack — letting you extract massive downloads when your phone does not have room for both the archive and the extracted files at the same time. Please report Android app issues here rather than on the upstream HatchZip repository.
 
-<p align="center">
-  <img src="docs/media/hatch-info.webp" width="720" alt="Two ways to extract. Standard Mode keeps the original archive and needs extra storage for the extracted files. Hatch Mode shrinks the archive from its tail as files are extracted and verified" />
-</p>
-
 ## Features
 
 - **In-place archive extraction** — Checks free space up front, extracts from the end, truncates or deletes finished archive bytes as files land safely on disk (using per-file and per-directory `fsync` for Android FUSE safety), and supports crash-safe **pause, resume, and restore** (ZIP, 7z, RAR 4/5 in Full builds, TAR, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.tar.lz4`, double-compressed streams, and split `.001` / `.z01` / `.partN.rar` volumes).
@@ -45,7 +42,12 @@ Unofficial Hatchzip for Android</h1>
 - **Material 3 file manager** — Adaptive single/dual-pane layout, real APK icons, media thumbnails, pull-to-refresh, bookmarks, Recents (files you opened, new downloads, photos and screenshots, extracted folders and new archives), **Go to location** from Recents, bookmarks and search, recursive search, Trash with a permanent-delete toggle, Properties with SHA-256 hashing, and OLED pure-black + Dynamic Color themes.
 - **App Storage (SAF)** — Optional **Local storage** mode to discover and browse SAF-exposed app directories (Termux, emulators, etc.) with Home storage bars and full cross-storage Copy/Cut/Paste.
 - **Network (FTP / FTPS / SFTP & Wi-Fi FTP Server)** — Optional **Network** tab with FTP, FTPS (explicit/implicit TLS), and SFTP (password & SSH key auth + remote disk space bars), a built-in **Access from network** local Wi-Fi FTP server, and persistent Home server shortcuts even when the tab is hidden.
+- **24 languages** — English plus 23 translations, switchable per app in Android's language settings without changing the phone's language.
 - **Private & offline-first** — Zero ads, zero analytics, and zero telemetry. Network permissions are used strictly for FTP/SFTP servers you configure or the local Wi-Fi FTP server you start.
+
+<p align="center">
+  <img src="docs/media/hatch-info.webp" width="720" alt="Two ways to extract. Standard Mode keeps the original archive and needs extra storage for the extracted files. Hatch Mode shrinks the archive from its tail as files are extracted and verified" />
+</p>
 
 ## Downloads
 
@@ -69,6 +71,25 @@ Every release includes `SHA256SUMS.txt` so you can verify downloads before insta
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="160" alt="Appearance and extraction settings" />
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="160" alt="Network tab with the Wi-Fi FTP server and remote servers" />
 </p>
+
+## Languages
+
+Hatch is available in English and 23 other languages, covering the most widely spoken languages in the world:
+
+| Language | | Language | | Language | |
+|---|---|---|---|---|---|
+| Arabic | `ar` | Hindi | `hi` | Spanish | `es` |
+| Bengali | `bn` | Indonesian | `in` | Swahili | `sw` |
+| Chinese (Simplified) | `zh-rCN` | Japanese | `ja` | Tamil | `ta` |
+| Chinese (Traditional) | `zh-rTW` | Korean | `ko` | Telugu | `te` |
+| Filipino | `tl` | Marathi | `mr` | Thai | `th` |
+| French | `fr` | Persian | `fa` | Turkish | `tr` |
+| German | `de` | Portuguese (Brazil) | `pt-rBR` | Urdu | `ur` |
+| | | Russian | `ru` | Vietnamese | `vi` |
+
+Hatch follows your phone's language. To use a different language for Hatch only, open **Settings › System › Languages › App languages › Hatch** (Android 13 and newer). Right-to-left languages (Arabic, Persian, Urdu) mirror the whole layout.
+
+The translations were written with AI assistance and checked automatically for missing strings, placeholders and plural forms, but not yet by native speakers, so some wording may feel off. Corrections are very welcome: each screen's text lives in `android/<module>/src/main/res/values-<code>/strings.xml`, next to the English original in `values/strings.xml`. Open an issue or a pull request with the improved text.
 
 ## Building from Source
 
