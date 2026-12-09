@@ -151,4 +151,7 @@
     <string name="archive_test_failed">Prüfung fehlgeschlagen. Erneut prüfen</string>
     <string name="archive_test_failed_body">Einige Dateien in diesem Archiv sind beschädigt oder nicht lesbar.</string>
     <string name="archive_remember_body">Das Entpacken startet dann sofort mit dieser Auswahl. Kann in den Einstellungen gelöscht werden.</string>
+    <string name="archive_layer_inside">Komprimiert mit %1$s. Beim Dekomprimieren erhältst du diese Datei:</string>
+    <string name="archive_layer_tar">TAR-Archiv · tippen, um die Dateien anzuzeigen</string>
+    <string name="archive_layer_file">Die in dieser Datei enthaltene Datei, nach dem Dekomprimieren</string>
 </resources>

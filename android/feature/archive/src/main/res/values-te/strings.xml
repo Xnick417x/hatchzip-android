@@ -151,4 +151,7 @@
     <string name="archive_test_failed">పరీక్ష విఫలమైంది. మళ్లీ పరీక్షించండి</string>
     <string name="archive_test_failed_body">ఈ ఆర్కైవ్‌లోని కొన్ని ఫైళ్లు పాడయ్యాయి లేదా చదవలేము.</string>
     <string name="archive_remember_body">ఎక్స్‌ట్రాక్ట్ అప్పుడు ఈ ఎంపికలతో వెంటనే మొదలవుతుంది. సెట్టింగ్‌లలో వీటిని తీసివేయవచ్చు.</string>
+    <string name="archive_layer_inside">%1$sతో కంప్రెస్ చేయబడింది. దీన్ని డీకంప్రెస్ చేస్తే ఈ ఫైల్ వస్తుంది:</string>
+    <string name="archive_layer_tar">TAR ఆర్కైవ్ · దీని ఫైళ్లను చూడటానికి నొక్కండి</string>
+    <string name="archive_layer_file">డీకంప్రెస్ చేసిన తర్వాత దీనిలో ఉన్న ఫైల్</string>
 </resources>

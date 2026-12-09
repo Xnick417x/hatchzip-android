@@ -404,10 +404,22 @@ pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_extrac
     archive: JString<'l>,
     output_dir: JString<'l>,
     op_id: jlong,
+    layer: jboolean,
 ) -> jstring {
     let archive = string(&mut env, &archive);
     let output_dir = string(&mut env, &output_dir);
-    let out = guarded(|| bridge::reply(compress::extract_extra(&archive, &output_dir, op_id)));
+    let out = guarded(|| bridge::reply(compress::extract_extra(&archive, &output_dir, op_id, layer != 0)));
+    give(&mut env, out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_xnick417x_hatch_engine_NativeBridge_sniffLayer<'l>(
+    mut env: JNIEnv<'l>,
+    _: JClass<'l>,
+    path: JString<'l>,
+) -> jstring {
+    let path = string(&mut env, &path);
+    let out = guarded(|| bridge::reply(compress::sniff_layer(&path)));
     give(&mut env, out)
 }
 

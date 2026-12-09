@@ -156,4 +156,7 @@
     <string name="archive_test_failed">Échec du test. Tester à nouveau</string>
     <string name="archive_test_failed_body">Certains fichiers de cette archive sont endommagés ou illisibles.</string>
     <string name="archive_remember_body">L\'extraction démarre ensuite directement avec ces choix. Peut être effacé dans Paramètres.</string>
+    <string name="archive_layer_inside">Compressé avec %1$s. Sa décompression donne ce fichier :</string>
+    <string name="archive_layer_tar">Archive TAR · appuyez pour voir ses fichiers</string>
+    <string name="archive_layer_file">Le fichier contenu dans celui-ci, une fois décompressé</string>
 </resources>

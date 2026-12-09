@@ -40,7 +40,9 @@ interface EngineBackend {
     fun compressStop(id: Long) = Unit
     fun compressFree(id: Long) = Unit
     fun compressRun(requestJson: String, opId: Long): Result<Boolean> = Result.failure(UnsupportedOperationException("native compressor unavailable"))
-    fun extractExtra(archive: String, outputDir: String, opId: Long): Result<String> = Result.failure(UnsupportedOperationException("native extractor unavailable"))
+    fun extractExtra(archive: String, outputDir: String, opId: Long, layer: Boolean = false): Result<String> = Result.failure(UnsupportedOperationException("native extractor unavailable"))
+    // The compressed layer a file holds, by its contents; null when none.
+    fun sniffLayer(path: String): Result<StreamLayer?> = Result.success(null)
     fun extractEntry(handle: Long, entryPath: String, destPath: String): Result<String> = Result.failure(UnsupportedOperationException("single-entry extraction unavailable"))
     fun extractFolder(handle: Long, folderPath: String, destDir: String): Result<Long> = Result.failure(UnsupportedOperationException("folder extraction unavailable"))
 }
@@ -122,9 +124,14 @@ class NativeEngineBackend : EngineBackend {
     override fun compressRun(requestJson: String, opId: Long): Result<Boolean> =
         decodeReply(NativeBridge.compressRun(requestJson, opId)) { true }
 
-    override fun extractExtra(archive: String, outputDir: String, opId: Long): Result<String> =
-        decodeReply(NativeBridge.extractExtra(archive, outputDir, opId)) {
+    override fun extractExtra(archive: String, outputDir: String, opId: Long, layer: Boolean): Result<String> =
+        decodeReply(NativeBridge.extractExtra(archive, outputDir, opId, layer)) {
             it.jsonPrimitive.content
+        }
+
+    override fun sniffLayer(path: String): Result<StreamLayer?> =
+        decodeReply(NativeBridge.sniffLayer(path)) {
+            if (it is JsonNull) null else EngineJson.decodeFromJsonElement(StreamLayer.serializer(), it)
         }
 
     override fun extractEntry(handle: Long, entryPath: String, destPath: String): Result<String> =

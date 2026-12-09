@@ -320,7 +320,7 @@ fun ArchiveHeader(info: ArchiveInfo, compact: Boolean, modifier: Modifier = Modi
         FileIcon(FileKind.ARCHIVE, size = if (compact) 40.dp else 48.dp)
         Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                info.name,
+                info.shownName,
                 style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 maxLines = if (compact) 2 else 4,
                 overflow = TextOverflow.MiddleEllipsis,

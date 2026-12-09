@@ -136,8 +136,8 @@ sealed interface FileOperation {
         val splitBytes: Long? = null,
     ) : FileOperation
 
-    // Extracts streams like .tar.lz4 or single .gz, .xz, .zst files.
-    data class ExtractExtra(val archivePath: String, val outputDir: String) : FileOperation
+    // .tar.lz4 or one .gz/.xz/.zst stream; `layer` writes only its inner file.
+    data class ExtractExtra(val archivePath: String, val outputDir: String, val layer: Boolean = false) : FileOperation
 }
 
 enum class ConflictChoice { REPLACE, SKIP, KEEP_BOTH }
@@ -952,7 +952,7 @@ class LocalOperationsRepository(
             }
         }
         try {
-            val result = native.extractExtra(op.archivePath, op.outputDir, opId)
+            val result = native.extractExtra(op.archivePath, op.outputDir, opId, op.layer)
             currentCoroutineContext().ensureActive()
             result.getOrThrow()
         } catch (e: CancellationException) {

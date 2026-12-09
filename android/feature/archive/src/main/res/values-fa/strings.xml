@@ -151,4 +151,7 @@
     <string name="archive_test_failed">آزمایش ناموفق بود. دوباره آزمایش کنید</string>
     <string name="archive_test_failed_body">برخی فایل‌های این بایگانی خراب یا ناخوانا هستند.</string>
     <string name="archive_remember_body">سپس استخراج بلافاصله با همین انتخاب‌ها شروع می‌شود. از تنظیمات می‌توان آن را پاک کرد.</string>
+    <string name="archive_layer_inside">با %1$s فشرده شده است. با باز کردن فشرده‌سازی آن این فایل به دست می‌آید:</string>
+    <string name="archive_layer_tar">بایگانی TAR · برای دیدن فایل‌هایش بزنید</string>
+    <string name="archive_layer_file">فایلی که این فایل در بر دارد، پس از بازکردن فشرده‌سازی</string>
 </resources>

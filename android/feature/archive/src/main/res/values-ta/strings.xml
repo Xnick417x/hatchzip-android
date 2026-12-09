@@ -151,4 +151,7 @@
     <string name="archive_test_failed">சோதனை தோல்வி. மீண்டும் சோதி</string>
     <string name="archive_test_failed_body">இந்தக் காப்பகத்தின் சில கோப்புகள் சேதமடைந்துள்ளன அல்லது படிக்க முடியாதவை.</string>
     <string name="archive_remember_body">இந்தத் தேர்வுகளுடன் பிரித்தெடுத்தல் உடனே தொடங்கும். அமைப்புகளில் இதை அழிக்கலாம்.</string>
+    <string name="archive_layer_inside">சுருக்கப்பட்ட முறை: %1$s. இதை விரிக்கும்போது கிடைக்கும் கோப்பு:</string>
+    <string name="archive_layer_tar">TAR காப்பகம் · அதன் கோப்புகளைக் காணத் தட்டவும்</string>
+    <string name="archive_layer_file">இது கொண்டிருக்கும் கோப்பு, விரிக்கப்பட்ட பிறகு</string>
 </resources>

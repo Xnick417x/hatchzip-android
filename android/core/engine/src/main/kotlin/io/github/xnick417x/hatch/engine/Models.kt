@@ -33,6 +33,17 @@ enum class ErrorKind {
 // An engine error, with a message written to be shown as it is.
 class EngineException(val kind: ErrorKind, message: String) : Exception(message)
 
+// A compressed file's one layer: `Dxvk.wcp` (XZ) holds the tar `Dxvk`.
+@Serializable
+data class StreamLayer(
+    val format: String,
+    val innerName: String,
+    val innerIsTar: Boolean,
+) {
+    // The engine reads gz, bz2, xz and zstd tars in place, not LZ4.
+    val opensHere: Boolean get() = innerIsTar && format != "LZ4"
+}
+
 @Serializable
 data class Located(
     val primary: String,
@@ -82,6 +93,10 @@ data class ArchiveInfo(
     val fileCount: Long,
     val inPlaceRefusal: String? = null,
 ) {
+    // The first part's file name; the parts count is shown in the user's language.
+    val shownName: String
+        get() = if (parts.size > 1) parts.first().substringAfterLast('/') else name
+
     val state: ArchiveState
         get() = when (stateName) {
             "resume" -> ArchiveState.RESUME

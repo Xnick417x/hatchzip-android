@@ -171,4 +171,7 @@
     <string name="archive_test_failed">فشل الاختبار. أعد الاختبار</string>
     <string name="archive_test_failed_body">بعض الملفات في هذا الأرشيف تالفة أو يتعذّر قراءتها.</string>
     <string name="archive_remember_body">يبدأ الاستخراج بعد ذلك فورًا بهذه الاختيارات. يمكن مسحها من الإعدادات.</string>
+    <string name="archive_layer_inside">مضغوط بواسطة %1$s. يؤدي فك ضغطه إلى هذا الملف:</string>
+    <string name="archive_layer_tar">أرشيف TAR · انقر لعرض ملفاته</string>
+    <string name="archive_layer_file">الملف الذي يحتوي عليه هذا الملف، بعد فك الضغط</string>
 </resources>

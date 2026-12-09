@@ -151,4 +151,7 @@
     <string name="archive_test_failed">ٹیسٹ ناکام۔ دوبارہ ٹیسٹ کریں</string>
     <string name="archive_test_failed_body">اس آرکائیو کی کچھ فائلیں خراب ہیں یا پڑھی نہیں جا سکتیں۔</string>
     <string name="archive_remember_body">پھر ایکسٹریکشن انہی انتخابات کے ساتھ فوراً شروع ہو جاتی ہے۔ ترتیبات میں اسے صاف کیا جا سکتا ہے۔</string>
+    <string name="archive_layer_inside">%1$s سے کمپریس کیا گیا۔ اسے ڈی کمپریس کرنے سے یہ فائل ملتی ہے:</string>
+    <string name="archive_layer_tar">TAR آرکائیو · اس کی فائلیں دیکھنے کے لیے ٹیپ کریں</string>
+    <string name="archive_layer_file">وہ فائل جو یہ رکھتی ہے، ڈی کمپریس ہونے کے بعد</string>
 </resources>

@@ -146,4 +146,7 @@
     <string name="archive_test_failed">การทดสอบล้มเหลว ทดสอบอีกครั้ง</string>
     <string name="archive_test_failed_body">บางไฟล์ในไฟล์บีบอัดนี้เสียหายหรืออ่านไม่ได้</string>
     <string name="archive_remember_body">การแตกไฟล์จะเริ่มทันทีด้วยตัวเลือกเหล่านี้ ล้างได้ในการตั้งค่า</string>
+    <string name="archive_layer_inside">บีบอัดด้วย %1$s เมื่อคลายการบีบอัดจะได้ไฟล์นี้:</string>
+    <string name="archive_layer_tar">ไฟล์บีบอัด TAR · แตะเพื่อดูไฟล์ในนั้น</string>
+    <string name="archive_layer_file">ไฟล์ที่อยู่ข้างใน เมื่อคลายการบีบอัดแล้ว</string>
 </resources>

@@ -146,4 +146,7 @@
     <string name="archive_test_failed">測試失敗。請重新測試</string>
     <string name="archive_test_failed_body">這個壓縮檔中的部分檔案已損毀或無法讀取。</string>
     <string name="archive_remember_body">之後會依這些選擇直接開始解壓縮。可在「設定」中清除。</string>
+    <string name="archive_layer_inside">已使用 %1$s 壓縮。解壓縮後會得到這個檔案：</string>
+    <string name="archive_layer_tar">TAR 壓縮檔 · 輕觸即可查看其中的檔案</string>
+    <string name="archive_layer_file">這個檔案解壓縮後所含的檔案</string>
 </resources>

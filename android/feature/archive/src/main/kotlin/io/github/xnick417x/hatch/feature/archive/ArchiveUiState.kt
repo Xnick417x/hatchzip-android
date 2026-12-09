@@ -1,5 +1,7 @@
 package io.github.xnick417x.hatch.feature.archive
 
+import io.github.xnick417x.hatch.engine.StreamLayer
+
 import io.github.xnick417x.hatch.engine.ArchiveEntry
 import io.github.xnick417x.hatch.engine.ArchiveInfo
 import io.github.xnick417x.hatch.engine.ArchiveState
@@ -38,6 +40,9 @@ sealed interface ArchiveStatus {
 
     // Open and browsable; [ArchiveUiState.info] is set.
     data object Ready : ArchiveStatus
+
+    // A compressed file shown as its one inner file, layer by layer.
+    data class Layer(val layer: StreamLayer) : ArchiveStatus
 
     // A task for this archive is queued or running, so it is not opened meanwhile.
     data class Busy(val task: TaskState) : ArchiveStatus
@@ -123,6 +128,8 @@ data class ArchiveUiState(
     val hasAccess: Boolean = true,
     val starting: Boolean = false,
     val extractingEntry: String? = null,
+    // Inside a compressed file's tar: Back at its top returns to the layer.
+    val layerBack: Boolean = false,
     // How the last Test of this archive went, shown on the Test button.
     val testResult: TestResult? = null,
 ) {

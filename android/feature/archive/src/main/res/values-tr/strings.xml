@@ -151,4 +151,7 @@
     <string name="archive_test_failed">Test başarısız. Yeniden test edin</string>
     <string name="archive_test_failed_body">Bu arşivdeki bazı dosyalar hasarlı veya okunamıyor.</string>
     <string name="archive_remember_body">Çıkarma bu seçimlerle hemen başlar. Ayarlar\'dan temizlenebilir.</string>
+    <string name="archive_layer_inside">%1$s ile sıkıştırılmış. Açıldığında bu dosya elde edilir:</string>
+    <string name="archive_layer_tar">TAR arşivi · dosyalarını görmek için dokunun</string>
+    <string name="archive_layer_file">Bunun içerdiği dosya, açıldıktan sonra</string>
 </resources>

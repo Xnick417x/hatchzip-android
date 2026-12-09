@@ -12,6 +12,7 @@ import io.github.xnick417x.hatch.data.SettingsRepository
 import io.github.xnick417x.hatch.data.ViewMode
 import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.EngineGraph
+import io.github.xnick417x.hatch.engine.StreamLayer
 import io.github.xnick417x.hatch.engine.TaskEvent
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRepository
@@ -21,8 +22,6 @@ import io.github.xnick417x.hatch.files.ArchiveEncryption
 import io.github.xnick417x.hatch.files.ArchiveFormat
 import io.github.xnick417x.hatch.files.ClipMode
 import io.github.xnick417x.hatch.files.ClipSource
-import java.util.Locale
-import java.util.zip.Deflater
 import io.github.xnick417x.hatch.files.Clipboard
 import io.github.xnick417x.hatch.files.FileItem
 import io.github.xnick417x.hatch.files.FileOperation
@@ -38,7 +37,10 @@ import io.github.xnick417x.hatch.files.VolumeRepository
 import io.github.xnick417x.hatch.files.isApkFile
 import io.github.xnick417x.hatch.files.isObbFile
 import io.github.xnick417x.hatch.files.isPackageBundle
+import io.github.xnick417x.hatch.files.mimeTypeOf
 import io.github.xnick417x.hatch.files.resultPath
+import java.util.Locale
+import java.util.zip.Deflater
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +76,8 @@ internal class BrowserDeps(
     val compute: CoroutineDispatcher = Dispatchers.Default,
     val appStorage: AndroidAppStorageRepository? = null,
     val network: NetworkRepository? = null,
+    // The compressed layer a file holds by its contents, for unknown names.
+    val sniffLayer: suspend (String) -> StreamLayer? = { null },
 ) {
     companion object {
         fun from(context: Context): BrowserDeps {
@@ -94,6 +98,7 @@ internal class BrowserDeps(
                 engineAvailable = engine.loadError == null,
                 appStorage = filesGraph.appStorage,
                 network = filesGraph.network,
+                sniffLayer = { p -> if (engine.loadError == null) engine.archives.sniffLayer(p) else null },
             )
         }
     }
@@ -465,7 +470,15 @@ internal class BrowserViewModel(
             isHtmlFile(item.name) -> openEditor(item.path, htmlPreview = true)
             isEditableTextFile(item.name) -> openEditor(item.path, htmlPreview = false)
             isViewableMedia(item) -> openMedia(item)
+            deps.engineAvailable && mimeTypeOf(item.name) == "application/octet-stream" -> openUnknown(item.path)
             else -> launch(item.path)
+        }
+    }
+
+    // An unknown name may be a renamed compressed file, like a `.wcp` tar.xz.
+    private fun openUnknown(p: String) {
+        viewModelScope.launch {
+            if (runCatching { deps.sniffLayer(p) }.getOrNull() != null) openArchive(p) else launch(p)
         }
     }
 
@@ -503,7 +516,8 @@ internal class BrowserViewModel(
             show(BrowserMessage.EngineUnavailable)
             return
         }
-        if (Archives.isExtraArchive(nameOf(p))) {
+        // The engine can't read LZ4; one-stream files open as their layer.
+        if (Archives.formatOf(nameOf(p)) == "TAR.LZ4") {
             requestExtractTo(listOf(p), start = null)
             return
         }

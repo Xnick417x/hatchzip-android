@@ -64,6 +64,7 @@ import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.engine.ArchiveEntry
 import io.github.xnick417x.hatch.engine.ArchiveState
 import io.github.xnick417x.hatch.engine.EngineGraph
+import io.github.xnick417x.hatch.files.FileOperation
 import io.github.xnick417x.hatch.files.FilesGraph
 import io.github.xnick417x.hatch.files.StorageAccess
 import io.github.xnick417x.hatch.ui.components.ConfirmDialog
@@ -176,6 +177,12 @@ fun ArchiveScreen(
             restore = vm::restore,
             pauseTask = vm::pauseTask,
             openTask = vm::openTask,
+            openLayer = vm::openLayer,
+            backToLayer = vm::backToLayer,
+            extractLayer = { folder ->
+                filesGraph.operations.enqueue(FileOperation.ExtractExtra(path, folder, layer = true))
+                openFolder(folder)
+            },
         )
     }
     ArchiveContent(
@@ -266,6 +273,10 @@ class ArchiveActions(
     val restore: () -> Unit = {},
     val pauseTask: () -> Unit = {},
     val openTask: () -> Unit = {},
+    val openLayer: () -> Unit = {},
+    val backToLayer: () -> Unit = {},
+    // Writes a compressed file's inner file into the folder given.
+    val extractLayer: (String) -> Unit = {},
 )
 
 @Composable
@@ -282,6 +293,10 @@ fun ArchiveContent(
     val ready = state.status == ArchiveStatus.Ready
     BackHandler(enabled = ready && state.search.active) { actions.setSearchActive(false) }
     BackHandler(enabled = ready && !state.search.active && !state.contents.atTop) { actions.up() }
+    BackHandler(enabled = ready && !state.search.active && state.contents.atTop && state.layerBack) {
+        actions.backToLayer()
+    }
+    var pickingLayer by rememberSaveable { mutableStateOf(false) }
 
     var picking by rememberSaveable { mutableStateOf(false) }
     var confirmRestore by rememberSaveable { mutableStateOf(false) }
@@ -312,6 +327,12 @@ fun ArchiveContent(
             },
             bottomBar = {
                 if (showSummary) SummaryBar(state = state, onOpen = { if (!actions.extractRemembered()) sheetOpen = true })
+                if (state.status is ArchiveStatus.Layer) {
+                    LayerBar(
+                        onExtractHere = { File(state.path).parent?.let(actions.extractLayer) },
+                        onExtractTo = { pickingLayer = true },
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { inner ->
@@ -335,6 +356,7 @@ fun ArchiveContent(
                     }
                     is ArchiveStatus.Failed -> FailedPane(status, hasAccess = state.hasAccess, onRetry = actions.retry)
                     is ArchiveStatus.Unavailable -> UnavailablePane(status)
+                    is ArchiveStatus.Layer -> LayerPane(path = state.path, layer = status.layer, onOpen = actions.openLayer)
                     is ArchiveStatus.Busy -> TaskPane(
                         info = state.info,
                         task = status.task,
@@ -412,6 +434,18 @@ fun ArchiveContent(
                 actions.chooseFolder(folder)
             },
             onDismiss = { picking = false },
+        )
+    }
+    if (pickingLayer && state.status is ArchiveStatus.Layer) {
+        FolderPickerDialog(
+            title = stringResource(R.string.archive_pick_title),
+            startPath = File(state.path).parent ?: StorageAccess.internalRoot,
+            confirmLabel = stringResource(R.string.archive_pick_confirm),
+            onPick = { folder ->
+                pickingLayer = false
+                actions.extractLayer(folder)
+            },
+            onDismiss = { pickingLayer = false },
         )
     }
     if (confirmRestore && ready) {

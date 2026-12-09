@@ -748,11 +748,11 @@ fn extract_stream_reader<'a>(
     Ok(target.to_string_lossy().into_owned())
 }
 
-pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64) -> Result<String> {
+pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64, layer: bool) -> Result<String> {
     let archive = PathBuf::from(archive_path);
     let out_dir = PathBuf::from(output_dir);
     let state = state_for(op_id);
-    let file = File::open(&archive).with_context(|| format!("opening {}", archive.display()))?;
+    let mut file = File::open(&archive).with_context(|| format!("opening {}", archive.display()))?;
     state.total.store(file.metadata()?.len(), Ordering::Relaxed);
     let name = archive
         .file_name()
@@ -760,10 +760,141 @@ pub fn extract_extra(archive_path: &str, output_dir: &str, op_id: i64) -> Result
         .to_string_lossy()
         .to_string();
     let lower = name.to_ascii_lowercase();
-    let (codec, suffix, name_is_tar) = codec_from_name(&lower)
-        .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
+    let mut head = [0u8; 8];
+    let n = read_up_to(&mut file, &mut head)?;
+    let magic = detect_stream_magic(&head[..n]);
+    let file = File::open(&archive)?;
     let reader: Box<dyn Read> = Box::new(ProgressReader::new(BufReader::with_capacity(IO_BUF_SIZE, file), state.clone()));
+    if layer {
+        let codec = magic.ok_or_else(|| anyhow!("{name} is not a compressed file"))?;
+        return extract_layer(reader, codec, &layer_name(&name), &out_dir, &state.stop);
+    }
+    // The name decides when it says; renamed files go by their contents.
+    let (codec, suffix, name_is_tar) = codec_from_name(&lower)
+        .or_else(|| magic.map(|c| (c, "", false)))
+        .ok_or_else(|| anyhow!("unsupported compressed file: {name}"))?;
     extract_stream_reader(reader, &name, &out_dir, &state.stop, codec, suffix, name_is_tar)
+}
+
+// One decompressed layer, written whole as `out_name`.
+fn extract_layer(
+    reader: Box<dyn Read + '_>,
+    codec: StreamCodec,
+    out_name: &str,
+    out_dir: &Path,
+    stop: &AtomicBool,
+) -> Result<String> {
+    let mut stream = wrap_stream_decoder(codec, reader)?;
+    fs::create_dir_all(out_dir)?;
+    let target = free_name(out_dir, out_name);
+    let tmp = out_dir.join(format!(".{out_name}.hatch-extract"));
+    let res = (|| -> Result<()> {
+        let mut out = BufWriter::with_capacity(IO_BUF_SIZE, File::create_new(&tmp)?);
+        let mut buf = vec![0u8; IO_BUF_SIZE];
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return Err(cancelled().into());
+            }
+            let read = stream.read(&mut buf)?;
+            if read == 0 {
+                break;
+            }
+            out.write_all(&buf[..read])?;
+        }
+        out.flush()?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if stop.load(Ordering::Relaxed) {
+        let _ = fs::remove_file(&tmp);
+        bail!("Cancelled");
+    }
+    rename_no_replace(&tmp, &target)?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+// `name`, or `name (2)`, `name (3)`... when that is taken.
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+    // Only a real extension stays last: `Dxvk-3.2.1-gplasync` has none.
+    let (stem, ext) = match name.rfind('.') {
+        Some(i)
+            if i > 0
+                && (2..=6).contains(&(name.len() - i))
+                && name[i + 1..].chars().all(|c| c.is_ascii_alphanumeric())
+                && !name[i + 1..].chars().all(|c| c.is_ascii_digit()) =>
+        {
+            (&name[..i], &name[i..])
+        }
+        _ => (name, ""),
+    };
+    (1..)
+        .map(|n| if n == 1 { dir.join(name) } else { dir.join(format!("{stem} ({n}){ext}")) })
+        .find(|p| fs::symlink_metadata(p).is_err())
+        .unwrap_or_else(|| dir.join(name))
+}
+
+// Never replaces a file that appeared while the layer was written.
+fn rename_no_replace(from: &Path, to: &Path) -> Result<()> {
+    if fs::symlink_metadata(to).is_ok() {
+        let _ = fs::remove_file(from);
+        bail!("{} already exists", to.display());
+    }
+    fs::rename(from, to)?;
+    Ok(())
+}
+
+// The file inside a compressed one: `x.tar.xz` holds `x.tar`, `x.wcp` holds `x`.
+pub fn layer_name(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    for short in [".tgz", ".taz", ".txz", ".tbz2", ".tbz", ".tzst", ".tlz4"] {
+        if lower.ends_with(short) {
+            return format!("{}.tar", &name[..name.len() - short.len()]);
+        }
+    }
+    match name.rfind('.') {
+        Some(i) if i > 0 => name[..i].to_string(),
+        _ => format!("{name}.out"),
+    }
+}
+
+// What a compressed file holds, told by its contents, not its name.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layer {
+    pub format: &'static str,
+    pub inner_name: String,
+    pub inner_is_tar: bool,
+}
+
+pub fn sniff_layer(path: &str) -> Result<Option<Layer>> {
+    let path = Path::new(path);
+    let mut file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let mut head = [0u8; 8];
+    let n = read_up_to(&mut file, &mut head)?;
+    let Some(codec) = detect_stream_magic(&head[..n]) else {
+        return Ok(None);
+    };
+    let format = match codec {
+        StreamCodec::Gz => "GZ",
+        StreamCodec::Bz2 => "BZ2",
+        StreamCodec::Xz => "XZ",
+        StreamCodec::Zst => "ZST",
+        StreamCodec::Lz4 => "LZ4",
+    };
+    let file = File::open(path)?;
+    let mut stream = wrap_stream_decoder(codec, Box::new(BufReader::new(file)))?;
+    let mut inner = vec![0u8; 512];
+    // A broken stream still shows its layer; extracting it reports why.
+    let got = read_up_to(&mut *stream, &mut inner).unwrap_or(0);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(Some(Layer {
+        format,
+        inner_name: layer_name(&name),
+        inner_is_tar: looks_like_tar(&inner[..got]),
+    }))
 }
 
 struct CounterReader<R> {
@@ -888,6 +1019,7 @@ mod tests {
                 &tmp.path().join(ext).to_string_lossy(),
                 &unpack.to_string_lossy(),
                 id,
+                false,
             )
             .unwrap();
             op_free(id);
@@ -914,6 +1046,7 @@ mod tests {
             &double_path.to_string_lossy(),
             &unpack_double.to_string_lossy(),
             id,
+            false,
         )
         .unwrap();
         op_free(id);
@@ -921,6 +1054,31 @@ mod tests {
             fs::read(unpack_double.join("sample/hello.txt")).unwrap(),
             b"hello hatchzip world"
         );
+
+        // A renamed tar.xz is known by its contents, layer by layer.
+        let wcp = tmp.path().join("pkg.wcp");
+        fs::copy(tmp.path().join("out.tar.xz"), &wcp).unwrap();
+        let layer = sniff_layer(&wcp.to_string_lossy()).unwrap().unwrap();
+        assert_eq!((layer.format, layer.inner_name.as_str(), layer.inner_is_tar), ("XZ", "pkg", true));
+        let layers = tmp.path().join("layers");
+        let id = op_new();
+        let first = extract_extra(&wcp.to_string_lossy(), &layers.to_string_lossy(), id, true).unwrap();
+        let again = extract_extra(&wcp.to_string_lossy(), &layers.to_string_lossy(), id, true).unwrap();
+        op_free(id);
+        assert!(first.ends_with("/pkg") && again.ends_with("/pkg (2)"));
+        let dir = tmp.path().join("names");
+        fs::create_dir_all(&dir).unwrap();
+        for (taken, next) in [("Dxvk-3.2.1-gplasync", "Dxvk-3.2.1-gplasync (2)"), ("x.tar", "x (2).tar"), ("v1.2", "v1.2 (2)")] {
+            fs::write(dir.join(taken), b"").unwrap();
+            assert_eq!(free_name(&dir, taken), dir.join(next));
+        }
+        assert!(looks_like_tar(&fs::read(&first).unwrap()[..512]));
+        let unpacked = tmp.path().join("unpacked-wcp");
+        let id = op_new();
+        extract_extra(&wcp.to_string_lossy(), &unpacked.to_string_lossy(), id, false).unwrap();
+        op_free(id);
+        assert_eq!(fs::read(unpacked.join("sample/hello.txt")).unwrap(), b"hello hatchzip world");
+        assert!(sniff_layer(&unpacked.join("sample/hello.txt").to_string_lossy()).unwrap().is_none());
     }
 
     #[test]
@@ -940,7 +1098,7 @@ mod tests {
             let id = op_new();
             compress_run(&req, id).unwrap();
             let dest = tmp.path().join(format!("out-{fmt}"));
-            let extracted = extract_extra(&out.to_string_lossy(), &dest.to_string_lossy(), id).unwrap();
+            let extracted = extract_extra(&out.to_string_lossy(), &dest.to_string_lossy(), id, false).unwrap();
             op_free(id);
             assert_eq!(fs::read(extracted).unwrap(), b"single file payload 1234567890");
         }

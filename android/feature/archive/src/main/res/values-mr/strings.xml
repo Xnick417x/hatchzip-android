@@ -151,4 +151,7 @@
     <string name="archive_test_failed">टेस्ट अयशस्वी. पुन्हा टेस्ट करा</string>
     <string name="archive_test_failed_body">या आर्काइव्हमधील काही फाइल्स खराब झाल्या आहेत किंवा वाचता येत नाहीत.</string>
     <string name="archive_remember_body">एक्स्ट्रॅक्ट मग या पर्यायांसह लगेच सुरू होते. सेटिंग्जमध्ये हे साफ करता येते.</string>
+    <string name="archive_layer_inside">%1$s ने कॉम्प्रेस केलेले. डिकॉम्प्रेस केल्यावर ही फाइल मिळते:</string>
+    <string name="archive_layer_tar">TAR आर्काइव्ह · त्यातील फाइल्स पाहण्यासाठी टॅप करा</string>
+    <string name="archive_layer_file">डिकॉम्प्रेस केल्यावर यामध्ये असलेली फाइल</string>
 </resources>

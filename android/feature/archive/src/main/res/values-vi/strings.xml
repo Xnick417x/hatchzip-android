@@ -146,4 +146,7 @@
     <string name="archive_test_failed">Kiểm tra không đạt. Hãy kiểm tra lại</string>
     <string name="archive_test_failed_body">Một số tệp trong tập tin lưu trữ này bị hỏng hoặc không đọc được.</string>
     <string name="archive_remember_body">Sau đó, giải nén sẽ bắt đầu ngay với các lựa chọn này. Có thể xóa trong Cài đặt.</string>
+    <string name="archive_layer_inside">Được nén bằng %1$s. Giải nén sẽ cho ra tệp này:</string>
+    <string name="archive_layer_tar">Tập tin lưu trữ TAR · nhấn để xem các tệp của nó</string>
+    <string name="archive_layer_file">Tệp mà tệp này chứa, sau khi giải nén</string>
 </resources>

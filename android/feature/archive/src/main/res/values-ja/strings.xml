@@ -146,4 +146,7 @@
     <string name="archive_test_failed">テストに失敗しました。もう一度テスト</string>
     <string name="archive_test_failed_body">このアーカイブの一部のファイルが破損しているか、読み取れません。</string>
     <string name="archive_remember_body">次回からはこの選択ですぐに展開を開始します。「設定」で消去できます。</string>
+    <string name="archive_layer_inside">%1$s で圧縮されています。展開すると次のファイルになります:</string>
+    <string name="archive_layer_tar">TAR アーカイブ · タップして中のファイルを表示</string>
+    <string name="archive_layer_file">このファイルを展開した後に得られるファイル</string>
 </resources>

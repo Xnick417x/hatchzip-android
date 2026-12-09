@@ -172,4 +172,7 @@
     <string name="archive_test_failed">Test failed. Test again</string>
     <string name="archive_test_failed_body">Some files in this archive are damaged or can\'t be read.</string>
     <string name="archive_remember_body">Extract then starts straight away with these choices. Can be cleared under Settings.</string>
+    <string name="archive_layer_inside">Compressed with %1$s. Decompressing it gives this file:</string>
+    <string name="archive_layer_tar">TAR archive · tap to see its files</string>
+    <string name="archive_layer_file">The file this one holds, once decompressed</string>
 </resources>

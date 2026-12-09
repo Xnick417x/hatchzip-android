@@ -11,6 +11,7 @@ import io.github.xnick417x.hatch.engine.ArchiveState
 import io.github.xnick417x.hatch.engine.EngineInfo
 import io.github.xnick417x.hatch.engine.ErrorKind
 import io.github.xnick417x.hatch.engine.OpenResult
+import io.github.xnick417x.hatch.engine.StreamLayer
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRequest
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,35 @@ class ArchiveViewModelTest {
     private fun runVm(block: suspend TestScope.() -> Unit) = runTest(dispatcher) { block() }
 
     // Opening
+
+    @Test
+    fun `a renamed compressed tar opens layer by layer`() = runVm {
+        val session = FakeSession(info())
+        archives.results += OpenResult.Opened(session)
+        archives.layer = StreamLayer(format = "XZ", innerName = "Dxvk", innerIsTar = true)
+        val vm = viewModel(path = "/sdcard/Download/Dxvk.wcp")
+        advanceUntilIdle()
+        assertEquals(ArchiveStatus.Layer(archives.layer!!), vm.state.value.status)
+        assertTrue("not read until its tar is opened", archives.passwords.isEmpty())
+
+        vm.openLayer()
+        advanceUntilIdle()
+        assertEquals(ArchiveStatus.Ready, vm.state.value.status)
+        assertTrue(vm.state.value.layerBack)
+
+        vm.backToLayer()
+        assertEquals(ArchiveStatus.Layer(archives.layer!!), vm.state.value.status)
+        assertFalse(vm.state.value.layerBack)
+    }
+
+    @Test
+    fun `a name that says tar skips the layer`() = runVm {
+        archives.results += OpenResult.Opened(FakeSession(info()))
+        archives.layer = StreamLayer(format = "XZ", innerName = "x.tar", innerIsTar = true)
+        val vm = viewModel(path = "/sdcard/Download/x.tar.xz")
+        advanceUntilIdle()
+        assertEquals(ArchiveStatus.Ready, vm.state.value.status)
+    }
 
     @Test
     fun `password needed, then wrong, then right`() = runVm {

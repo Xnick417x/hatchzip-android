@@ -151,4 +151,7 @@
     <string name="archive_test_failed">পরীক্ষা ব্যর্থ হয়েছে। আবার পরীক্ষা করুন</string>
     <string name="archive_test_failed_body">এই আর্কাইভের কিছু ফাইল নষ্ট বা পড়া যাচ্ছে না।</string>
     <string name="archive_remember_body">এক্সট্র্যাক্ট তখন এই পছন্দগুলি নিয়েই সঙ্গে সঙ্গে শুরু হবে। সেটিংসে গিয়ে এগুলি মুছে ফেলা যায়।</string>
+    <string name="archive_layer_inside">%1$s দিয়ে কম্প্রেস করা। ডিকম্প্রেস করলে এই ফাইলটি পাওয়া যায়:</string>
+    <string name="archive_layer_tar">TAR আর্কাইভ · এর ফাইলগুলি দেখতে ট্যাপ করুন</string>
+    <string name="archive_layer_file">ডিকম্প্রেস করার পর এটির ভিতরে থাকা ফাইল</string>
 </resources>

@@ -146,4 +146,7 @@
     <string name="archive_test_failed">Pengujian gagal. Uji lagi</string>
     <string name="archive_test_failed_body">Beberapa file di arsip ini rusak atau tidak dapat dibaca.</string>
     <string name="archive_remember_body">Ekstraksi lalu langsung dimulai dengan pilihan ini. Dapat dihapus di Setelan.</string>
+    <string name="archive_layer_inside">Dikompresi dengan %1$s. Mendekompresinya menghasilkan file ini:</string>
+    <string name="archive_layer_tar">Arsip TAR · ketuk untuk melihat file-nya</string>
+    <string name="archive_layer_file">File yang dimuat file ini, setelah didekompresi</string>
 </resources>

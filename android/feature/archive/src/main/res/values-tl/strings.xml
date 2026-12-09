@@ -151,4 +151,7 @@
     <string name="archive_test_failed">Nabigo ang test. Subukan ulit</string>
     <string name="archive_test_failed_body">May mga file sa archive na ito na sira o hindi mabasa.</string>
     <string name="archive_remember_body">Agad nang magsisimula ang extract sa mga pagpiling ito. Maaaring i-clear sa Mga Setting.</string>
+    <string name="archive_layer_inside">Na-compress gamit ang %1$s. Kapag na-decompress, ito ang file na lalabas:</string>
+    <string name="archive_layer_tar">TAR archive · i-tap para makita ang mga file nito</string>
+    <string name="archive_layer_file">Ang file na laman nito, kapag na-decompress</string>
 </resources>

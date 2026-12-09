@@ -156,4 +156,7 @@
     <string name="archive_test_failed">O teste falhou. Testar novamente</string>
     <string name="archive_test_failed_body">Alguns arquivos deste arquivo compactado estão danificados ou não podem ser lidos.</string>
     <string name="archive_remember_body">A extração então começa direto com estas opções. Você pode limpá-las em Configurações.</string>
+    <string name="archive_layer_inside">Compactado com %1$s. Ao descompactá-lo, você obtém este arquivo:</string>
+    <string name="archive_layer_tar">Arquivo TAR · toque para ver os arquivos dele</string>
+    <string name="archive_layer_file">O arquivo contido neste, depois de descompactado</string>
 </resources>

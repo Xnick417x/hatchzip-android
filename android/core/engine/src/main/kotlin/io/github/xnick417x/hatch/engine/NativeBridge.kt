@@ -26,7 +26,8 @@ internal object NativeBridge {
     @JvmStatic external fun compressStop(id: Long)
     @JvmStatic external fun compressFree(id: Long)
     @JvmStatic external fun compressRun(request: String, opId: Long): String
-    @JvmStatic external fun extractExtra(archive: String, outputDir: String, opId: Long): String
+    @JvmStatic external fun extractExtra(archive: String, outputDir: String, opId: Long, layer: Boolean): String
+    @JvmStatic external fun sniffLayer(path: String): String
     @JvmStatic external fun extractEntry(handle: Long, entryPath: String, destPath: String): String
     @JvmStatic external fun extractFolder(handle: Long, folderPath: String, destDir: String): String
 }

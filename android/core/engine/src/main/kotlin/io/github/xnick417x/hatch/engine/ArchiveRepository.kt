@@ -36,6 +36,9 @@ interface ArchiveRepository {
 
     // A half-extracted archive's journal, or null.
     suspend fun progressOf(path: String): JournalRecord?
+
+    // The compressed layer path holds, by its contents; null when none.
+    suspend fun sniffLayer(path: String): StreamLayer? = null
 }
 
 // An open archive; close it on leaving and before extracting.
@@ -110,6 +113,9 @@ class EngineArchiveRepository(
 
     override suspend fun progressOf(path: String): JournalRecord? =
         withContext(io) { backend.progressOf(path).getOrNull() }
+
+    override suspend fun sniffLayer(path: String): StreamLayer? =
+        withContext(io) { backend.sniffLayer(path).getOrNull() }
 }
 
 private class EngineArchiveSession(

@@ -146,4 +146,7 @@
     <string name="archive_test_failed">测试失败。请重新测试</string>
     <string name="archive_test_failed_body">此压缩包中的部分文件已损坏或无法读取。</string>
     <string name="archive_remember_body">之后将按这些选择直接开始解压。可在“设置”中清除。</string>
+    <string name="archive_layer_inside">已使用 %1$s 压缩。解压后会得到此文件：</string>
+    <string name="archive_layer_tar">TAR 压缩包 · 点按查看其中的文件</string>
+    <string name="archive_layer_file">此文件解压后所含的文件</string>
 </resources>

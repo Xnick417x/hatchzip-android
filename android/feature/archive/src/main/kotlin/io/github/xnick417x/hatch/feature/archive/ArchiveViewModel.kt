@@ -11,8 +11,10 @@ import io.github.xnick417x.hatch.engine.ArchiveInfo
 import io.github.xnick417x.hatch.engine.ArchiveRepository
 import io.github.xnick417x.hatch.engine.ArchiveSession
 import io.github.xnick417x.hatch.engine.ArchiveState
+import io.github.xnick417x.hatch.engine.Archives
 import io.github.xnick417x.hatch.engine.ErrorKind
 import io.github.xnick417x.hatch.engine.OpenResult
+import io.github.xnick417x.hatch.engine.StreamLayer
 import io.github.xnick417x.hatch.engine.TaskPhase
 import io.github.xnick417x.hatch.engine.TaskRepository
 import io.github.xnick417x.hatch.engine.TaskRequest
@@ -88,6 +90,11 @@ class ArchiveViewModel(
     // What "beside the archive" creates, once the top is listed.
     private var hereResult: String? = null
 
+    // A compressed file opens as its layer until the inner tar is opened.
+    private var layer: StreamLayer? = null
+    private var layerChecked = false
+    private var layerOpened: Boolean = savedState[KEY_LAYER_OPEN] ?: false
+
     private data class PlanInput(val output: String, val keepArchive: Boolean, val keepFree: Long)
 
     init {
@@ -116,6 +123,16 @@ class ArchiveViewModel(
                 onTasks(tasks.tasks.value)
                 return@launch
             }
+            if (!layerChecked) {
+                layer = archives.sniffLayer(path)?.takeIf { showsAsLayer(path) }
+                layerChecked = true
+            }
+            val shown = layer
+            if (shown != null && !layerOpened) {
+                _state.update { it.copy(status = ArchiveStatus.Layer(shown)) }
+                return@launch
+            }
+            if (shown != null) _state.update { it.copy(layerBack = true) }
             val result = archives.open(path, password) { done, total ->
                 if (total > 0) {
                     val fraction = (done.toFloat() / total).coerceIn(0f, 1f)
@@ -159,7 +176,7 @@ class ArchiveViewModel(
             it.copy(
                 status = ArchiveStatus.Ready,
                 info = info,
-                title = info.name,
+                title = info.shownName,
                 passwordDraft = "",
                 starting = false,
             )
@@ -179,6 +196,32 @@ class ArchiveViewModel(
         }
         val query = _state.value.search.query
         if (_state.value.search.active && query.isNotBlank()) runSearch(query, immediately = true)
+    }
+
+    // Opens the tar inside the layer, as this screen's contents.
+    fun openLayer() {
+        if (layer?.opensHere != true) return
+        layerOpened = true
+        savedState[KEY_LAYER_OPEN] = true
+        _state.update { it.copy(layerBack = true) }
+        open()
+    }
+
+    // Back from the inner tar's top to the layer.
+    fun backToLayer() {
+        val shown = layer ?: return
+        openJob?.cancel()
+        closeSession()
+        layerOpened = false
+        savedState[KEY_LAYER_OPEN] = false
+        _state.update {
+            it.copy(
+                status = ArchiveStatus.Layer(shown),
+                contents = ContentsState(),
+                search = SearchState(),
+                layerBack = false,
+            )
+        }
     }
 
     fun retry() {
@@ -587,7 +630,7 @@ class ArchiveViewModel(
         // Opens the output only if asked; else Settings decides.
         if (info.state == ArchiveState.FRESH) io.github.xnick417x.hatch.engine.OpenWhenDone.set(info.primary, opts.openWhenDone)
         val landing = java.io.File(info.primary).parent ?: info.output
-        submit(request, info.name, recordRecent = true, landing = landing)
+        submit(request, info.shownName, recordRecent = true, landing = landing)
     }
 
     // Extracts at once with remembered choices; false opens the panel.
@@ -606,7 +649,7 @@ class ArchiveViewModel(
         if (st.testResult == TestResult.Passed) return
         _state.update { it.copy(testResult = null) }
         // A test stays here and shows its result on the button.
-        submit(TaskRequest.Test(archive = info.primary, password = info.password ?: password), info.name, recordRecent = false, showTasks = false)
+        submit(TaskRequest.Test(archive = info.primary, password = info.password ?: password), info.shownName, recordRecent = false, showTasks = false)
     }
 
     // Makes a half-extracted archive whole; confirmed first.
@@ -614,7 +657,7 @@ class ArchiveViewModel(
         val st = _state.value
         val info = st.info ?: return
         if (session == null || st.testBlock != null || info.state != ArchiveState.RESUME) return
-        submit(TaskRequest.Restore(archive = info.primary), info.name, recordRecent = false)
+        submit(TaskRequest.Restore(archive = info.primary), info.shownName, recordRecent = false)
     }
 
     private fun submit(request: TaskRequest, name: String, recordRecent: Boolean, landing: String? = null, showTasks: Boolean = true) {
@@ -730,6 +773,11 @@ class ArchiveViewModel(
         private const val KEY_VERIFY = "archive_verify"
         private const val KEY_REMEMBER = "archive_remember"
         private const val KEY_OPEN = "archive_open_when_done"
+        private const val KEY_LAYER_OPEN = "archive_layer_open"
+
+        // Names that say tar (`.tar.xz`, `.tgz`) open straight to their files.
+        fun showsAsLayer(path: String): Boolean =
+            Archives.formatOf(path.substringAfterLast('/'))?.startsWith("TAR") != true
         const val DEBOUNCE_MILLIS = 300L
         private const val SEARCH_LIMIT = 500
 

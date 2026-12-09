@@ -15,6 +15,7 @@ import io.github.xnick417x.hatch.engine.Located
 import io.github.xnick417x.hatch.engine.OpenResult
 import io.github.xnick417x.hatch.engine.ReplaceAnswer
 import io.github.xnick417x.hatch.engine.SpacePlan
+import io.github.xnick417x.hatch.engine.StreamLayer
 import io.github.xnick417x.hatch.engine.TaskEvent
 import io.github.xnick417x.hatch.engine.TaskKind
 import io.github.xnick417x.hatch.engine.TaskPhase
@@ -141,6 +142,7 @@ class FakeArchiveRepository(
     val results = ArrayDeque<OpenResult>()
     val passwords = mutableListOf<String?>()
     var reading: Pair<Long, Long>? = null
+    var layer: StreamLayer? = null
 
     override suspend fun open(path: String, password: String?, onReading: (Long, Long) -> Unit): OpenResult {
         passwords += password
@@ -153,6 +155,8 @@ class FakeArchiveRepository(
             ?: Result.failure(IllegalStateException("not found"))
 
     override suspend fun progressOf(path: String): JournalRecord? = null
+
+    override suspend fun sniffLayer(path: String): StreamLayer? = layer
 }
 
 class FakeTaskRepository : TaskRepository {

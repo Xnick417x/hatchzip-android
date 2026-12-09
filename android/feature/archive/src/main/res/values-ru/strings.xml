@@ -161,4 +161,7 @@
     <string name="archive_test_failed">Проверка не пройдена. Повторите проверку</string>
     <string name="archive_test_failed_body">Некоторые файлы в этом архиве повреждены или не читаются.</string>
     <string name="archive_remember_body">Распаковка будет сразу запускаться с этими параметрами. Сбросить можно в настройках.</string>
+    <string name="archive_layer_inside">Сжато с помощью %1$s. После распаковки получится этот файл:</string>
+    <string name="archive_layer_tar">Архив TAR · нажмите, чтобы увидеть его файлы</string>
+    <string name="archive_layer_file">Файл, который содержится в этом, после распаковки</string>
 </resources>

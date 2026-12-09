@@ -151,4 +151,7 @@
     <string name="archive_test_failed">Jaribio limeshindwa. Jaribu tena</string>
     <string name="archive_test_failed_body">Baadhi ya faili kwenye kumbukumbu hii zimeharibika au haziwezi kusomwa.</string>
     <string name="archive_remember_body">Kisha utoaji huanza mara moja kwa chaguo hizi. Zinaweza kufutwa katika Mipangilio.</string>
+    <string name="archive_layer_inside">Imebanwa kwa %1$s. Kuipanua kunatoa faili hii:</string>
+    <string name="archive_layer_tar">Kumbukumbu ya TAR · gusa ili kuona faili zake</string>
+    <string name="archive_layer_file">Faili iliyomo humu, baada ya kupanuliwa</string>
 </resources>

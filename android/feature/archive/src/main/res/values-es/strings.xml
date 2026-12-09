@@ -156,4 +156,7 @@
     <string name="archive_test_failed">La prueba falló. Probar de nuevo</string>
     <string name="archive_test_failed_body">Algunos archivos de este archivo comprimido están dañados o no se pueden leer.</string>
     <string name="archive_remember_body">Extraer se iniciará directamente con estas opciones. Puedes borrarlas en Ajustes.</string>
+    <string name="archive_layer_inside">Comprimido con %1$s. Al descomprimirlo se obtiene este archivo:</string>
+    <string name="archive_layer_tar">Archivo TAR · toca para ver sus archivos</string>
+    <string name="archive_layer_file">El archivo que contiene este, una vez descomprimido</string>
 </resources>
