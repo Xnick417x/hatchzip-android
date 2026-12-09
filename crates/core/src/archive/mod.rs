@@ -4,6 +4,7 @@
 
 pub(crate) mod bound_volume;
 pub mod lzma2;
+pub mod names;
 #[cfg(feature = "rar")]
 mod rar;
 pub mod resumable;
@@ -44,9 +45,10 @@ use targz::Profile;
 pub trait SolidStream: Send + Sync {
     /// What a scan measured about the output: see [`targz::Profile`].
     fn profile(&self) -> &targz::Profile;
-    /// Walks the archive from `from`, or from its start. The walk depends
-    /// on nothing but the archive, so the box outlives the cloneable
-    /// handle it came from.
+    /// Walks the archive from `from`, or from its start. The box outlives
+    /// the cloneable handle it came from, but not the archive's `Storage`:
+    /// its reader holds the first volume weakly, and reads fail once the
+    /// storage is gone.
     fn walk(&self, from: Option<&Resume>) -> Result<Box<dyn SolidWalker>>;
 }
 
@@ -121,14 +123,14 @@ impl std::fmt::Display for WrongPassword {
 
 impl std::error::Error for WrongPassword {}
 
-/// A RAR volume is missing from the sequence. Front ends can name the
-/// expected part without parsing the diagnostic.
+/// A volume is missing from the sequence. Front ends can name the expected
+/// part without parsing the diagnostic.
 #[derive(Debug)]
-pub struct MissingRarVolume {
+pub struct MissingVolume {
     pub expected: PathBuf,
 }
 
-impl std::fmt::Display for MissingRarVolume {
+impl std::fmt::Display for MissingVolume {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -138,15 +140,15 @@ impl std::fmt::Display for MissingRarVolume {
     }
 }
 
-impl std::error::Error for MissingRarVolume {}
+impl std::error::Error for MissingVolume {}
 
-/// A paused RAR extraction needs a volume at a new location.
+/// A paused extraction of selected volumes needs a volume at a new location.
 #[derive(Debug)]
-pub struct MovedRarVolume {
+pub struct MovedVolume {
     pub expected: PathBuf,
 }
 
-impl std::fmt::Display for MovedRarVolume {
+impl std::fmt::Display for MovedVolume {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -156,7 +158,7 @@ impl std::fmt::Display for MovedRarVolume {
     }
 }
 
-impl std::error::Error for MovedRarVolume {}
+impl std::error::Error for MovedVolume {}
 
 /// The archive is damaged, found while opening it and before anything was
 /// touched. Front ends look for this error to report damage as such.
@@ -410,6 +412,12 @@ pub trait Format: Send + Sync {
         None
     }
 
+    /// What names the archive does not mark as UTF-8 were read as, if it
+    /// has any. Only a ZIP can say nothing of its names' encoding.
+    fn name_encoding(&self) -> Option<names::NameEncoding> {
+        None
+    }
+
     /// For a unit that is a solid block: whether its compressed data has
     /// places decoding could restart at, for `check` to report. Read only,
     /// and nothing the extraction depends on: a block is still freed only
@@ -550,23 +558,27 @@ pub struct Opened {
 /// run, the tail it saved and its resume point, which a compressed tar is
 /// read from; a fresh run sniffs the format instead. The password is only
 /// needed for encrypted archives; whether it is right is found out when a
-/// unit is decoded (see `Job::check_password`).
+/// unit is decoded (see `Job::check_password`). `names` is how a ZIP's names
+/// that are not UTF-8 are read, detected when `None`.
 pub fn open(
     storage: &Arc<Storage>,
     resume: Option<(&str, Arc<Tail>, Option<&Resume>)>,
     password: Option<&str>,
+    names: Option<names::NameEncoding>,
 ) -> Result<Opened> {
     let (name, tail, point) = match resume {
         Some((name, tail, point)) => (name.to_string(), Some(tail), point),
         None => (sniff(storage)?.to_string(), None, None),
     };
+    // Volumes picked from other folders are only extracted from RAR sets so
+    // far, whatever name the set has.
     #[cfg(feature = "rar")]
-    if storage.selected_rar() && name != RAR {
+    if storage.selected_volumes() && name != RAR {
         bail!("{} is not a RAR archive", storage.primary().display());
     }
     match name.as_str() {
-        "zip" => zip::open(storage, tail, password),
-        zip::SPLIT => zip::open_split(storage, tail, password),
+        "zip" => zip::open(storage, tail, password, names),
+        zip::SPLIT => zip::open_split(storage, tail, password, names),
         "7z" => sevenz::open(storage, tail, password),
         "tar" => tar::open(storage, tail),
         #[cfg(feature = "rar")]
@@ -724,7 +736,7 @@ pub fn rebuild_index(
     })
 }
 
-fn sniff(storage: &Storage) -> Result<&'static str> {
+fn sniff(storage: &Arc<Storage>) -> Result<&'static str> {
     // Named `.z01` and opened with its `.zip`: the first segment of a native
     // split ZIP. Its index is in the last segment, in a form only `zip`'s
     // split reader takes.

@@ -22,6 +22,7 @@ export component TaskWindow inherits Window {
     callback dismiss();
     callback give-back();
     callback lower-reserve();
+    callback skip-damaged();
     callback password-ok(string);
     callback password-cancel();
     callback replace-answer(int, bool);
@@ -45,7 +46,7 @@ export component TaskWindow inherits Window {
             spacing: 4px;
             Text {
                 text: root.task.heading;
-                font-size: 15px;
+                font-size: Theme.heading-size;
                 font-weight: 600;
                 overflow: elide;
             }
@@ -124,6 +125,9 @@ export component TaskWindow inherits Window {
             }
             lower-reserve => {
                 root.lower-reserve();
+            }
+            skip-damaged => {
+                root.skip-damaged();
             }
         }
     }

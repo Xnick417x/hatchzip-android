@@ -117,7 +117,12 @@ fn main_window_flow(scheme: ColorScheme, tag: &str) {
     ui.window().set_size(LogicalSize::new(980.0, 660.0));
     assert_eq!(ui.get_screen(), Screen::Empty);
     assert_eq!(ui.get_keep_free(), "2");
+    inside_window(&ui, "Drop an archive here");
     shot(ui.window(), &format!("{tag}-1-empty"));
+    ui.set_drop_hover(true);
+    inside_window(&ui, "Drop the archive to open it");
+    shot(ui.window(), &format!("{tag}-1-drop-hover"));
+    ui.set_drop_hover(false);
 
     // A file dropped on the window opens it.
     (drops.on_drop.borrow().as_ref().unwrap())(archive.clone());
@@ -784,11 +789,27 @@ fn selection_flow(scheme: ColorScheme, tag: &str) {
         assert_eq!(chosen(path), Some(true), "{path} is chosen");
     }
     assert_eq!(chosen("Northwind/bin"), Some(false));
-    // Extract still removes the archive, and the footer still says so.
-    let removed = "The archive is removed progressively during extraction. An interrupted \
-                   extraction can be resumed. 2 items selected. Extracting the selection keeps \
-                   the archive unchanged.";
-    inside_window(&ui, removed);
+    // Extract still removes the archive, and the Remove box still says so,
+    // while the footer says what the selection does.
+    inside_window(
+        &ui,
+        "The archive is deleted as files are extracted. An interrupted extraction can be \
+         resumed, and the archive can often be restored.",
+    );
+    inside_window(
+        &ui,
+        "2 items selected. Extracting the selection keeps the archive unchanged.",
+    );
+    // The switch that deletes the archive comes first, above Verify.
+    assert!(
+        inside_window(&ui, "Remove the archive during extraction")
+            .absolute_position()
+            .y
+            < inside_window(&ui, "Verify archive before extracting")
+                .absolute_position()
+                .y,
+        "Remove sits above Verify"
+    );
     key(Key::Escape);
     assert_eq!(ui.get_selection_count(), 0, "Escape empties the selection");
     assert_eq!(chosen("Northwind/README.txt"), Some(false));
@@ -1533,6 +1554,87 @@ fn reserve_offer_flow(scheme: ColorScheme, tag: &str) {
     ui.hide().unwrap();
 }
 
+/// A run that stopped at a damaged entry offers to go past it. Removing the
+/// archive's data asks first; a kept archive does not, and a finished run
+/// lists the entries and where the list is.
+fn damaged_offer_flow(scheme: ColorScheme, tag: &str) {
+    let ui = TaskWindow::new().unwrap();
+    ui.global::<Palette>().set_color_scheme(scheme);
+    ui.window().set_size(LogicalSize::new(480.0, 270.0));
+    let went = Rc::new(Cell::new(0));
+    let count = went.clone();
+    ui.on_skip_damaged(move || count.set(count.get() + 1));
+    let failed = TaskView {
+        phase: Phase::Failed,
+        heading: "Extraction failed".into(),
+        message: "Progress is saved; the extraction can be resumed.".into(),
+        can_retry: true,
+        damaged_offer: true,
+        damaged_confirm: true,
+        damaged_note: "An entry in the archive is damaged.".into(),
+        ..Default::default()
+    };
+    ui.set_task(failed.clone());
+    ui.show().unwrap();
+    shot(ui.window(), &format!("{tag}-17-task-damaged-offer"));
+    click_labelled(&ui, "Continue past damaged entries");
+    assert_eq!(went.get(), 0, "removing data is asked about first");
+    shot(ui.window(), &format!("{tag}-18-task-damaged-confirm"));
+    // Changing one's mind goes back to the choices.
+    click_labelled(&ui, "Cancel");
+    assert_eq!(went.get(), 0);
+    click_labelled(&ui, "Continue past damaged entries");
+    click_labelled(&ui, "Remove their data and continue");
+    assert_eq!(went.get(), 1);
+
+    // With the archive kept nothing is removed, so there is nothing to ask.
+    ui.set_task(TaskView {
+        damaged_confirm: false,
+        ..failed
+    });
+    click_labelled(&ui, "Continue past damaged entries");
+    assert_eq!(went.get(), 2);
+
+    // The finished run lists what it went past, and where the list is.
+    ui.set_task(TaskView {
+        phase: Phase::Done,
+        heading: "Extraction complete".into(),
+        message: "Extraction complete except for the damaged entries.".into(),
+        can_open_folder: true,
+        damaged_summary: "2 entries are damaged in the archive and were not extracted whole."
+            .into(),
+        damaged_list: "data/a.bin: all 10.0 KB saved as data/a.bin.damaged, but its data does not match its checksum, so part of it is wrong.\ndata/b.bin: lost with nothing saved, since it follows a damaged entry in the same solid block.".into(),
+        damaged_where: "This list is saved in /home/sam/out/hatchzip-damaged-entries.txt.".into(),
+        ..Default::default()
+    });
+    shot(ui.window(), &format!("{tag}-19-task-damaged-done"));
+    let _ = ui.window().take_snapshot().unwrap();
+    assert!(
+        ElementHandle::find_by_accessible_label(
+            &ui,
+            "This list is saved in /home/sam/out/hatchzip-damaged-entries.txt."
+        )
+        .next()
+        .is_some()
+    );
+
+    // The offer speaks the language of the window.
+    slint::select_bundled_translation("es").unwrap();
+    ui.set_task(TaskView {
+        phase: Phase::Failed,
+        can_retry: true,
+        damaged_offer: true,
+        damaged_confirm: true,
+        ..Default::default()
+    });
+    click_labelled(&ui, "Continuar sin las entradas dañadas");
+    shot(ui.window(), &format!("{tag}-20-task-damaged-confirm-es"));
+    click_labelled(&ui, "Eliminar sus datos y continuar");
+    assert_eq!(went.get(), 3);
+    slint::select_bundled_translation("en").unwrap();
+    ui.hide().unwrap();
+}
+
 fn tree_accessibility_edges(scheme: ColorScheme) {
     let ui = MainWindow::new().unwrap();
     ui.global::<Palette>().set_color_scheme(scheme);
@@ -2036,7 +2138,7 @@ fn rar_volume_flow(scheme: ColorScheme, tag: &str) {
     let resume_output = source.path().join("resume");
     let destination = Output::Named(resume_output.clone());
     let state = if encrypted {
-        session::open_kept_rar(
+        session::open_kept_volumes(
             &paths,
             &selected,
             destination,
@@ -2045,7 +2147,7 @@ fn rar_volume_flow(scheme: ColorScheme, tag: &str) {
             &Default::default(),
         )
     } else {
-        session::open_in_place_rar(
+        session::open_in_place_volumes(
             &paths,
             &selected,
             destination,
@@ -2147,6 +2249,7 @@ fn windows_end_to_end() {
         selection_flow(scheme, tag);
         task_window_flow(scheme, tag);
         reserve_offer_flow(scheme, tag);
+        damaged_offer_flow(scheme, tag);
         replace_flow(scheme, tag);
         keep_task_flow(scheme, tag);
         queue_flow(scheme, tag);

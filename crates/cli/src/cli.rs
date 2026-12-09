@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use clap::{Args, Parser, Subcommand};
 use clap_complete::Shell;
+use hatchzip_core::archive::names::NameEncoding;
 use hatchzip_core::sha256::Sha256Sum;
 
 pub const EXIT_FAILURE: u8 = 1;
@@ -73,6 +74,8 @@ Examples:
                                        Save what decodes of damaged entries as NAME.damaged
   hatchzip extract partial.zip --salvage
                                        Recover the complete entries of a cut-off ZIP
+  hatchzip list old.zip --name-encoding cp932
+                                       Read names not marked as UTF-8 as Shift-JIS
   hatchzip test game.7z                Verify every entry without writing files
   hatchzip restore game.zip            Restore a partially extracted archive
   hatchzip pack old-site --keep-source Pack a folder into old-site.zip; the folder is kept
@@ -154,6 +157,13 @@ pub enum Command {
             anything is extracted, and deleted when the extraction completes. restore moves \
             them back, except where a file extracted in place, and no longer in the archive, \
             took their path. A folder is never replaced.\n\n\
+            With --wait-for-space, an extraction that has started and then runs out of space \
+            (or is resumed with too little) prints how much more is needed and waits, \
+            checking the free space every few seconds, and resumes when it is there, exactly \
+            as running the same command again would. It gives up when one wait has lasted the time given, \
+            1 hour by default, and exits as it would without the option. Ctrl+C stops \
+            waiting; the progress stays saved. A fresh extraction whose plan does not fit \
+            still exits with status 3 at once.\n\n\
             Several archives are extracted one after another. The space for each one is \
             checked just before it starts, and the first one that does not complete stops \
             the run.\n\n\
@@ -169,6 +179,14 @@ pub enum Command {
             `cat game.7z.* | sha256sum` gives it. An extraction that is being resumed has \
             already cut the archive, so its hash can no longer match: the check is skipped \
             with a note.\n\n\
+            Without --sha256, a checksum file next to the archive is used the same way when \
+            it lists the archive by name: ARCHIVE.sha256, SHA256SUMS or sha256sums.txt, the \
+            first of them that does, with lines as sha256sum writes them (`HEX  NAME` or \
+            `HEX *NAME`; ARCHIVE.sha256 may hold the hash alone). For a split set, a line \
+            for a volume is that volume's hash, and a line for the name without the volume \
+            number (game.7z for game.7z.001) is the hash of all volumes joined. Volumes the \
+            file does not list are not checked. The file can only stop a run: nothing else \
+            is skipped because it matched. --no-checksum-file turns this off.\n\n\
             With --only, only the entries given, and everything inside the folders among \
             them, are extracted, with paths as list shows them. The archive is kept, as with \
             --keep-archive, which --only implies: the entries left out remain in it. A hard \
@@ -227,6 +245,11 @@ pub enum Command {
         /// order. Skipped when resuming. Takes one archive
         #[arg(long, value_name = "HEX")]
         sha256: Option<Sha256Sum>,
+        /// Do not look for SHA256SUMS, sha256sums.txt or ARCHIVE.sha256 next to
+        /// the archive, which is otherwise checked like --sha256 when it lists
+        /// the archive
+        #[arg(long)]
+        no_checksum_file: bool,
         #[command(flatten)]
         space: Space,
         /// Skip the confirmation prompt (required outside a terminal, unless
@@ -251,9 +274,21 @@ pub enum Command {
         /// The archive is only read, as with --keep-archive
         #[arg(
             long,
-            conflicts_with_all = ["replace", "skip_existing", "skip_damaged", "only", "nested", "verify_first"]
+            conflicts_with_all = ["replace", "skip_existing", "skip_damaged", "only", "nested", "verify_first", "wait_for_space", "name_encoding"]
         )]
         salvage: bool,
+        /// When the disk fills during a run, wait for free space and resume
+        /// instead of exiting. Give a time limit as `=30m`, `=2h` or seconds
+        /// [default: 1h]. Ctrl+C stops waiting; the run stays resumable
+        #[arg(
+            long,
+            value_name = "DURATION",
+            num_args = 0..=1,
+            require_equals = true,
+            default_missing_value = "1h",
+            value_parser = parse_duration
+        )]
+        wait_for_space: Option<std::time::Duration>,
     },
     /// Show the space plan for an archive without modifying it
     #[command(visible_alias = "c")]
@@ -536,6 +571,16 @@ pub struct Secret {
     /// clone and held in memory only.
     #[arg(skip)]
     pub typed: Rc<RefCell<Option<String>>>,
+    /// How to read ZIP entry names that are not marked as UTF-8: cp437,
+    /// cp932 (Shift-JIS), gbk, big5, euc-kr, cp866, cp1251 or utf-8.
+    /// Detected from the names when omitted. An interrupted extraction
+    /// resumes with the encoding it started with
+    #[arg(long, value_name = "ENCODING", value_parser = parse_name_encoding)]
+    pub name_encoding: Option<NameEncoding>,
+}
+
+fn parse_name_encoding(s: &str) -> Result<NameEncoding, String> {
+    s.parse()
 }
 
 #[derive(Args)]
@@ -573,11 +618,43 @@ pub fn parse_size(s: &str) -> Result<u64, String> {
     Ok(bytes as u64)
 }
 
+/// Time limits like `30m`, `2h`, `1d` or `90s`; a bare number is seconds.
+pub fn parse_duration(s: &str) -> Result<std::time::Duration, String> {
+    let s = s.trim();
+    let bad = || format!("'{s}' is not a valid time, such as 30m, 2h or 90 (seconds)");
+    let split = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+    let (num, unit) = s.split_at(split);
+    let num: u64 = num.parse().map_err(|_| bad())?;
+    let mult: u64 = match unit.trim().to_ascii_lowercase().as_str() {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return Err(bad()),
+    };
+    match num.checked_mul(mult) {
+        Some(secs) if secs > 0 && secs <= 365 * 86400 => Ok(std::time::Duration::from_secs(secs)),
+        _ => Err(format!("'{s}' must be between 1 second and 365 days")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use clap::CommandFactory;
 
     use super::*;
+
+    #[test]
+    fn times_parse() {
+        let secs = |s| parse_duration(s).map(|d| d.as_secs());
+        assert_eq!(secs("90"), Ok(90));
+        assert_eq!(secs("30m"), Ok(1800));
+        assert_eq!(secs("2H"), Ok(7200));
+        assert_eq!(secs("1d"), Ok(86400));
+        for bad in ["", "0", "m", "1.5h", "5w", "-3", "99999999999999999999d"] {
+            assert!(parse_duration(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn command_line_is_well_formed() {

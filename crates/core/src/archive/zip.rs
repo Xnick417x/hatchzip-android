@@ -12,6 +12,7 @@ use ::zip::result::ZipError;
 use ::zip::{CompressionMethod, ZipArchive};
 use anyhow::{Context, Result, anyhow, bail};
 
+use super::names::NameEncoding;
 use super::storage::{self, Part, Reader, Storage, Tail};
 use super::{
     Codec, Damaged, Format, Item, Kind, Opened, PasswordNeeded, Proof, Sink, Stream, Unit,
@@ -28,6 +29,8 @@ struct Zip {
     known: OnceLock<usize>,
     /// Why this archive may only be extracted while it is kept, if so.
     refusal: Option<String>,
+    /// What names that are not UTF-8 were read as, if there are any.
+    names: Option<NameEncoding>,
 }
 
 /// Opens the archive. The zip crate defaults to scanning the whole file for
@@ -66,10 +69,12 @@ where
     }
 }
 
+/// `names` is how names that are not UTF-8 are read: detected when `None`.
 pub fn open(
     storage: &Arc<Storage>,
     tail: Option<Arc<Tail>>,
     password: Option<&str>,
+    names: Option<NameEncoding>,
 ) -> Result<Opened> {
     if tail.is_none() {
         refuse_lone_segment(storage)?;
@@ -80,10 +85,10 @@ pub fn open(
         Some(t) => (t.start, None),
         None => (
             fresh_checks(&mut zip, storage.reader(None))?,
-            index_doubt(storage, &zip)?,
+            index_doubt(storage, &mut zip)?,
         ),
     };
-    listing("zip", storage, zip, tail_start, password, refusal)
+    listing("zip", storage, zip, tail_start, password, refusal, names)
 }
 
 /// Refusals made before anything is touched, and where the tail starts:
@@ -113,8 +118,9 @@ fn listing<R: Read + Seek>(
     tail_start: u64,
     password: Option<&str>,
     refusal: Option<String>,
+    names: Option<NameEncoding>,
 ) -> Result<Opened> {
-    let units = units(&mut zip)?;
+    let (units, names) = units(&mut zip, names)?;
     Ok(Opened {
         name,
         format: Box::new(Zip {
@@ -123,6 +129,7 @@ fn listing<R: Read + Seek>(
             passwords: password.map(zip_password_bytes),
             known: OnceLock::new(),
             refusal,
+            names,
         }),
         units,
         tail_start,
@@ -139,10 +146,15 @@ pub(crate) fn read_back<R: Read + Seek>(mut make: impl FnMut() -> R) -> Result<V
     if zip.has_overlapping_entries()? {
         bail!("entries in the archive overlap");
     }
-    units(&mut zip)
+    units(&mut zip, None).map(|(units, _)| units)
 }
 
-fn units<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Unit>> {
+/// The units, and the encoding names that are not UTF-8 were read in, if
+/// there are any: `names`, or what [`super::names::detect`] makes of them.
+fn units<R: Read + Seek>(
+    zip: &mut ZipArchive<R>,
+    names: Option<NameEncoding>,
+) -> Result<(Vec<Unit>, Option<NameEncoding>)> {
     // The extended timestamp field (written by Info-ZIP zip) and the NTFS
     // field (written by 7-Zip and Windows tools) hold the modification time
     // in UTC; the DOS time beside them has no zone. An entry already
@@ -162,20 +174,51 @@ fn units<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Unit>> {
         .collect();
 
     let meta = zip.metadata();
+    // Names the archive does not say the encoding of; see `names`. A name
+    // with a matching Unicode Path field arrives here as UTF-8 and flagged.
+    let legacy: Vec<Option<Vec<u8>>> = (0..meta.len())
+        .map(|index| {
+            let e = meta.entry(index).ok()?;
+            let flagged = e.flags().as_u16() & UTF8_FLAG != 0;
+            let raw = e.name_raw();
+            (!flagged && std::str::from_utf8(raw).is_err()).then(|| raw.to_vec())
+        })
+        .collect();
+    let found: Vec<&[u8]> = legacy.iter().flatten().map(Vec::as_slice).collect();
+    let chosen = (!found.is_empty()).then(|| names.unwrap_or_else(|| super::names::detect(&found)));
+    let decoder = chosen.and_then(NameEncoding::decoder);
+
     let mut units = Vec::with_capacity(meta.len());
-    for index in 0..meta.len() {
+    for (index, raw) in legacy.iter().enumerate() {
         let e = meta.entry(index)?;
-        let name = e.name().map(|n| n.into_owned()).unwrap_or_default();
+        let decoded = decoder
+            .zip(raw.as_deref())
+            .map(|(d, raw)| d.decode_without_bom_handling(raw).0.into_owned());
+        let name = match &decoded {
+            Some(name) => name.clone(),
+            None => e.name().map(|n| n.into_owned()).unwrap_or_default(),
+        };
+        // The crate tells a folder by a trailing `/` or `\` in the raw
+        // bytes, but in CP932 and Big5 `\` is also the second byte of
+        // characters such as `表`.
+        let is_dir = match &decoded {
+            Some(name) => name.ends_with(['/', '\\']),
+            None => e.is_dir(),
+        };
         // A name such as `dir/..` resolves to the destination folder itself,
         // where no file or link can be made. From zip 9.1 on, `enclosed_name`
         // also returns None for a component Windows cannot create (`CON.txt`,
         // a trailing dot); saying that would hide the reason the name is
         // refused. When the name stays under the destination, `name_problem`
         // is why it still cannot be written; otherwise it is the traversal.
-        let path = e
-            .enclosed_name()
-            .or_else(|| drive_like_inside(&name))
-            .filter(|p| e.is_dir() || !p.as_os_str().is_empty())
+        // A name decoded here gets HatchZip's own rules only, the crate's
+        // knowing nothing of it.
+        let enclosed = match &decoded {
+            Some(name) => own_rules(name),
+            None => e.enclosed_name().or_else(|| drive_like_inside(&name)),
+        };
+        let path = enclosed
+            .filter(|p| is_dir || !p.as_os_str().is_empty())
             .ok_or_else(|| {
                 let why = safe_path(&name).and_then(|p| {
                     p.iter().find_map(|part| {
@@ -191,7 +234,7 @@ fn units<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Unit>> {
                     ),
                 }
             })?;
-        let kind = if e.is_dir() {
+        let kind = if is_dir {
             Kind::Dir
         } else if e.is_symlink() {
             Kind::Symlink
@@ -215,7 +258,20 @@ fn units<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Unit>> {
             encrypted: e.encrypted(),
         });
     }
-    Ok(units)
+    Ok((units, chosen))
+}
+
+/// The language encoding flag, general purpose bit 11: the name is UTF-8.
+const UTF8_FLAG: u16 = 1 << 11;
+
+/// [`drive_like_inside`]'s rules, for a name the crate never saw: relative
+/// once leading slashes are dropped, free of `..` and drives, and creatable
+/// on this system.
+fn own_rules(name: &str) -> Option<PathBuf> {
+    let path = safe_path(name)?;
+    path.iter()
+        .all(|part| crate::platform::name_problem(&part.to_string_lossy()).is_none())
+        .then_some(path)
 }
 
 /// zip 9.5 reads every name with Windows rules on every system, so a later
@@ -247,6 +303,10 @@ fn drive_like_inside(name: &str) -> Option<PathBuf> {
 impl Format for Zip {
     fn refuses_in_place(&self) -> Option<String> {
         self.refusal.clone()
+    }
+
+    fn name_encoding(&self) -> Option<NameEncoding> {
+        self.names
     }
 
     fn worker(&self, _threads: u32) -> Result<Box<dyn Worker + '_>> {
@@ -502,11 +562,15 @@ fn refuse_lone_segment(storage: &Storage) -> Result<()> {
 /// Why the index the zip crate read may not be trusted to cut and remove
 /// the archive by, if it may not: it names no entries while the file holds
 /// bytes before it, or another end record that fits holds together as
-/// well. A comment can hold a whole end record of its own, and the crate takes
+/// well and is not part of an entry's data. A comment can hold a whole end
+/// record of its own, and the crate takes
 /// the one nearest the end. Reading the archive while it is kept goes by
 /// that record as other tools do; only cutting it needs the doubt settled.
 /// The rule is the one [`rebuild_index`] applies to the saved tail.
-fn index_doubt<R: Read + Seek>(storage: &Storage, zip: &ZipArchive<R>) -> Result<Option<String>> {
+fn index_doubt<R: Read + Seek>(
+    storage: &Storage,
+    zip: &mut ZipArchive<R>,
+) -> Result<Option<String>> {
     let len = storage.original_len();
     let want = len.min(END_SEARCH);
     let base = len - want;
@@ -543,23 +607,73 @@ fn index_doubt<R: Read + Seek>(storage: &Storage, zip: &ZipArchive<R>) -> Result
     // directory lies further back is not counted as holding together.
     let lowest = len.saturating_sub(crate::engine::max_tail());
     let mut from = base;
+    let mut claimed = Vec::with_capacity(candidates.len());
     for &at in &candidates {
-        let claimed = if at >= 20 && u32_at(&t, at - 20) == Some(ZIP64_LOCATOR) {
+        let start = if at >= 20 && u32_at(&t, at - 20) == Some(ZIP64_LOCATOR) {
             zip64_end_for_locator(&mut r, &t, base, at - 20)
                 .and_then(|(end, rec)| end.checked_sub(u64_at(&rec, 40)?))
         } else {
             u32_at(&t, at + 12).and_then(|s| (base + at as u64).checked_sub(u64::from(s)))
         };
-        if let Some(start) = claimed.filter(|&start| start >= lowest) {
+        if let Some(start) = start.filter(|&start| start >= lowest) {
             from = from.min(start);
         }
+        claimed.push(start);
     }
     let all = read_at(&mut r, from, (len - from) as usize)?;
-    let holding = candidates
+    // Each record that holds together, as the bytes it spans: from its
+    // central directory, through the record itself, to the end of its
+    // comment.
+    let mut holding: Vec<(Option<u64>, u64, u64)> = candidates
         .iter()
-        .filter(|&&at| rebuild_from(&all, from, (base - from) as usize + at, len).is_ok())
-        .count();
-    Ok((holding > 1).then(|| two.into()))
+        .zip(claimed)
+        .filter(|&(&at, _)| rebuild_from(&all, from, (base - from) as usize + at, len).is_ok())
+        .map(|(&at, start)| {
+            let comment = u64::from(u16_at(&t, at + 20).unwrap_or(0));
+            let record = base + at as u64;
+            (start, record, record + 22 + comment)
+        })
+        .collect();
+    if holding.len() < 2 {
+        return Ok(None);
+    }
+    // A ZIP whose last entries are stored ZIPs (a .jar, an .apk) has their
+    // end records near its own, and each holds together. One that lies
+    // wholly inside an entry's data in the index the crate read is that
+    // entry's content. The crate refuses entries that run into its central
+    // directory, so such a record lies before that directory and cannot be
+    // in its comment. Only counted when the crate's record is one of those
+    // that hold, so the entries it read are measured against a record this
+    // check accepts, and when that record is not itself in the comment of
+    // another, whose entries would then be the ones that matter.
+    let own = zip.central_directory_start();
+    let own_record = holding
+        .iter()
+        .find(|&&(start, _, _)| start == Some(own))
+        .map(|&(_, record, _)| record);
+    let in_a_comment = |at: u64| {
+        holding
+            .iter()
+            .any(|&(_, record, end)| record + 22 <= at && at < end)
+    };
+    if let Some(own_record) = own_record.filter(|&at| !in_a_comment(at)) {
+        let mut data = Vec::with_capacity(zip.len());
+        for i in 0..zip.len() {
+            let f = zip.by_index_raw(i)?;
+            let start = f.data_start().unwrap_or(f.header_start());
+            if let Some(end) = start.checked_add(f.compressed_size()) {
+                data.push(start..end);
+            }
+        }
+        holding.retain(|&(start, record, end)| {
+            record == own_record
+                || !start.is_some_and(|start| {
+                    data.iter()
+                        .any(|d| d.start <= start && end <= d.end && d.end <= own)
+                })
+        });
+    }
+    Ok((holding.len() > 1).then(|| two.into()))
 }
 
 const CDFH: u32 = 0x0201_4b50;
@@ -1270,6 +1384,7 @@ pub fn open_split(
     storage: &Arc<Storage>,
     saved: Option<Arc<Tail>>,
     password: Option<&str>,
+    names: Option<NameEncoding>,
 ) -> Result<Opened> {
     let parts = storage.parts();
     if let Some(p) = parts.iter().find(|p| p.len == 0) {
@@ -1359,7 +1474,7 @@ pub fn open_split(
     if !same {
         return Err(damaged("the zip library reads it differently"));
     }
-    listing(SPLIT, storage, zip, tail_start, password, None)
+    listing(SPLIT, storage, zip, tail_start, password, None, names)
 }
 
 /// [`rebuild_index`] for a native split ZIP. The records of the entries
@@ -1529,13 +1644,14 @@ mod tests {
         let storage = Arc::new(Storage::open(&path, false).unwrap());
         let zip = open_archive(|| storage.reader(None)).unwrap();
         let meta = zip.metadata();
-        let unit = open(&storage, None, None).unwrap().units.remove(0);
+        let unit = open(&storage, None, None, None).unwrap().units.remove(0);
         let format = Zip {
             storage,
             meta,
             passwords: Some(candidates),
             known: OnceLock::new(),
             refusal: None,
+            names: None,
         };
         (tmp, format, unit)
     }
@@ -1949,7 +2065,7 @@ mod tests {
         let path = dir.path().join("outer.zip");
         std::fs::write(&path, w.finish().unwrap().into_inner()).unwrap();
         let storage = Arc::new(Storage::open(&path, false).unwrap());
-        let opened = open(&storage, None, None).unwrap();
+        let opened = open(&storage, None, None, None).unwrap();
         assert_eq!(opened.units.len(), parts.len());
     }
 
@@ -2178,7 +2294,7 @@ mod tests {
         let path = tmp.path().join("a.zip");
         std::fs::write(&path, bytes).unwrap();
         let storage = Arc::new(Storage::open(&path, false).unwrap());
-        open(&storage, None, None)
+        open(&storage, None, None, None)
             .unwrap()
             .format
             .refuses_in_place()
@@ -2234,6 +2350,107 @@ mod tests {
         end_records(&mut zip64, true, 0, 1, cd_size, cd_offset, &comment);
         let why = in_place_refusal(&zip64).expect("ZIP64 with decoy should be refused");
         assert!(why.contains("more than one readable index"), "{why}");
+    }
+
+    /// A ZIP of stored entries named and filled as given, in that order.
+    fn stored_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in entries {
+            w.start_file(
+                *name,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )
+            .unwrap();
+            w.write_all(data).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    /// A stored ZIP as the last entry puts its end record near the
+    /// archive's own, where it holds together too. It is the entry's
+    /// data, so the archive still extracts in place, with or without a
+    /// comment of its own or of the archive.
+    #[test]
+    fn a_stored_zip_as_the_last_entry_extracts_in_place() {
+        let big = vec![0x5A; 200_000];
+        let inner = stored_zip(100);
+        let inner_commented = with_comment(stored_zip(100), b"inner comment");
+        let nested = stored_entries(&[("a.zip", &with_comment(stored_zip(50), b"x"))]);
+        for (name, data) in [
+            ("inner.zip", &inner),
+            ("lib.jar", &inner_commented),
+            ("nested.zip", &nested),
+        ] {
+            let bytes = stored_entries(&[("big.bin", &big), (name, data)]);
+            assert_eq!(in_place_refusal(&bytes), None, "{name}");
+            let bytes = with_comment(bytes, b"outer comment");
+            assert_eq!(in_place_refusal(&bytes), None, "{name} with a comment");
+        }
+        // The same with only the inner ZIP stored, so the archive's own
+        // records are the only bytes after it.
+        let bytes = stored_entries(&[("lib.jar", &inner)]);
+        assert_eq!(in_place_refusal(&bytes), None);
+    }
+
+    /// An entry's data does not excuse a whole ZIP in the comment: it lies
+    /// past the archive's central directory, so it is still counted.
+    #[test]
+    fn a_zip_in_the_comment_refuses_with_a_stored_zip_entry_too() {
+        let bytes = stored_entries(&[("big.bin", &[0x5A; 4096]), ("lib.jar", &stored_zip(100))]);
+        let bytes = with_comment(bytes, &stored_zip(100));
+        let why = in_place_refusal(&bytes).expect("in place should be refused");
+        assert!(why.contains("more than one readable index"), "{why}");
+    }
+
+    /// A second index in the comment whose one stored entry spans the real
+    /// central directory and end record, CRC included, is the record the
+    /// crate reads. The real index lies inside that entry's data, yet it is
+    /// still counted, so the archive is refused in place.
+    #[test]
+    fn an_index_in_the_comment_whose_entry_covers_the_real_one_refuses() {
+        let mut bytes = stored_entries(&[("big.bin", &[0x5A; 4096])]);
+        let real = bytes.len() - 22;
+        let cd_at = u32_at(&bytes, real + 16).unwrap() as usize;
+        let local = 30 + 7 + u16_at(&bytes, 28).unwrap() as usize;
+        let mut record = bytes[cd_at..real].to_vec();
+        assert_eq!(u32_at(&record, 0), Some(CDFH));
+        let second_cd = bytes.len();
+        let comment_len = record.len() + 22;
+        bytes[real + 20..real + 22].copy_from_slice(&(comment_len as u16).to_le_bytes());
+        let size = (second_cd - local) as u32;
+        let crc = crc32fast::hash(&bytes[local..second_cd]);
+        record[16..20].copy_from_slice(&crc.to_le_bytes());
+        record[20..24].copy_from_slice(&size.to_le_bytes());
+        record[24..28].copy_from_slice(&size.to_le_bytes());
+        let mut end = EOCD.to_le_bytes().to_vec();
+        end.extend_from_slice(&[0; 4]);
+        end.extend_from_slice(&1u16.to_le_bytes());
+        end.extend_from_slice(&1u16.to_le_bytes());
+        end.extend_from_slice(&(record.len() as u32).to_le_bytes());
+        end.extend_from_slice(&(second_cd as u32).to_le_bytes());
+        end.extend_from_slice(&0u16.to_le_bytes());
+        bytes.extend_from_slice(&record);
+        bytes.extend_from_slice(&end);
+
+        let mut z = ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+        assert_eq!(z.central_directory_start(), second_cd as u64);
+        let mut read = Vec::new();
+        z.by_index(0).unwrap().read_to_end(&mut read).unwrap();
+        assert_eq!(read, bytes[local..second_cd]);
+
+        let why = in_place_refusal(&bytes).expect("in place should be refused");
+        assert!(why.contains("more than one readable index"), "{why}");
+    }
+
+    /// The inner ZIP's record names one part, so a split set whose last
+    /// entry is a stored ZIP reads through its own record alone.
+    #[test]
+    fn a_split_set_with_a_stored_zip_as_the_last_entry_parses() {
+        let zip = stored_entries(&[("big.bin", &[0x5A; 20_000]), ("lib.jar", &stored_zip(100))]);
+        let (joined, parts) = split_set(&zip, 7_000, false);
+        assert!(parts.len() > 2);
+        let index = parse_split(&mut read_joined(&joined), 0, &parts).unwrap();
+        assert_eq!(index.entries.len(), 2);
     }
 
     /// With no second record to contradict it, an empty index still

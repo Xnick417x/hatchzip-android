@@ -18,6 +18,7 @@ use cli::{
     Cli, Command, EXIT_DAMAGED, EXIT_FAILURE, EXIT_NO_SPACE, EXIT_PASSWORD, EXIT_PAUSED,
     EXIT_SKIPPED, Replace, Secret, Space, Target,
 };
+use hatchzip_core::archive::names::NameEncoding;
 use hatchzip_core::archive::storage::{Reads, Storage};
 use hatchzip_core::archive::{
     BlockRestarts, Damaged, Kind, PasswordNeeded, Restarts, WrongPassword,
@@ -27,7 +28,7 @@ use hatchzip_core::human;
 use hatchzip_core::journal::{DamagedEntry, Journal, Paths};
 use hatchzip_core::pack;
 use hatchzip_core::session::{self, State, display_name, locate};
-use hatchzip_core::sha256::Sha256Sum;
+use hatchzip_core::sha256::{ChecksumFile, Sha256Sum};
 
 const ERROR: Style = AnsiColor::Red.on_default().bold();
 const GOOD: Style = AnsiColor::Green.on_default().bold();
@@ -49,11 +50,31 @@ macro_rules! say {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     QUIET.store(cli.quiet, Ordering::Relaxed);
+    name_state_dir();
     let code = match run(cli.command) {
         Ok(code) => code,
         Err(e) => fail(&e),
     };
     ExitCode::from(code)
+}
+
+/// Names a folder for extraction and pack records where the system has
+/// none, as on Android, where the core leaves that to the app. A shell
+/// there (Termux) has a home folder, so the command keeps its records
+/// where it would on Linux: `$XDG_STATE_HOME/hatchzip`, defaulting to
+/// `~/.local/state/hatchzip`.
+fn name_state_dir() {
+    if session::has_state_dir() {
+        return;
+    }
+    let absolute = |name| {
+        let path = PathBuf::from(std::env::var_os(name)?);
+        path.is_absolute().then_some(path)
+    };
+    let base = absolute("XDG_STATE_HOME").or_else(|| Some(absolute("HOME")?.join(".local/state")));
+    if let Some(base) = base {
+        session::set_state_dir(base.join("hatchzip"));
+    }
 }
 
 /// Prints an error and returns the exit status it calls for.
@@ -153,6 +174,7 @@ fn open(
         only,
         writable,
         secret.password.clone(),
+        secret.name_encoding,
         &reads,
         |wrong| {
             // The bar would draw over the prompt.
@@ -277,12 +299,14 @@ fn run(mut command: Command) -> Result<u8> {
             replace,
             verify_first,
             sha256,
+            no_checksum_file,
             space,
             yes,
             nested,
             only,
             skip_damaged,
             salvage,
+            wait_for_space,
         } => {
             if salvage {
                 let archives = distinct(&target.archives)?;
@@ -300,11 +324,13 @@ fn run(mut command: Command) -> Result<u8> {
                 skip_existing: replace.skip_existing,
                 verify_first,
                 sha256,
+                no_checksum_file,
                 keep_free: space.keep_free,
                 yes,
                 several: false,
                 nested,
                 skip_damaged,
+                wait_for_space,
             };
             extract_all(target, opts)
         }
@@ -478,8 +504,23 @@ fn report(
     keep_free: u64,
     keep: bool,
 ) -> Result<bool> {
+    report_short(job, out, journal, keep_free, keep).map(|(fits, _)| fits)
+}
+
+/// [`report`], also giving how many bytes more the plan needs (0 if it fits).
+fn report_short(
+    job: &Job,
+    out: &Path,
+    journal: Option<&Journal>,
+    keep_free: u64,
+    keep: bool,
+) -> Result<(bool, u64)> {
     let plan = session::plan(job, out, journal.is_some(), keep_free, keep)?;
     let left = job.remaining_size();
+    let more = plan
+        .needed
+        .saturating_add(plan.keep_free)
+        .saturating_sub(plan.free);
 
     say!(
         "{BOLD}{}{BOLD:#}  {} {}, {} uncompressed in {}",
@@ -496,6 +537,7 @@ fn report(
             human(j.total_size)
         );
     }
+    say_names(job);
     say!("  available                    {}", human(plan.free));
     if plan.keep_archive {
         say!(
@@ -535,11 +577,7 @@ fn report(
             );
         }
     } else {
-        let short = human(
-            plan.needed
-                .saturating_add(plan.keep_free)
-                .saturating_sub(plan.free),
-        );
+        let short = human(more);
         println!(
             "{ERROR}Insufficient disk space:{ERROR:#} {short} more is required. Free up space or lower --keep-free."
         );
@@ -557,7 +595,7 @@ fn report(
             );
         }
     }
-    Ok(plan.fits)
+    Ok((plan.fits, more))
 }
 
 fn check_all(target: Target, keep: bool, replace: Replace, space: Space) -> Result<u8> {
@@ -957,6 +995,14 @@ fn check(
     Ok(if fits { 0 } else { EXIT_NO_SPACE })
 }
 
+/// What names the archive does not mark as UTF-8 are read as, when that is
+/// not CP437, what every ZIP tool reads them as without being told.
+fn say_names(job: &Job) {
+    if let Some(names) = job.name_encoding().filter(|&n| n != NameEncoding::Cp437) {
+        say!("  names                        {names}");
+    }
+}
+
 /// On a partially extracted archive: how many entries an earlier run went
 /// past as damaged. The run that completes the extraction lists them.
 fn say_damaged_so_far(journal: &Journal) {
@@ -1018,6 +1064,9 @@ fn list(archive: &Path, secret: Secret) -> Result<u8> {
         human(job.storage.original_len()),
         job.format_name
     );
+    if let Some(names) = job.name_encoding().filter(|&n| n != NameEncoding::Cp437) {
+        say!("{DIM}names read as {names}{DIM:#}");
+    }
     Ok(0)
 }
 
@@ -1175,13 +1224,53 @@ fn check_sha256(storage: &Storage, expected: &Sha256Sum) -> Result<()> {
     result
 }
 
+/// The same check against a checksum file found next to the archive. Says
+/// which file before the read starts, since nobody asked for it, and gives
+/// back what matched.
+fn check_checksum_file(storage: &Storage, file: &ChecksumFile) -> Result<String> {
+    let name = file.path().file_name().unwrap_or_default();
+    let name = name.to_string_lossy();
+    say!("Found {name}: checking the archive against it (--no-checksum-file skips this).");
+    let reads = storage.reads();
+    reads.reset();
+    let reading = Reading::show(&reads);
+    let result = file.check(storage, &|| STOP.load(Ordering::Relaxed));
+    reading.finish();
+    // The file was not asked for, and may be stale or for another download.
+    if let Err(e) = &result
+        && !STOP.load(Ordering::Relaxed)
+    {
+        bail!("{e:#}. If {name} is not for this archive, --no-checksum-file skips it");
+    }
+    result?;
+    Ok(match file.whole() {
+        Some(sum) => format!("the archive is {sum}, as {name} lists it."),
+        None => format!(
+            "{} of {} volumes checked against {name}.",
+            file.volumes(),
+            storage.parts().len()
+        ),
+    })
+}
+
 /// A resumed extraction has cut the archive already, so no hash of the
-/// original can match it any more.
-fn skip_sha256_note(opts: &Options) {
+/// original can match it any more. `storage` is what is left of it.
+fn skip_sha256_note(opts: &Options, storage: Option<&Storage>) {
     if opts.sha256.is_some() {
         say!(
             "Skipping --sha256: this extraction was started already, so the archive is no longer \
              as it was."
+        );
+    } else if !opts.no_checksum_file
+        && let Some(file) = storage.and_then(session::find_checksum_file)
+    {
+        say!(
+            "Skipping the check against {}: this extraction was started already, so the archive \
+             is no longer as it was.",
+            file.path()
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
         );
     }
 }
@@ -1844,6 +1933,102 @@ enum Ended {
     },
     /// Stopped with the given status; `saved` if a journal holds progress.
     Stopped { code: u8, saved: bool },
+    /// Stopped for want of disk space, with progress saved, and `--wait-for-space`
+    /// may wait for it. `more` is how much is missing, if known. Only
+    /// [`extract_waiting`] sees this: it turns it into `Stopped` when it
+    /// does not wait.
+    Full {
+        code: u8,
+        more: Option<u64>,
+        output: PathBuf,
+    },
+}
+
+/// How often free space is looked at while waiting for it.
+const WAIT_POLL: Duration = Duration::from_secs(5);
+
+/// How much more than at the stop to wait for when it did not say how much
+/// it was short.
+const WAIT_UNKNOWN: u64 = 64 << 20;
+
+/// [`extract`], and with `--wait-for-space` a loop around it: when it stops
+/// for want of space, wait until that much is free (Ctrl+C or the time limit
+/// end it, with the progress saved, as if the option was not given) and run
+/// it again, which resumes from the journal as running the command would.
+fn extract_waiting(
+    archive: &Path,
+    output: Option<PathBuf>,
+    secret: Secret,
+    opts: &Options,
+) -> Result<Ended> {
+    // Debug builds let a test poll fast.
+    let poll = std::env::var("HATCHZIP_WAIT_POLL_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|_| cfg!(debug_assertions))
+        .map_or(WAIT_POLL, Duration::from_millis);
+    loop {
+        let (code, more, out) = match extract(archive, output.clone(), secret.clone(), opts)? {
+            Ended::Full { code, more, output } => (code, more, output),
+            ended => return Ok(ended),
+        };
+        let stopped = Ended::Stopped { code, saved: true };
+        let Some(limit) = opts.wait_for_space else {
+            return Ok(stopped);
+        };
+        let free = session::free_space(&out)?;
+        let want = free.saturating_add(more.unwrap_or(WAIT_UNKNOWN));
+        // The limit is for this wait, not for the run: a long extraction
+        // before the disk filled must not use it up.
+        let started = Instant::now();
+        match more {
+            Some(more) => eprintln!(
+                "Waiting for {} more free space on the destination (Ctrl+C to stop; the run \
+                 can be resumed). Giving up in {}.",
+                human(more),
+                wait_time(limit)
+            ),
+            None => eprintln!(
+                "Waiting for more free space on the destination (Ctrl+C to stop; the run can be \
+                 resumed). Giving up in {}.",
+                wait_time(limit)
+            ),
+        }
+        loop {
+            let slept = Instant::now();
+            while slept.elapsed() < poll {
+                if STOP.load(Ordering::Relaxed) {
+                    if !opts.several {
+                        say!("Extraction paused. Run the same command to resume.");
+                    }
+                    return Ok(Ended::Stopped {
+                        code: EXIT_PAUSED,
+                        saved: true,
+                    });
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if session::free_space(&out)? >= want {
+                break;
+            }
+            if started.elapsed() >= limit {
+                eprintln!(
+                    "Gave up waiting for space. Progress is saved. Run the same command to resume."
+                );
+                return Ok(stopped);
+            }
+        }
+        say!("Enough space is free again. Resuming.");
+    }
+}
+
+fn wait_time(d: Duration) -> String {
+    let s = d.as_secs();
+    match s {
+        0..=119 => format!("{s} s"),
+        120..=7199 => format!("{} min", s / 60),
+        _ => format!("{} h {} min", s / 3600, s % 3600 / 60),
+    }
 }
 
 #[derive(Clone)]
@@ -1858,6 +2043,8 @@ struct Options {
     verify_first: bool,
     /// The SHA-256 the archive has to have before anything is modified.
     sha256: Option<Sha256Sum>,
+    /// Checksum files next to the archive are not looked for.
+    no_checksum_file: bool,
     keep_free: u64,
     yes: bool,
     /// Several archives: the summary says how to continue, not each one.
@@ -1866,6 +2053,8 @@ struct Options {
     nested: bool,
     /// Save what decodes of a damaged entry as `NAME.damaged` and go on.
     skip_damaged: bool,
+    /// Wait this long for space when the disk fills during a run.
+    wait_for_space: Option<Duration>,
 }
 
 fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
@@ -1924,13 +2113,14 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
                 archive.display()
             );
         }
-        let ended = match extract(archive, target.output.clone(), target.secret.clone(), &opts) {
-            Ok(e) => e,
-            Err(e) => Ended::Stopped {
-                code: fail(&e),
-                saved: locate(archive).is_ok_and(|(_, p)| p.exists()),
-            },
-        };
+        let ended =
+            match extract_waiting(archive, target.output.clone(), target.secret.clone(), &opts) {
+                Ok(e) => e,
+                Err(e) => Ended::Stopped {
+                    code: fail(&e),
+                    saved: locate(archive).is_ok_and(|(_, p)| p.exists()),
+                },
+            };
         match ended {
             Ended::Extracted {
                 output,
@@ -1950,6 +2140,7 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
                 }
                 return Ok(code);
             }
+            Ended::Full { .. } => unreachable!("extract_waiting turns a full stop into Stopped"),
         }
     }
     if opts.nested {
@@ -2014,18 +2205,22 @@ fn extract_all(target: Target, mut opts: Options) -> Result<u8> {
                         archive.display()
                     );
                 }
-                let ended = match extract(archive, None, target.secret.clone(), &nested_opts) {
-                    Ok(e) => e,
-                    Err(e) => Ended::Stopped {
-                        code: fail(&e),
-                        saved: locate(archive).is_ok_and(|(_, p)| p.exists()),
-                    },
-                };
+                let ended =
+                    match extract_waiting(archive, None, target.secret.clone(), &nested_opts) {
+                        Ok(e) => e,
+                        Err(e) => Ended::Stopped {
+                            code: fail(&e),
+                            saved: locate(archive).is_ok_and(|(_, p)| p.exists()),
+                        },
+                    };
                 match ended {
                     Ended::Extracted { .. } => nested_done += 1,
                     Ended::Stopped { code, saved } => {
                         nested_summary(&nested, nested_done, code, saved);
                         return Ok(code);
+                    }
+                    Ended::Full { .. } => {
+                        unreachable!("extract_waiting turns a full stop into Stopped")
                     }
                 }
             }
@@ -2170,7 +2365,7 @@ fn extract(
     let mut kept: Vec<PathBuf> = Vec::new();
     let (job, journal) = match state {
         State::Orphan(mut journal) => {
-            skip_sha256_note(opts);
+            skip_sha256_note(opts, None);
             let done = engine::finish_orphaned(&mut journal, &paths)?;
             if let Some(warning) = &done.warning {
                 eprintln!("warning: {warning}");
@@ -2199,7 +2394,7 @@ fn extract(
             });
         }
         State::Resume(mut job, mut journal) => {
-            skip_sha256_note(opts);
+            skip_sha256_note(opts, Some(&job.storage));
             let keep = session::keeps_archive(&journal, opts.keep)?;
             if journal.only.is_some() && opts.only.is_none() {
                 say!(
@@ -2209,10 +2404,13 @@ fn extract(
             } else if keep && !opts.keep {
                 say!("This extraction was started with --keep-archive; the archive is kept.");
             }
-            if !report(&job, &journal.output, Some(&journal), keep_free, keep)? {
-                return Ok(Ended::Stopped {
+            let (fits, short) =
+                report_short(&job, &journal.output, Some(&journal), keep_free, keep)?;
+            if !fits {
+                return Ok(Ended::Full {
                     code: EXIT_NO_SPACE,
-                    saved: true,
+                    more: Some(short),
+                    output: journal.output,
                 });
             }
             if opts.skip_damaged {
@@ -2270,21 +2468,33 @@ fn extract(
                     existing_files(found.len())
                 );
             }
-            if let Some(expected) = &opts.sha256 {
-                match check_sha256(&job.storage, expected) {
-                    Ok(()) => say!("{GOOD}SHA-256 matches:{GOOD:#} the archive is {expected}."),
-                    Err(e) => {
-                        eprintln!("{ERROR}error:{ERROR:#} {e:#}");
-                        return Ok(Ended::Stopped {
-                            code: if STOP.load(Ordering::Relaxed) {
-                                EXIT_PAUSED
-                            } else {
-                                EXIT_DAMAGED
-                            },
-                            saved: false,
-                        });
-                    }
+            // A hash that was typed wins over a file that happens to be
+            // there. Either can only stop the run here.
+            let hashed = if let Some(expected) = &opts.sha256 {
+                Some(
+                    check_sha256(&job.storage, expected)
+                        .map(|()| format!("the archive is {expected}.")),
+                )
+            } else if opts.no_checksum_file {
+                None
+            } else {
+                session::find_checksum_file(&job.storage)
+                    .map(|file| check_checksum_file(&job.storage, &file))
+            };
+            match hashed {
+                Some(Ok(what)) => say!("{GOOD}SHA-256 matches:{GOOD:#} {what}"),
+                Some(Err(e)) => {
+                    eprintln!("{ERROR}error:{ERROR:#} {e:#}");
+                    return Ok(Ended::Stopped {
+                        code: if STOP.load(Ordering::Relaxed) {
+                            EXIT_PAUSED
+                        } else {
+                            EXIT_DAMAGED
+                        },
+                        saved: false,
+                    });
                 }
+                None => {}
             }
             if opts.verify_first
                 && let Err(e) = verify(&job, opts.skip_damaged)
@@ -2441,6 +2651,13 @@ fn extract(
             // A file whose password differs from the one proven at the
             // start, possible in RAR 4, is still a password problem.
             let wrong = e.chain().any(|c| c.is::<WrongPassword>());
+            if let Some(more) = engine::no_room(&e) {
+                return Ok(Ended::Full {
+                    code: EXIT_FAILURE,
+                    more,
+                    output,
+                });
+            }
             Ok(Ended::Stopped {
                 code: if wrong { EXIT_PASSWORD } else { EXIT_FAILURE },
                 saved: true,

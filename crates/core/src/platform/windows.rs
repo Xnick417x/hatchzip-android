@@ -64,6 +64,15 @@ pub fn read_back_open(path: &Path) -> io::Result<File> {
     })
 }
 
+/// Opens a finished file by its name to flush it, tried again the same way
+/// while another program has it open without sharing: a scanner or an
+/// indexer often opens a file the moment it is renamed.
+pub fn flush_open(path: &Path) -> io::Result<File> {
+    super::retry_held(is_held, std::thread::sleep, || {
+        open_existing_no_follow(path).map_err(noting_delete)
+    })
+}
+
 /// One read of a file opened by [`read_back_open`], tried again the same
 /// way while another program holds a lock on the bytes. A read that failed
 /// has not moved the position.
@@ -98,13 +107,14 @@ pub fn unlock_file(_path: &Path) -> io::Result<()> {
 /// Opens the archive for writing so that nobody else can write to it. A
 /// byte-range lock would be mandatory here and block our own readers, so the
 /// share mode does the job instead: other handles may read, never write.
-pub fn open_exclusive(path: &Path) -> io::Result<File> {
+pub fn open_exclusive(path: &Path) -> io::Result<super::Exclusive> {
     use std::os::windows::fs::OpenOptionsExt;
     fs::OpenOptions::new()
         .read(true)
         .write(true)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE)
         .open(path)
+        .map(super::Exclusive::from)
         .map_err(|e| match e.raw_os_error() {
             Some(ERROR_SHARING_VIOLATION) => io::ErrorKind::WouldBlock.into(),
             _ => e,
@@ -350,6 +360,10 @@ pub fn others_can_read(_meta: &fs::Metadata) -> bool {
 /// Extraction writes a link back as a small text file here (see
 /// [`create_symlink`]), so a link packed and removed would not come back.
 pub const LINKS_COME_BACK: bool = false;
+
+/// A link is written as a small text file here, so an archive with links
+/// extracts.
+pub const SYMLINKS: bool = true;
 
 const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
@@ -778,8 +792,18 @@ pub fn path_len(path: &Path) -> usize {
 /// `FlushFileBuffers` per file is the only durable flush Windows offers.
 pub const SYNC_EACH_FILE: bool = true;
 
-/// Nothing to do: [`SYNC_EACH_FILE`] flushes every file, and
-/// [`rename_flushed`] flushes the new name of every rename.
+/// A batch's finished files are flushed together at its commit, on many
+/// threads, instead of one at a time as each is finished. Formats decoded
+/// on one thread (a compressed tar, a solid 7z block, RAR) otherwise wait
+/// for every `FlushFileBuffers` in turn: 30,000 files of 1 to 4 KB from a
+/// `.tar.gz` took 101 seconds that way and 43 flushed together, on an NVMe
+/// SSD. The flush reopens each file by its final name, which also flushes
+/// that name.
+pub const DEFER_FILE_SYNC: bool = true;
+
+/// Nothing to do: every file is flushed, by [`super::flush_files`] or as
+/// it is finished, and [`rename_flushed`] flushes the new name of every
+/// other rename.
 pub fn sync_batch(_output: &Path) -> io::Result<()> {
     Ok(())
 }
@@ -790,6 +814,19 @@ pub fn sync_batch(_output: &Path) -> io::Result<()> {
 /// entry that cannot be opened for writing.
 pub fn sync_dir(_dir: &Path) -> io::Result<()> {
     Ok(())
+}
+
+/// Flushes a file a batch has finished writing: `FlushFileBuffers`, after
+/// which it is durable. With [`DEFER_FILE_SYNC`] the engine flushes files
+/// at the commit instead and does not call this.
+pub fn stage_file(file: &File, _out: &Path) -> io::Result<()> {
+    file.sync_all()
+}
+
+/// Nothing to do for a folder that holds new names of a batch; see
+/// [`sync_dir`].
+pub fn stage_dir(dir: &Path, _out: &Path) -> io::Result<()> {
+    sync_dir(dir)
 }
 
 /// Flushes the entry `path` names, which commits a rename's new name to the
@@ -844,6 +881,43 @@ pub fn set_len_now(file: &File, len: u64) -> io::Result<()> {
         return Err(e);
     }
     f.seek(SeekFrom::Start(at))?;
+    Ok(())
+}
+
+/// Reads at `offset`. `seek_read` also moves the handle's position, which
+/// is why the archive's handle is taken alone for [`set_len_now`].
+pub fn read_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
+    std::os::windows::fs::FileExt::seek_read(file, buf, offset)
+}
+
+pub fn read_exact_at(file: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
+    while !buf.is_empty() {
+        match read_at(file, buf, offset) {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => {
+                buf = &mut std::mem::take(&mut buf)[n..];
+                offset += n as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+pub fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
+    use std::os::windows::fs::FileExt;
+    while !buf.is_empty() {
+        match file.seek_write(buf, offset) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => {
+                buf = &buf[n..];
+                offset += n as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
     Ok(())
 }
 
@@ -1692,6 +1766,47 @@ mod tests {
         assert_eq!(super::unread_cause(&e), crate::platform::Unread::Held);
         drop(held);
         assert!(super::read_back_open(&path).is_ok());
+    }
+
+    /// A finished file another program opened without sharing it is
+    /// flushed once that program lets go, and one that stays held fails the
+    /// flush as held after the same waits, with every other file flushed.
+    #[test]
+    fn a_held_file_is_waited_for_before_its_flush() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+        let tmp = tempfile::tempdir().unwrap();
+        let files: Vec<_> = (0..3)
+            .map(|i| tmp.path().join(format!("{i}.bin")))
+            .collect();
+        for f in &files {
+            fs::write(f, b"data").unwrap();
+        }
+        let hold = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&files[1])
+                .unwrap()
+        };
+
+        let held = hold();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(held);
+        });
+        crate::platform::flush_files(&files).unwrap();
+        release.join().unwrap();
+
+        let held = hold();
+        let started = Instant::now();
+        let (i, e) = crate::platform::flush_files(&files).unwrap_err();
+        assert!(started.elapsed() >= Duration::from_millis(2000));
+        assert_eq!(i, 1);
+        assert_eq!(e.raw_os_error(), Some(super::ERROR_SHARING_VIOLATION));
+        assert_eq!(super::unread_cause(&e), crate::platform::Unread::Held);
+        drop(held);
+        crate::platform::flush_files(&files).unwrap();
     }
 
     /// The same for bytes another handle has locked, which fail the read

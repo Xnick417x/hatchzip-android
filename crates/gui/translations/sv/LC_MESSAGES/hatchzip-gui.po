@@ -58,11 +58,11 @@ msgstr "Licensierat under MIT eller Apache-2.0"
 msgid "Drop the archive to open it"
 msgstr "Släpp arkivet här för att öppna det"
 
-msgid "No archive open"
-msgstr "Inget arkiv är öppet"
+msgid "Drop an archive here"
+msgstr "Släpp ett arkiv här"
 
-msgid "The archive is removed progressively during extraction, so only the space for the extracted files is required."
-msgstr "Arkivet tas bort stegvis under uppackningen, så det behövs bara ledigt utrymme för de uppackade filerna."
+msgid "HatchZip deletes the archive as it extracts, so you only need space for the files."
+msgstr "HatchZip tar bort arkivet medan det packas upp, så det behövs bara ledigt utrymme för filerna."
 
 msgid "Open archive…"
 msgstr "Öppna arkiv…"
@@ -88,8 +88,8 @@ msgstr "Utrymme i reserv"
 msgid "GB. Enter a number, such as 2 or 0.5."
 msgstr "GB. Ange ett tal, till exempel 2 eller 0,5."
 
-msgid "The archive is removed progressively during extraction. An interrupted extraction can be resumed."
-msgstr "Arkivet tas bort stegvis under uppackningen. Du kan återuppta uppackningen om den avbryts."
+msgid "The archive is deleted as files are extracted. An interrupted extraction can be resumed, and the archive can often be restored."
+msgstr "Arkivet tas bort medan filerna packas upp. Du kan återuppta uppackningen om den avbryts, och ofta kan arkivet återställas."
 
 msgid "The archive is kept unchanged, so space is required for all extracted files. An interrupted extraction can be resumed."
 msgstr "Arkivet behålls oförändrat, så det behövs ledigt utrymme för alla uppackade filer. Du kan återuppta uppackningen om den avbryts."
@@ -455,8 +455,8 @@ msgstr "Avancerat"
 msgid "Appearance"
 msgstr "Utseende"
 
-msgid "System follows the light or dark setting of the operating system."
-msgstr "Välj System om HatchZip ska följa operativsystemets inställning för ljust eller mörkt läge."
+msgid "Follows the light or dark setting of the operating system."
+msgstr "Följer operativsystemets inställning för ljust eller mörkt läge."
 
 msgid "System"
 msgstr "System"
@@ -622,10 +622,10 @@ msgstr "Du kan dra ut högst {} åt gången. Använd ”Packa upp markerade…�
 msgid "Entries dragged out of the archive are still being extracted. Try again when they are done."
 msgstr "Poster som du har dragit ut ur arkivet håller på att packas upp. Försök igen när de är klara."
 
-msgid "macOS adds these turned off. Turn them on once: right-click an archive in Finder, choose Quick Actions, then Customise…, and tick the HatchZip actions."
+msgid "macOS adds these turned off. Turn them on once: right-click an archive in Finder, choose Quick Actions, then Customize…, and tick the HatchZip actions."
 msgstr "I macOS är åtgärderna avstängda när de läggs till. Högerklicka på ett arkiv i Finder, välj Snabbåtgärder och sedan Anpassa… och markera åtgärderna för HatchZip. Det behöver du bara göra en gång."
 
-msgid "To see them, tick them once under Quick Actions, Customise… in Finder."
+msgid "To see them, tick them once under Quick Actions, Customize… in Finder."
 msgstr "Välj Snabbåtgärder och sedan Anpassa… i Finder. Markera HatchZip-åtgärderna för att visa dem. Det behöver du bara göra en gång."
 
 #: ui/messages.slint
@@ -634,3 +634,41 @@ msgstr "Välj RAR-volym {}"
 
 msgid "RAR volume {} is still missing. Reopen the archive to try again."
 msgstr "RAR-volymen {} saknas fortfarande. Öppna arkivet igen för att försöka på nytt."
+
+msgid "Extraction complete except for the damaged entries."
+msgstr "Uppackningen är klar, förutom de skadade posterna."
+
+msgid "1 entry is damaged in the archive and was not extracted whole."
+msgid_plural "{} entries are damaged in the archive and were not extracted whole."
+msgstr[0] "1 post är skadad i arkivet och packades inte upp helt."
+msgstr[1] "{} poster är skadade i arkivet och packades inte upp helt."
+
+msgid "This list is saved in {}."
+msgstr "Listan sparas i {}."
+
+msgid "An entry in the archive is damaged: its data does not decode. HatchZip can go past damaged entries. What decodes of each is saved as a file with .damaged added to its name, and the other entries are extracted as usual. The archive is kept, so nothing is lost."
+msgstr "En post i arkivet är skadad: dess data går inte att avkoda. HatchZip kan gå vidare förbi skadade poster. Det som går att avkoda av varje post sparas under postens namn med .damaged tillagt, och övriga poster packas upp som vanligt. Arkivet behålls, så ingenting går förlorat."
+
+msgid "An entry in the archive is damaged: its data does not decode. HatchZip can go past damaged entries. What decodes of each is saved as a file with .damaged added to its name, and the other entries are extracted as usual. Their data is then removed from the archive with the rest, so no other program can try to read it again. In a solid block, the files after data that cannot be decoded are lost with nothing saved."
+msgstr "En post i arkivet är skadad: dess data går inte att avkoda. HatchZip kan gå vidare förbi skadade poster. Det som går att avkoda av varje post sparas under postens namn med .damaged tillagt, och övriga poster packas upp som vanligt. Därefter tas de skadade posternas data bort ur arkivet tillsammans med resten, så inget annat program kan försöka läsa dem igen. I ett sammanhängande block går filerna efter data som inte kan avkodas förlorade utan att något sparas."
+
+msgid "{}: nothing could be decoded, so nothing was saved."
+msgstr "{}: inget gick att avkoda, så ingenting sparades."
+
+msgid "{}: lost with nothing saved, since it follows a damaged entry in the same solid block."
+msgstr "{}: förlorad utan att något sparades, eftersom den kommer efter en skadad post i samma sammanhängande block."
+
+msgid "{}: {} saved as {}, but its data does not match its checksum, so part of it is wrong."
+msgstr "{}: {} sparades som {}, men dess data stämmer inte med kontrollsumman, så en del av den är felaktig."
+
+msgid "{}: {} of {} saved as {}, where its data stopped decoding."
+msgstr "{}: {} av {} sparades som {}, där dess data slutade gå att avkoda."
+
+msgid "{}: {} saved as {}, but its data did not decode cleanly to the end."
+msgstr "{}: {} sparades som {}, men dess data avkodades inte felfritt ända till slutet."
+
+msgid "Remove their data and continue"
+msgstr "Ta bort deras data och fortsätt"
+
+msgid "Continue past damaged entries"
+msgstr "Fortsätt förbi skadade poster"

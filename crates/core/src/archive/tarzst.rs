@@ -346,8 +346,7 @@ impl Solid {
 /// Whether the zstd stream opens with a tar header, reading only as far as
 /// the first one. Used to tell a plain `.zst` of one file from a compressed
 /// tar before either is offered.
-pub(crate) fn holds_tar(storage: &Storage) -> Result<bool> {
-    let storage = Arc::new(Storage::open(storage.primary(), false)?);
+pub(crate) fn holds_tar(storage: &Arc<Storage>) -> Result<bool> {
     let solid = Solid::new(storage.clone(), None)?;
     let mut feed = ZstdFeed::new(storage.clone(), solid.frames.clone(), 0, 0);
     let mut first = [0u8; 512];
@@ -1110,7 +1109,7 @@ mod tests {
     #[test]
     fn a_bare_zstd_file_is_not_an_archive() {
         let (_dir, storage) = storage_of("notar", "notar.zst");
-        let err = match super::super::open(&storage, None, None) {
+        let err = match super::super::open(&storage, None, None, None) {
             Ok(_) => panic!("a plain zstd file opened as an archive"),
             Err(e) => format!("{e:#}"),
         };

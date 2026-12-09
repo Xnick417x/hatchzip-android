@@ -101,6 +101,8 @@ Ticked when it is merged and tested, not when it is started.
 ## Formats
 
 - [x] ZIP, ZIP64, self-extracting `.exe` ZIPs
+- [x] ZIP names without the UTF-8 flag in CP932, GBK, Big5, EUC-KR or CP866, detected per archive, CP437 when unsure, `--name-encoding` to choose; recorded in the journal (version 14) so a resume reads them the same way
+- [ ] The app: show the encoding ZIP names were read as in the contents view, and let it be changed
 - [x] 7z, freed one solid block at a time
 - [x] Uncompressed tar, including long names, symlinks and hard links
 - [x] Split archives (`.001`, `.002`, ...), volumes deleted as they empty
@@ -119,7 +121,7 @@ Ticked when it is merged and tested, not when it is started.
 - [x] Password-protected ZIP (ZipCrypto, AES) and 7z (AES, encrypted headers too), proven before anything is deleted, never saved (CLI; tested including a real `zip -P` archive through a terminal prompt)
 - [x] Codec tests with archives from 7-Zip 25.01: Deflate64, bzip2, LZMA, PPMd in ZIP; LZMA, BCJ+LZMA2, bzip2, Deflate, PPMd in 7z
 - [x] Archives over 4 GiB: entries past the 4 GiB mark, crashed and resumed there (sparse test archive, Linux and macOS)
-- [ ] Tests for XZ in ZIP and Zstandard in 7z (7-Zip itself can't write those)
+- [x] Tests for XZ in ZIP and Zstandard in 7z (7-Zip 25.01 can't write those): fixtures from 7-Zip 26.05 and py7zr, and archives the tests write themselves with several entries and blocks, extracted in place, with `--keep-archive` and across a crash
 
 ## Website
 
@@ -130,10 +132,13 @@ Ticked when it is merged and tested, not when it is started.
 
 ## Safety and polish
 
-- [ ] `--skip-damaged`: save what can be saved as `name.damaged` and keep going
-- [ ] Read each file back before cutting its bytes from the archive, to catch antivirus quarantine and bad writes
+- [x] `--skip-damaged`: save what can be saved as `name.damaged` and keep going: ZIP entries stored or deflated (streamed ones too) and 7z, where a solid block goes on past a file that only fails its checksum and loses what follows a decoder failure; refused for compressed tar, RAR, encrypted archives and with `--replace`; journal version 10, exit status 6, a list left in the output folder, `damaged_entries` in `check --json`
+- [ ] Have the second decoding of a damaged entry bypass the system's cache (`F_NOCACHE` with an invalidated mapping on macOS, `posix_fadvise` or `O_DIRECT` on Linux, `FILE_FLAG_NO_BUFFERING` on Windows), so a misread the cache holds is told from damage
+- [x] Show a `--skip-damaged` extraction in the app with its list, in every language, so it can be completed there: a run that stops at a damaged entry offers to go past it (confirmed first when the archive is removed as it is extracted), and the finished run lists the entries and where the list is saved; "Restore archive" for such an extraction is still refused in the app
+- [ ] `--skip-damaged` for RAR (UnRAR reports damaged data apart from a failed read) and for encrypted RAR 5, whose headers prove the password for every file
+- [x] Read each file back before cutting its bytes from the archive, to catch antivirus quarantine and bad writes: by path, against a CRC-32 of what was written, at every commit and every resume point of a streamed file ([How it works](docs/how-it-works.md#reading-files-back))
 - [x] Windows: reserved names (`CON`, `NUL`, ...), trailing dots and spaces, and forbidden characters are refused before anything is touched
 - [x] Paths over 260 characters extract and resume (test runs on Windows CI too)
 - [x] Refuse links where other entries need a folder or that others would be written through (#10), and duplicate ZIP names (#11), before anything is touched; a run already stuck making its links says which and why, and finishes once the way is clear
 - [ ] Benchmarks on more hardware, including a hard drive and a USB stick
-- [ ] macOS CI flake: once in a few runs, `archives_from_tar_gzip_and_pigz_extract_and_resume` finds nothing freed after a punch on a fresh `tar -czf` archive (passes on rerun). Find whether `F_PUNCHHOLE` refused (which silently turns freeing off for the rest of the run) or APFS reported the space late, and log it either way
+- [x] macOS CI flake: once in a few runs, `archives_from_tar_gzip_and_pigz_extract_and_resume` found nothing freed after a punch on a fresh `tar -czf` archive. Neither a refusal nor space reported late: macOS `tar` often leaves blocks allocated past the end of the archive it writes, so the test measures against what the archive occupied before the run. Debug builds log the punch probe's verdict and the error of every `F_PUNCHHOLE` that is refused

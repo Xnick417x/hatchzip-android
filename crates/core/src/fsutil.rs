@@ -17,6 +17,15 @@ pub fn available_space(path: &Path) -> Result<u64> {
     {
         return Ok(free);
     }
+    // The same, read from a file each time, so a test can free space while
+    // a run waits for it.
+    if cfg!(debug_assertions)
+        && let Some(free) = std::env::var_os("HATCHZIP_FREE_FILE")
+            .and_then(|p| fs::read_to_string(p).ok())
+            .and_then(|v| v.trim().parse().ok())
+    {
+        return Ok(free);
+    }
     let probe = existing_ancestor(path);
     platform::available_space(&probe)
         .with_context(|| format!("reading free space of {}", probe.display()))
@@ -101,6 +110,13 @@ pub fn sync_dir(dir: &Path) -> Result<()> {
         dir
     };
     platform::sync_dir(dir).with_context(|| format!("syncing directory {}", dir.display()))
+}
+
+/// [`sync_dir`] for a folder of a batch extracted into `out`. Where the
+/// system flushes a batch's files and folders together, the folder is
+/// durable only once `platform::sync_batch(out)` has returned as well.
+pub fn stage_dir(dir: &Path, out: &Path) -> Result<()> {
+    platform::stage_dir(dir, out).with_context(|| format!("syncing directory {}", dir.display()))
 }
 
 /// Whether punching holes in files in `dir` really gives space back. The

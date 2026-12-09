@@ -58,11 +58,11 @@ msgstr "使用 MIT 或 Apache-2.0 许可证授权"
 msgid "Drop the archive to open it"
 msgstr "松开以打开压缩包"
 
-msgid "No archive open"
-msgstr "未打开压缩包"
+msgid "Drop an archive here"
+msgstr "将压缩包拖到这里"
 
-msgid "The archive is removed progressively during extraction, so only the space for the extracted files is required."
-msgstr "解压过程中会逐步删除压缩包，因此只需为解压出的文件预留空间。"
+msgid "HatchZip deletes the archive as it extracts, so you only need space for the files."
+msgstr "HatchZip 边解压边删除压缩包，因此只需为解压出的文件预留空间。"
 
 msgid "Open archive…"
 msgstr "打开压缩包…"
@@ -88,8 +88,8 @@ msgstr "预留空间"
 msgid "GB. Enter a number, such as 2 or 0.5."
 msgstr "GB。请输入数字，例如 2 或 0.5。"
 
-msgid "The archive is removed progressively during extraction. An interrupted extraction can be resumed."
-msgstr "解压过程中会逐步删除压缩包。解压中断后可以继续。"
+msgid "The archive is deleted as files are extracted. An interrupted extraction can be resumed, and the archive can often be restored."
+msgstr "解压文件的同时会删除压缩包。解压中断后可以继续，而且通常可以恢复压缩包。"
 
 msgid "The archive is kept unchanged, so space is required for all extracted files. An interrupted extraction can be resumed."
 msgstr "压缩包保持不变，因此需要为所有解压出的文件预留空间。解压中断后可以继续。"
@@ -447,8 +447,8 @@ msgstr "高级"
 msgid "Appearance"
 msgstr "外观"
 
-msgid "System follows the light or dark setting of the operating system."
-msgstr "“跟随系统”会使用操作系统的浅色或深色设置。"
+msgid "Follows the light or dark setting of the operating system."
+msgstr "使用操作系统的浅色或深色设置。"
 
 msgid "System"
 msgstr "跟随系统"
@@ -610,10 +610,10 @@ msgstr "一次最多可拖出 {}。更多内容请使用“解压所选项…”
 msgid "Entries dragged out of the archive are still being extracted. Try again when they are done."
 msgstr "从压缩包拖出的条目仍在解压。完成后请重试。"
 
-msgid "macOS adds these turned off. Turn them on once: right-click an archive in Finder, choose Quick Actions, then Customise…, and tick the HatchZip actions."
+msgid "macOS adds these turned off. Turn them on once: right-click an archive in Finder, choose Quick Actions, then Customize…, and tick the HatchZip actions."
 msgstr "macOS 添加时默认关闭这些操作。请开启一次：在“访达”中右键点按压缩包，选择“快速操作”，然后选择“自定…”，并勾选 HatchZip 的操作。"
 
-msgid "To see them, tick them once under Quick Actions, Customise… in Finder."
+msgid "To see them, tick them once under Quick Actions, Customize… in Finder."
 msgstr "要显示它们，请在“访达”中打开“快速操作”里的“自定…”，勾选一次。"
 
 #: ui/messages.slint
@@ -622,3 +622,40 @@ msgstr "选择 RAR 分卷 {}"
 
 msgid "RAR volume {} is still missing. Reopen the archive to try again."
 msgstr "仍缺少 RAR 分卷 {}。请重新打开压缩包再试一次。"
+
+msgid "Extraction complete except for the damaged entries."
+msgstr "解压完成，但损坏的条目除外。"
+
+msgid "1 entry is damaged in the archive and was not extracted whole."
+msgid_plural "{} entries are damaged in the archive and were not extracted whole."
+msgstr[0] "压缩包中有 {} 个条目已损坏，未能完整解压。"
+
+msgid "This list is saved in {}."
+msgstr "此列表已保存在 {} 中。"
+
+msgid "An entry in the archive is damaged: its data does not decode. HatchZip can go past damaged entries. What decodes of each is saved as a file with .damaged added to its name, and the other entries are extracted as usual. The archive is kept, so nothing is lost."
+msgstr "压缩包中有条目已损坏，其数据无法解码。HatchZip 可以跳过损坏的条目继续：每个条目能解码的部分会以在原名后加 .damaged 的名称保存，其余条目照常解压。压缩包会保留，因此不会丢失任何内容。"
+
+msgid "An entry in the archive is damaged: its data does not decode. HatchZip can go past damaged entries. What decodes of each is saved as a file with .damaged added to its name, and the other entries are extracted as usual. Their data is then removed from the archive with the rest, so no other program can try to read it again. In a solid block, the files after data that cannot be decoded are lost with nothing saved."
+msgstr "压缩包中有条目已损坏，其数据无法解码。HatchZip 可以跳过损坏的条目继续：每个条目能解码的部分会以在原名后加 .damaged 的名称保存，其余条目照常解压。之后，损坏条目的数据会连同其余数据一起从压缩包中移除，其他程序也就无法再尝试读取。在固实块中，位于无法解码的数据之后的文件会丢失，且不会保存任何内容。"
+
+msgid "{}: nothing could be decoded, so nothing was saved."
+msgstr "{}：无法解码任何内容，因此未保存任何数据。"
+
+msgid "{}: lost with nothing saved, since it follows a damaged entry in the same solid block."
+msgstr "{}：已丢失且未保存任何内容，因为它位于同一固实块中某个损坏条目之后。"
+
+msgid "{}: {} saved as {}, but its data does not match its checksum, so part of it is wrong."
+msgstr "{}：已将 {} 保存为 {}，但其数据与校验和不符，因此其中一部分有误。"
+
+msgid "{}: {} of {} saved as {}, where its data stopped decoding."
+msgstr "{0}：{2} 中的 {1} 已保存为 {3}，其数据解码到此为止。"
+
+msgid "{}: {} saved as {}, but its data did not decode cleanly to the end."
+msgstr "{}：已将 {} 保存为 {}，但其数据未能无误地解码到末尾。"
+
+msgid "Remove their data and continue"
+msgstr "移除其数据并继续"
+
+msgid "Continue past damaged entries"
+msgstr "跳过损坏的条目并继续"

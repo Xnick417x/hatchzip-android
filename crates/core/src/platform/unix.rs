@@ -22,10 +22,10 @@ pub fn same_filesystem(a: &Path, b: &Path) -> bool {
 /// Opens the archive for writing and makes sure no other HatchZip run has it.
 /// The lock is advisory, so it never gets in the way of our own readers.
 #[cfg(not(target_os = "android"))]
-pub fn open_exclusive(path: &Path) -> io::Result<File> {
+pub fn open_exclusive(path: &Path) -> io::Result<super::Exclusive> {
     let file = fs::OpenOptions::new().read(true).write(true).open(path)?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(file.into()),
         Err(fs::TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
         Err(fs::TryLockError::Error(e)) => Err(e),
     }
@@ -209,6 +209,12 @@ pub fn read_back_open(path: &Path) -> io::Result<File> {
     open_read_no_follow(path)
 }
 
+/// Opens a finished file by its name to flush it. No other program can
+/// keep it from being opened here.
+pub fn flush_open(path: &Path) -> io::Result<File> {
+    open_existing_no_follow(path)
+}
+
 /// One read of a file opened by [`read_back_open`].
 pub fn read_back_read(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
     use std::io::Read;
@@ -266,6 +272,20 @@ pub fn set_len_now(file: &File, len: u64) -> io::Result<()> {
     file.set_len(len)
 }
 
+/// Reads at `offset` without the file's position, so threads can share one
+/// handle on the archive.
+pub fn read_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<usize> {
+    std::os::unix::fs::FileExt::read_at(file, buf, offset)
+}
+
+pub fn read_exact_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
+    std::os::unix::fs::FileExt::read_exact_at(file, buf, offset)
+}
+
+pub fn write_all_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()> {
+    std::os::unix::fs::FileExt::write_all_at(file, buf, offset)
+}
+
 /// The moment a wall-clock time names in the local zone, with the offset in
 /// effect at that date rather than today's.
 pub fn local_time(
@@ -315,12 +335,38 @@ pub(crate) fn file_id(file: &File) -> io::Result<super::FileId> {
 /// Unix filesystems take any name without `/` or NUL, which path parsing
 /// already rules out, up to 255 bytes. A file is first written under its
 /// name plus `.hatchzip-part`, so that has to fit too.
+#[cfg(not(target_os = "android"))]
 pub fn name_problem(name: &str) -> Option<&'static str> {
+    if super::android_rules_forced() {
+        return android_name_problem(name);
+    }
     if name.len() > 255 - ".hatchzip-part".len() {
         return Some("the name is longer than this file system allows");
     }
     None
 }
+
+/// The Unix rule plus what Android's shared storage refuses on top: the
+/// characters `: ? * " | \` fail with `EPERM`, and a name ending in a dot is
+/// created and then can be neither listed nor deleted. Trailing spaces, `<`
+/// and `>` are not probed on a device yet, so they pass.
+pub fn android_name_problem(name: &str) -> Option<&'static str> {
+    if name.len() > 255 - ".hatchzip-part".len() {
+        return Some("the name is longer than this file system allows");
+    }
+    if name.contains([':', '?', '*', '"', '|', '\\']) {
+        return Some("Android's shared storage does not allow : ? * \" | or \\ in a name");
+    }
+    if name.ends_with('.') {
+        return Some("Android's shared storage cannot hold a name that ends in a dot");
+    }
+    None
+}
+
+/// Whether a symbolic link can be made where the output goes. Shared storage
+/// on Android cannot hold one.
+#[cfg(not(target_os = "android"))]
+pub const SYMLINKS: bool = true;
 
 /// How long `path` is, in the units [`MAX_PATH_LEN`](super::MAX_PATH_LEN)
 /// counts: bytes on Unix.
@@ -547,6 +593,20 @@ pub fn link_folder(link: &Path, target: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_refuses_what_its_storage_cannot_create() {
+        for name in ["a:b", "a?", "*", "say \"hi\"", "a|b", "a\\b", "dots."] {
+            assert!(android_name_problem(name).is_some(), "{name} accepted");
+        }
+        for name in ["a.txt", ".hidden", "a b", "a<b>", "caf\u{e9}"] {
+            assert!(android_name_problem(name).is_none(), "{name} refused");
+        }
+        assert!(android_name_problem(&"a".repeat(300)).is_some());
+        // Only the length rule applies unless Android's are asked for.
+        #[cfg(not(target_os = "android"))]
+        assert!(name_problem("a:b").is_none() || super::super::android_rules_forced());
+    }
 
     /// Neither helper reaches a file through a link, and creating never
     /// replaces what is already there.

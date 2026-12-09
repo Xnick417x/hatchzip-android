@@ -9,22 +9,33 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 
 use crate::archive::Unit;
+use crate::archive::names::NameEncoding;
 use crate::archive::storage::{self, Reads, Storage};
 use crate::engine::Job;
 use crate::fsutil;
 use crate::journal::{Journal, Paths, Plan};
 
-// Where extraction records live; call before opening anything.
+/// Names the folder where extraction and pack records are kept, for a
+/// system with no such folder of its own: Android has none until the app
+/// says where. Call it before opening anything; only the earliest call
+/// counts.
 pub fn set_state_dir(dir: PathBuf) {
-    crate::chosen::set_dir(dir);
+    crate::chosen::name_state_dir(dir);
+}
+
+/// Whether records have a folder to go in, from the system or
+/// [`set_state_dir`]. Without one, extraction in place and pack refuse to
+/// start, since they could not be resumed.
+pub fn has_state_dir() -> bool {
+    crate::chosen::state_dir().is_some()
 }
 
 /// A complete, explicitly located RAR set, opened for listing and testing.
 #[cfg(feature = "rar")]
-pub struct RarInspection(Job);
+pub struct VolumeInspection(Job);
 
 #[cfg(feature = "rar")]
-impl RarInspection {
+impl VolumeInspection {
     pub fn entries(&self) -> impl Iterator<Item = &crate::archive::Item> {
         self.0.units.iter().rev().flat_map(|unit| &unit.items)
     }
@@ -48,34 +59,34 @@ impl RarInspection {
 
 /// Opens the first volume and locates subsequent siblings and the explicitly
 /// selected missing volumes. A missing part is reported as a
-/// [`crate::archive::MissingRarVolume`].
+/// [`crate::archive::MissingVolume`].
 #[cfg(feature = "rar")]
-pub fn inspect_rar(
+pub fn inspect_volumes(
     primary: &Path,
     selected: &[PathBuf],
     password: Option<&str>,
     reads: &Arc<Reads>,
-) -> Result<RarInspection> {
+) -> Result<VolumeInspection> {
     if Paths::for_archive(primary).exists() {
         bail!(
             "this archive is partially extracted and cannot be tested. Resume or restore it first"
         );
     }
-    Job::open_selected_rar(primary, selected, false, true, password, reads.clone())
-        .map(RarInspection)
+    Job::open_selected_volumes(primary, selected, false, true, password, reads.clone())
+        .map(VolumeInspection)
 }
 
 /// Opens the selected set and checks the password required to read it.
 #[cfg(feature = "rar")]
-pub fn inspect_rar_encrypted(
+pub fn inspect_volumes_encrypted(
     primary: &Path,
     selected: &[PathBuf],
     password: &mut Option<String>,
     reads: &Arc<Reads>,
     ask: impl FnMut(bool) -> Option<String>,
-) -> Result<RarInspection> {
+) -> Result<VolumeInspection> {
     with_rar_password(password, ask, |password| {
-        let archive = inspect_rar(primary, selected, password, reads)?;
+        let archive = inspect_volumes(primary, selected, password, reads)?;
         archive.0.check_password()?;
         Ok(archive)
     })
@@ -301,7 +312,7 @@ pub fn open(
     reads: &Arc<Reads>,
 ) -> Result<State> {
     open_any(
-        primary, paths, output, only, writable, password, reads, false,
+        primary, paths, output, only, writable, password, None, reads, false,
     )
 }
 
@@ -313,9 +324,12 @@ pub(crate) fn open_shared(
     output: Output,
     reads: &Arc<Reads>,
 ) -> Result<State> {
-    open_any(primary, paths, output, None, true, None, reads, true)
+    open_any(primary, paths, output, None, true, None, None, reads, true)
 }
 
+/// `names` is how a ZIP's names that are not UTF-8 are read in a fresh
+/// run, detected when `None`. A half-extracted archive goes on reading them
+/// as its journal records, and one given here must be the same.
 #[allow(clippy::too_many_arguments)]
 fn open_any(
     primary: &Path,
@@ -324,6 +338,7 @@ fn open_any(
     only: Option<&[PathBuf]>,
     writable: bool,
     password: Option<&str>,
+    names: Option<NameEncoding>,
     reads: &Arc<Reads>,
     shared: bool,
 ) -> Result<State> {
@@ -400,18 +415,37 @@ fn open_any(
             check_same_selection(&journal, given)?;
         }
         let job = Job::resume(&journal, tail, writable, password, reads.clone())?;
+        if let Some(given) = names {
+            check_same_names(&job, given)?;
+        }
         check_no_links_on_the_way(&job, &journal.output)?;
         return Ok(State::Resume(job, journal));
     }
-    let job = Job::open(primary, writable, password, reads.clone())?;
+    let job = Job::open_names(primary, writable, password, names, reads.clone())?;
     open_fresh(job, paths, output, only, writable)
+}
+
+/// Refuses an encoding for names other than the one the extraction `job`
+/// resumes reads them as: the entries extracted so far have their names,
+/// and the rest must come out the same way. An archive whose names are all
+/// UTF-8 reads none, and then what is given changes nothing.
+fn check_same_names(job: &Job, given: NameEncoding) -> Result<()> {
+    match job.name_encoding() {
+        Some(used) if used != given => bail!(
+            "the extraction of {} began reading its names as {used}. Run it again without \
+             --name-encoding, or with --name-encoding {}, to continue it. Nothing was modified",
+            job.storage.primary().display(),
+            used.name()
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// Previews a paused RAR extraction at the locations picked for
 /// its missing volumes. The new paths are recorded only once the remaining
 /// archive opens successfully. Other runs use the ordinary preview.
 #[cfg(feature = "rar")]
-pub fn preview_relocated_rar(
+pub fn preview_relocated_volumes(
     paths: &Paths,
     selected: &[PathBuf],
     password: &mut Option<String>,
@@ -419,7 +453,7 @@ pub fn preview_relocated_rar(
     ask: impl FnMut(bool) -> Option<String>,
 ) -> Result<Option<State>> {
     let (journal, _) = Journal::load(paths)?;
-    if !journal.can_locate_rar_volumes() {
+    if !journal.can_locate_volumes() {
         return Ok(None);
     }
     with_rar_password(password, ask, |password| {
@@ -428,7 +462,7 @@ pub fn preview_relocated_rar(
         let _archive = crate::platform::open_exclusive(&paths.archive)
             .with_context(|| format!("opening {}", paths.archive.display()))?;
         let (mut journal, tail) = Journal::load(paths)?;
-        if !journal.can_locate_rar_volumes() {
+        if !journal.can_locate_volumes() {
             return Ok(None);
         }
         let mut locations = journal.active_parts().to_vec();
@@ -462,16 +496,16 @@ pub fn preview_relocated_rar(
         if !changed {
             return Ok(None);
         }
-        journal.rar_locations = locations;
+        journal.volume_locations = locations;
         let job = Job::resume(&journal, tail, false, password, reads.clone())?;
         job.check_password()?;
         check_no_links_on_the_way(&job, &journal.output)?;
         check_own_files(&job, &journal.output)?;
-        crate::chosen::remember_rar_replacements(
+        crate::chosen::remember_volume_replacements(
             &paths.archive,
             &journal.output,
             &journal.parts,
-            &journal.rar_locations,
+            &journal.volume_locations,
         )?;
         Ok(Some(State::Resume(job, journal)))
     })
@@ -480,7 +514,7 @@ pub fn preview_relocated_rar(
 /// How to open a set with explicitly selected RAR volumes.
 #[cfg(feature = "rar")]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum RarOpenMode {
+pub enum VolumeOpenMode {
     /// Read-only, with a plan for each mode the filesystem can support.
     Preview,
     Keep,
@@ -490,7 +524,7 @@ pub enum RarOpenMode {
 /// Opens a fresh extraction of selected RAR volumes. The files remain
 /// intact. Reopen the first volume through [`open`] to resume a saved run.
 #[cfg(feature = "rar")]
-pub fn open_kept_rar(
+pub fn open_kept_volumes(
     paths: &Paths,
     selected: &[PathBuf],
     output: Output,
@@ -498,12 +532,12 @@ pub fn open_kept_rar(
     password: Option<&str>,
     reads: &Arc<Reads>,
 ) -> Result<State> {
-    open_selected_rar(
+    open_selected_volumes(
         paths,
         selected,
         output,
         only,
-        RarOpenMode::Keep,
+        VolumeOpenMode::Keep,
         password,
         reads,
     )
@@ -512,19 +546,19 @@ pub fn open_kept_rar(
 /// Opens a fresh in-place extraction of a RAR set with explicitly located
 /// volumes. Resume a started run from its first volume with [`open`].
 #[cfg(feature = "rar")]
-pub fn open_in_place_rar(
+pub fn open_in_place_volumes(
     paths: &Paths,
     selected: &[PathBuf],
     output: Output,
     password: Option<&str>,
     reads: &Arc<Reads>,
 ) -> Result<State> {
-    let state = open_selected_rar(
+    let state = open_selected_volumes(
         paths,
         selected,
         output,
         None,
-        RarOpenMode::InPlace,
+        VolumeOpenMode::InPlace,
         password,
         reads,
     )?;
@@ -538,19 +572,19 @@ pub fn open_in_place_rar(
 /// for a password as needed. Reopen the first volume through [`open`] to resume.
 #[cfg(feature = "rar")]
 #[allow(clippy::too_many_arguments)]
-pub fn open_selected_rar_encrypted(
+pub fn open_selected_volumes_encrypted(
     paths: &Paths,
     selected: &[PathBuf],
     output: Output,
     only: Option<&[PathBuf]>,
-    mode: RarOpenMode,
+    mode: VolumeOpenMode,
     password: &mut Option<String>,
     reads: &Arc<Reads>,
     ask: impl FnMut(bool) -> Option<String>,
 ) -> Result<State> {
     with_rar_password(password, ask, |password| {
         let state =
-            open_selected_rar(paths, selected, output.clone(), only, mode, password, reads)?;
+            open_selected_volumes(paths, selected, output.clone(), only, mode, password, reads)?;
         if let State::Fresh(job, _) = &state {
             job.check_password()?;
         }
@@ -559,16 +593,16 @@ pub fn open_selected_rar_encrypted(
 }
 
 #[cfg(feature = "rar")]
-fn open_selected_rar(
+fn open_selected_volumes(
     paths: &Paths,
     selected: &[PathBuf],
     output: Output,
     only: Option<&[PathBuf]>,
-    mode: RarOpenMode,
+    mode: VolumeOpenMode,
     password: Option<&str>,
     reads: &Arc<Reads>,
 ) -> Result<State> {
-    let writable = mode != RarOpenMode::Preview;
+    let writable = mode != VolumeOpenMode::Preview;
     if selected.is_empty() {
         return open(
             &paths.archive,
@@ -586,15 +620,15 @@ fn open_selected_rar(
     if !paths.beside_archive() {
         bail!("The progress files for this RAR set must be next to its first volume");
     }
-    let job = Job::open_selected_rar(
+    let job = Job::open_selected_volumes(
         &paths.archive,
         selected,
         writable,
-        mode == RarOpenMode::Keep,
+        mode == VolumeOpenMode::Keep,
         password,
         reads.clone(),
     )?;
-    if mode == RarOpenMode::InPlace {
+    if mode == VolumeOpenMode::InPlace {
         if only.is_some() {
             bail!("Only some entries were selected. Keep the archive to extract them");
         }
@@ -652,7 +686,7 @@ pub(crate) fn check_first_part_gone(journal: &Journal) -> Result<()> {
     if journal.done || journal.keep {
         return Ok(());
     }
-    if journal.selected_rar() {
+    if journal.selected_volumes() {
         bail!(
             "{} is missing and the RAR extraction has work left. Put the first volume back to resume. Nothing was modified",
             journal.active_parts()[0].0.display()
@@ -722,8 +756,8 @@ pub fn check_output(journal: &Journal, primary: &Path, given: &Output) -> Result
         );
     }
     let named = matches!(given, Output::Named(_));
-    let chosen = if journal.selected_rar() {
-        journal.chosen_rar(primary)
+    let chosen = if journal.selected_volumes() {
+        journal.chosen_volumes(primary)
     } else {
         crate::chosen::chose(primary, &journal.output)
     };
@@ -830,6 +864,7 @@ pub fn open_encrypted(
         only,
         writable,
         password,
+        None,
         reads,
         ask,
         |_, _| {},
@@ -879,7 +914,8 @@ pub fn password_from_file(path: &Path) -> Result<String> {
 
 /// [`open_encrypted`], calling `slow` with a file and its size before a
 /// password check that decodes all of it (see [`Job::slow_password_check`]),
-/// so a front end can say it may take a while.
+/// so a front end can say it may take a while. `names` is how a ZIP's names
+/// that are not UTF-8 are read, detected when `None`; see [`NameEncoding`].
 #[allow(clippy::too_many_arguments)]
 pub fn open_encrypted_noting(
     primary: &Path,
@@ -888,20 +924,23 @@ pub fn open_encrypted_noting(
     only: Option<&[PathBuf]>,
     writable: bool,
     mut password: Option<String>,
+    names: Option<NameEncoding>,
     reads: &Arc<Reads>,
     mut ask: impl FnMut(bool) -> Option<String>,
     mut slow: impl FnMut(&Path, u64),
 ) -> Result<(State, Option<String>)> {
     let mut wrong = false;
     loop {
-        let attempt = open(
+        let attempt = open_any(
             primary,
             paths,
             output.clone(),
             only,
             writable,
             password.as_deref(),
+            names,
             reads,
+            false,
         );
         let failure = match attempt {
             Ok(State::Orphan(j)) => return Ok((State::Orphan(j), password)),
@@ -1263,6 +1302,11 @@ pub(crate) fn check_destination(out: &Path, resuming: bool) -> Result<()> {
     }
 }
 
+/// Free space on the disk holding `out`, for a front end that waits for more.
+pub fn free_space(out: &Path) -> Result<u64> {
+    fsutil::available_space(out)
+}
+
 /// The space plan for extracting `job` into `out`, keeping the archive or
 /// not. For a half-extracted archive, `keep_archive` must be what its
 /// journal says; see [`keeps_archive`].
@@ -1273,8 +1317,8 @@ pub fn plan(
     keep_free: u64,
     keep_archive: bool,
 ) -> Result<SpacePlan> {
-    let selected_rar = job.storage.selected_rar();
-    let must_keep_selected = job.selected_rar_requires_keep();
+    let selected_volumes = job.storage.selected_volumes();
+    let must_keep_selected = job.selected_volumes_require_keep();
     if must_keep_selected && !keep_archive {
         bail!("RAR volumes selected in separate locations are kept during extraction");
     }
@@ -1289,10 +1333,10 @@ pub fn plan(
     let ((in_place_needs, in_place_end), reclaims) = if keep_archive && resuming {
         (
             (normal_needs, normal_end),
-            !selected_rar && fsutil::same_filesystem(job.storage.primary(), out),
+            !selected_volumes && fsutil::same_filesystem(job.storage.primary(), out),
         )
-    } else if selected_rar {
-        job.selected_rar_space(out)
+    } else if selected_volumes {
+        job.selected_volumes_space(out)
     } else {
         let reclaims = fsutil::same_filesystem(job.storage.primary(), out);
         (job.space_needed(!resuming, reclaims), reclaims)
@@ -1535,16 +1579,17 @@ fn begin_with(
     // journal elsewhere is never resumed, and its record would replace this
     // archive's (see [`Paths::beside_archive`]).
     if paths.beside_archive() {
-        let selected = job.storage.selected_rar().then(|| job.storage.record());
+        let selected = job.storage.selected_volumes().then(|| job.storage.record());
         let ids = if keep_archive {
             None
         } else {
-            job.storage.check_rar_prefix(job.storage.original_len())?;
-            job.storage.rar_bindings()
+            job.storage
+                .check_volume_prefix(job.storage.original_len())?;
+            job.storage.volume_bindings()
         };
         #[cfg(feature = "rar")]
         let kept_samples = if keep_archive && selected.is_some() {
-            job.storage.sample_kept_rar_volumes()?
+            job.storage.sample_kept_volumes()?
         } else {
             Vec::new()
         };
@@ -1581,6 +1626,7 @@ fn begin_with(
         folders,
         only: job.selection().map(<[PathBuf]>::to_vec),
         shared,
+        names: job.name_encoding(),
     };
     Journal::create(paths, &job.storage, plan)
 }
@@ -1655,6 +1701,15 @@ pub fn check_sha256(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<()> {
     crate::sha256::check_sha256(storage, expected, cancelled)
+}
+
+/// A checksum file next to the archive that lists it (`SHA256SUMS`,
+/// `sha256sums.txt`, `<archive>.sha256`), to check with
+/// [`ChecksumFile::check`](crate::sha256::ChecksumFile::check) before
+/// anything is modified. Like [`check_sha256`], only for an archive not yet
+/// started, and only ever a reason to stop.
+pub fn find_checksum_file(storage: &Storage) -> Option<crate::sha256::ChecksumFile> {
+    crate::sha256::ChecksumFile::find(storage)
 }
 
 /// Before continuing a crashed run, deletes what it wrote for batches it

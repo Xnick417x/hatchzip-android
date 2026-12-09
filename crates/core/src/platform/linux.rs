@@ -12,17 +12,21 @@ pub(crate) use super::unix::decode_rar_path;
 pub(crate) use super::unix::file_id;
 pub(crate) use super::unix::file_link_count;
 #[cfg(target_os = "linux")]
+pub use super::unix::open_exclusive;
+// Android has its own, in `android.rs`.
+#[cfg(target_os = "linux")]
 pub use super::unix::{
-    LINKS_COME_BACK, create_symlink, create_symlink_new, open_exclusive, symlink_is_ours,
+    LINKS_COME_BACK, SYMLINKS, create_symlink, create_symlink_new, name_problem, symlink_is_ours,
 };
 
 pub use super::unix::{
-    allocated_bytes, apply_mode, create_new_no_follow, device, file_identity, flush_renamed,
-    foreign_owner, is_locked, journal_save_orders_renames, link_count, local_parts, local_time,
-    meta_identity, mode_hides, name_problem, names, open_existing_no_follow, open_folder_no_follow,
-    open_read_no_follow, open_source, others_can_read, path_identity, path_len, read_back_open,
-    read_back_read, remove_same, rename_flushed, same_file, same_filesystem, set_len_now, sync_dir,
-    unlock_file, unlock_folder, unread_cause, zip_link_target, zip_mode,
+    allocated_bytes, apply_mode, create_new_no_follow, device, file_identity, flush_open,
+    flush_renamed, foreign_owner, is_locked, journal_save_orders_renames, link_count, local_parts,
+    local_time, meta_identity, mode_hides, names, open_existing_no_follow, open_folder_no_follow,
+    open_read_no_follow, open_source, others_can_read, path_identity, path_len, read_at,
+    read_back_open, read_back_read, read_exact_at, remove_same, rename_flushed, same_file,
+    same_filesystem, set_len_now, sync_dir, unlock_file, unlock_folder, unread_cause, write_all_at,
+    zip_link_target, zip_mode,
 };
 
 /// Renames `from` to `to`, failing with `AlreadyExists` instead of
@@ -218,6 +222,10 @@ pub const MAX_PATH_LEN: usize = 4095 - ".hatchzip-part".len();
 #[cfg(target_os = "linux")]
 pub const SYNC_EACH_FILE: bool = false;
 
+/// Linux flushes a batch with one `syncfs`, and Android each file as it is
+/// finished: nothing is left for the commit to flush file by file.
+pub const DEFER_FILE_SYNC: bool = false;
+
 #[cfg(target_os = "linux")]
 pub fn sync_batch(output: &Path) -> io::Result<()> {
     let f = File::open(output)?;
@@ -225,6 +233,18 @@ pub fn sync_batch(output: &Path) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// Flushes a file a batch has finished writing, where `SYNC_EACH_FILE` says
+/// each one is, as on Android. Nothing there flushes several files at once,
+/// so the file is durable when this returns.
+pub fn stage_file(file: &File, _out: &Path) -> io::Result<()> {
+    file.sync_all()
+}
+
+/// Flushes a folder that holds new names of a batch; see [`stage_file`].
+pub fn stage_dir(dir: &Path, _out: &Path) -> io::Result<()> {
+    sync_dir(dir)
 }
 
 /// Frees `len` bytes at `offset` without changing the file's length. Returns
