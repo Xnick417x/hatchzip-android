@@ -55,11 +55,14 @@ Provides every item `linux.rs` provides. Most of it is the Linux code, the diffe
 | Item | Android behaviour |
 |---|---|
 | `punch_hole`, `punch_granule` | Same `fallocate` call. Whether FUSE passes it through is a property of the device, so nothing is assumed: `fsutil::can_punch` already probes with a real file and the space plan already falls back to the largest unit when punching is refused |
-| `sync_batch`, `SYNC_EACH_FILE` | `SYNC_EACH_FILE = true`, as on macOS and Windows. A `syncfs` on the FUSE mount only reaches the lower file system on kernels with `FUSE_SYNCFS` and reports success either way, while an `fsync` of each file and folder reaches the media provider on every kernel |
+| `sync_batch`, `SYNC_EACH_FILE`, `stage_file`, `stage_dir` | `SYNC_EACH_FILE = true`, as on macOS and Windows, and `DEFER_FILE_SYNC = false`, so `stage_file` and `stage_dir` flush each file and folder as it is finished. A `syncfs` on the FUSE mount only reaches the lower file system on kernels with `FUSE_SYNCFS` and reports success either way, while an `fsync` of each file and folder reaches the media provider on every kernel. When the archive is kept, nothing is cut from it, so the app skips these flushes |
+| `open_exclusive` | `flock` on the archive. Shared storage has no locks (`ENOSYS`), so there the lock is taken on `locks/<device>-<inode>` in the state folder instead, held with the archive by `platform::Exclusive`. It stops two runs that share a state folder; the app and a Termux command line keep separate ones |
+| `SYMLINKS`, `create_symlink`, `symlink_is_ours`, `LINKS_COME_BACK` | Shared storage refuses symbolic links, so a link is written as a small text file holding its target, and `LINKS_COME_BACK = false`. `SYMLINKS` stays true, so archives with links still extract instead of being refused |
+| `name_problem` | Android's own check for names shared storage cannot hold, run before anything is touched |
 | `case_sensitive` | Shared storage is case insensitive, SD cards too, and `FS_IOC_GETFLAGS` is refused through FUSE. Probe by creating two files that differ only in case in the destination and checking whether they are one |
 | `MAX_PATH_LEN`, `NORMALIZES_NAMES` | As Linux |
-| `RarName` | As Linux |
-| `state_dir`, `config_dir` | New items, set once from Kotlin with the app's `filesDir` and `cacheDir`. `chosen.rs` builds its folder from `XDG_STATE_HOME` or `HOME`, which Android does not set, and without that record a resume refuses to trust the journal. It must read `platform::state_dir()` instead |
+| `RarName` | A wide string, as on macOS |
+| `state_dir` | `None`: an app has no home folder. The app names one once at start with `session::set_state_dir` (`EngineGraph.kt`: `filesDir/engine`, so records sit in `filesDir/engine/outputs` and locks in `filesDir/engine/locks`); the command line in Termux names `~/.local/state/hatchzip`. Without one, extraction in place and pack refuse to start, since they could not be resumed |
 
 Android-specific checks before the archive is touched, in `session` or the driver:
 
@@ -291,7 +294,7 @@ Each phase ends when its gate has run for real, in the sense of AGENTS.md.
 
 ### Phase 0: the engine runs on Android
 
-- `platform/android.rs`, `platform::state_dir` used by `chosen.rs`, `crates/driver`, `crates/android`, the Gradle `:core:engine` module with the cargo task.
+- `platform/android.rs`, the state folder named through `session::set_state_dir`, `crates/driver`, `crates/android`, the Gradle `:core:engine` module with the cargo task.
 - Gate: the core test suite passes on an emulator with `TMPDIR` on `/sdcard`, the crash tests included; a 2 GB ZIP extracts in place on a real phone's internal storage with the space measured before and after; the `syncfs` question is answered and written down.
 
 ### Phase 1: a working app
