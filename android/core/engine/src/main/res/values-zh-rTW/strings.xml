@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">解壓縮進度</string>
+    <string name="engine_channel_progress_description">在 Hatch 解壓縮、測試或還原壓縮檔時顯示。</string>
+    <string name="engine_channel_results">已完成的工作</string>
+    <string name="engine_channel_results_description">在解壓縮完成、暫停或需要處理時通知你。</string>
+    <string name="engine_notification_starting">正在開始</string>
+    <string name="engine_notification_extracting">正在解壓縮 %1$s</string>
+    <string name="engine_notification_testing">正在測試 %1$s</string>
+    <string name="engine_notification_restoring">正在還原 %1$s</string>
+    <string name="engine_phase_queued">正在等待前一項工作</string>
+    <string name="engine_phase_checking">正在檢查磁碟空間</string>
+    <string name="engine_phase_reading">正在讀取壓縮檔，%1$d%%</string>
+    <string name="engine_phase_verifying">解壓縮前正在檢查每個檔案</string>
+    <string name="engine_phase_pausing">處理完目前的檔案後暫停</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">另有 %1$d 項正在執行</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">另有 %1$d 項在排隊</item>
+    </plurals>
+    <string name="engine_action_pause">暫停</string>
+    <string name="engine_action_continue">繼續</string>
+    <string name="engine_done_extracted">已解壓縮 %1$s</string>
+    <string name="engine_done_tested">%1$s 完整無誤</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">已檢查 %1$d 個項目</item>
+    </plurals>
+    <string name="engine_done_restored">已還原 %1$s</string>
+    <string name="engine_done_no_space">%1$s 的空間不足</string>
+    <string name="engine_done_no_space_text">未變更任何內容。請釋出一些空間，然後繼續。</string>
+    <string name="engine_done_failed">無法解壓縮 %1$s</string>
+    <string name="engine_done_paused">%1$s 已暫停</string>
+    <string name="engine_done_paused_text">進度已儲存。你隨時可以繼續，即使重新啟動後也可以。</string>
+    <string name="engine_prompt_title">Hatch 需要你的回應</string>
+    <string name="engine_prompt_password">%1$s 需要密碼。</string>
+    <string name="engine_prompt_replace">%1$s 中的部分檔案已存在於該資料夾中。請選擇處理方式。</string>
+    <string name="engine_system_paused">Android 已暫停解壓縮</string>
+    <string name="engine_system_paused_text">Android 會限制應用程式每天在背景執行的時間。進度已儲存；請開啟 Hatch 繼續。</string>
+</resources>

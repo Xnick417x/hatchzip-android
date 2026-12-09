@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">फाइल्स कॉपी आणि मूव्ह करणे</string>
+    <string name="files_ftp_channel">Wi-Fi FTP सर्व्हर</string>
+    <string name="files_ftp_notif_title">FTP सर्व्हर सुरू आहे</string>
+    <string name="files_ftp_notif_running">Wi-Fi वर फाइल्स शेअर होत आहेत</string>
+    <string name="files_ftp_notif_stop">थांबवा</string>
+    <string name="files_ftp_notif_waiting">Wi-Fi किंवा हॉटस्पॉटची प्रतीक्षा</string>
+    <string name="files_op_starting">सुरू होत आहे</string>
+    <string name="files_op_waiting">Hatch मध्ये तुमच्या निवडीची प्रतीक्षा</string>
+    <string name="files_op_cancel">रद्द करा</string>
+    <string name="files_op_emptying">ट्रॅश रिकामा केला जात आहे</string>
+    <string name="files_op_compressing">%1$s मध्ये कॉम्प्रेस केले जात आहे</string>
+    <string name="files_op_extracting">%1$s एक्स्ट्रॅक्ट होत आहे</string>
+    <string name="files_op_finished">पूर्ण झाले: %1$s</string>
+    <string name="files_op_failed">समस्या आली: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">आणखी %1$d सुरू आहे</item>
+        <item quantity="other">आणखी %1$d सुरू आहेत</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">आणखी %1$d रांगेत आहे</item>
+        <item quantity="other">आणखी %1$d रांगेत आहेत</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$d आयटम कॉपी होत आहे</item>
+        <item quantity="other">%1$d आयटम कॉपी होत आहेत</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$d आयटम मूव्ह होत आहे</item>
+        <item quantity="other">%1$d आयटम मूव्ह होत आहेत</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$d आयटम हटवला जात आहे</item>
+        <item quantity="other">%1$d आयटम हटवले जात आहेत</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$d आयटम ट्रॅशमध्ये हलवला जात आहे</item>
+        <item quantity="other">%1$d आयटम ट्रॅशमध्ये हलवले जात आहेत</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$d आयटम रिस्टोअर होत आहे</item>
+        <item quantity="other">%1$d आयटम रिस्टोअर होत आहेत</item>
+    </plurals>
+</resources>

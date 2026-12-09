@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Geri</string>
+    <string name="onboarding_next">İleri</string>
+    <string name="onboarding_skip">Atla</string>
+    <string name="onboarding_start">Başla</string>
+    <string name="onboarding_page_position">Sayfa %1$d / %2$d</string>
+    <string name="onboarding_welcome_title">Hatch\'e hoş geldiniz</string>
+    <string name="onboarding_welcome_body">Hatch, HatchZip motoru üzerine kurulu bir Android dosya yöneticisidir. Dosyalarınız çıktıkça arşivler yerinde küçülür, bu yüzden yalnızca çıktı için yer gerekir.</string>
+    <string name="onboarding_welcome_formats">Desteklenenler</string>
+    <string name="onboarding_format_split">Bölünmüş arşivler</string>
+    <string name="onboarding_engine_missing_title">Çıkarma kullanılamıyor</string>
+    <string name="onboarding_engine_missing_body">Çıkarma motoru bu cihazda yüklenemedi. Dosyalarınıza yine de göz atabilir ve yönetebilirsiniz. Hatch\'i Google Play\'den yeniden yüklemek genellikle sorunu çözer.</string>
+    <string name="onboarding_how_title">Nasıl çalışır</string>
+    <string name="onboarding_how_body">Hatch dosyaları arşivin sonundan çıkarır ve ilerledikçe alanı geri verir. Dosyalarınız belirirken arşiv küçülür.</string>
+    <string name="onboarding_how_illustration">Arşiv çubuğu küçülürken çıkarılan dosyalar çubuğu büyür</string>
+    <string name="onboarding_how_archive">Arşiv</string>
+    <string name="onboarding_how_output">Dosyalarınız</string>
+    <string name="onboarding_how_check">Başlamadan önce boş alanı denetler ve yalnızca her şey sığarsa başlar.</string>
+    <string name="onboarding_how_margin">Cihazınızda her zaman bir güvenlik payı boş alan bırakır.</string>
+    <string name="onboarding_how_pause">Duraklatabilirsiniz veya her an kesilebilir. Kaldığı yerden devam eder.</string>
+    <string name="onboarding_how_keep">Arşivi korumak mı istiyorsunuz? İstediğiniz zaman koruyup normal şekilde çıkarmayı seçebilirsiniz.</string>
+    <string name="onboarding_storage_title">Dosyalarınıza erişim</string>
+    <string name="onboarding_storage_body">Yerinde çıkarmak için Hatch, çıkarırken arşiv dosyasının kendisini değiştirir. Android buna yalnızca Tüm dosyalara erişim ile izin verir.</string>
+    <string name="onboarding_storage_private">Hatch\'te reklam, analiz veya telemetri yoktur. Ağ erişimi yalnızca yapılandırdığınız FTP/SFTP sunucuları için kullanılır.</string>
+    <string name="onboarding_storage_allow">İzin ver</string>
+    <string name="onboarding_storage_not_now">Şimdi değil</string>
+    <string name="onboarding_storage_granted">Tüm dosyalara erişim açık</string>
+    <string name="onboarding_storage_deferred_title">Daha sonra izin verebilirsiniz</string>
+    <string name="onboarding_storage_deferred_body">O zamana kadar gezinme sınırlıdır ve yerinde çıkarma kapalıdır. Erişime uygulamadan istediğiniz zaman izin verebilirsiniz.</string>
+    <string name="onboarding_notifications_title">Haberdar olun</string>
+    <string name="onboarding_notifications_body">Büyük arşivler biraz sürebilir. Hatch ilerlemeyi bildirimde gösterir ve çıkarma bittiğinde haber verir, böylece bu sırada diğer uygulamaları kullanabilirsiniz.</string>
+    <string name="onboarding_notifications_allow">Bildirimlere izin ver</string>
+    <string name="onboarding_notifications_granted">Bildirimler açık</string>
+    <string name="onboarding_notifications_blocked">Hatch için bildirimler kapalı. Sistem ayarlarından açabilirsiniz.</string>
+    <string name="onboarding_notifications_settings">Ayarları aç</string>
+    <string name="onboarding_notifications_optional">Bu isteğe bağlıdır. Çıkarmalar bunsuz da aynı şekilde çalışır.</string>
+    <string name="onboarding_ready_title">Her şey hazır</string>
+    <string name="onboarding_ready_body">İçinde ne olduğunu görmek için dosyalarınızdan bir arşiv açın veya yerinde çıkarın.</string>
+    <string name="onboarding_ready_storage_on">Tüm dosyalara erişim açık</string>
+    <string name="onboarding_ready_storage_off">Tüm dosyalara erişim kapalı, bu yüzden yerinde çıkarma şimdilik kapalı</string>
+    <string name="onboarding_ready_notifications_on">Bildirimler açık</string>
+    <string name="onboarding_ready_notifications_off">Bildirimler kapalı</string>
+    <string name="onboarding_ready_engine_on">Çıkarma motoru hazır</string>
+    <string name="onboarding_ready_engine_off">Çıkarma motoru bu cihazda kullanılamıyor</string>
+</resources>

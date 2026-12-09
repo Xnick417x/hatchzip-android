@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">ఎక్స్‌ట్రాక్షన్ పురోగతి</string>
+    <string name="engine_channel_progress_description">Hatch ఆర్కైవ్‌ను ఎక్స్‌ట్రాక్ట్ చేస్తున్నప్పుడు, పరీక్షిస్తున్నప్పుడు లేదా రీస్టోర్ చేస్తున్నప్పుడు ఇది కనిపిస్తుంది.</string>
+    <string name="engine_channel_results">పూర్తయిన టాస్క్‌లు</string>
+    <string name="engine_channel_results_description">ఎక్స్‌ట్రాక్షన్ ఎప్పుడు పూర్తవుతుందో, ఆగుతుందో లేదా మీ శ్రద్ధ అవసరమో తెలియజేస్తుంది.</string>
+    <string name="engine_notification_starting">ప్రారంభమవుతోంది</string>
+    <string name="engine_notification_extracting">%1$s ఎక్స్‌ట్రాక్ట్ అవుతోంది</string>
+    <string name="engine_notification_testing">%1$s పరీక్షిస్తోంది</string>
+    <string name="engine_notification_restoring">%1$s రీస్టోర్ అవుతోంది</string>
+    <string name="engine_phase_queued">దీనికి ముందున్న టాస్క్ కోసం వేచి ఉంది</string>
+    <string name="engine_phase_checking">డిస్క్ స్థలాన్ని తనిఖీ చేస్తోంది</string>
+    <string name="engine_phase_reading">ఆర్కైవ్‌ను చదువుతోంది, %1$d%%</string>
+    <string name="engine_phase_verifying">ఎక్స్‌ట్రాక్ట్ చేయడానికి ముందు ప్రతి ఫైల్‌ను తనిఖీ చేస్తోంది</string>
+    <string name="engine_phase_pausing">ప్రస్తుత ఫైళ్ల తర్వాత ఆగుతోంది</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">మరో %1$d నడుస్తోంది</item>
+        <item quantity="other">మరో %1$d నడుస్తోంది</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">మరో %1$d క్యూలో ఉంది</item>
+        <item quantity="other">మరో %1$d క్యూలో ఉంది</item>
+    </plurals>
+    <string name="engine_action_pause">పాజ్ చేయండి</string>
+    <string name="engine_action_continue">కొనసాగించండి</string>
+    <string name="engine_done_extracted">%1$s ఎక్స్‌ట్రాక్ట్ అయింది</string>
+    <string name="engine_done_tested">%1$s చెక్కుచెదరకుండా ఉంది</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d ఎంట్రీ తనిఖీ చేయబడింది</item>
+        <item quantity="other">%1$d ఎంట్రీలు తనిఖీ చేయబడ్డాయి</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s రీస్టోర్ అయింది</string>
+    <string name="engine_done_no_space">%1$s కోసం తగినంత స్థలం లేదు</string>
+    <string name="engine_done_no_space_text">ఏమీ మార్చబడలేదు. కొంత స్థలాన్ని ఖాళీ చేసి, ఆపై కొనసాగించండి.</string>
+    <string name="engine_done_failed">%1$s ఎక్స్‌ట్రాక్ట్ చేయడం సాధ్యం కాలేదు</string>
+    <string name="engine_done_paused">%1$s పాజ్ చేయబడింది</string>
+    <string name="engine_done_paused_text">పురోగతి సేవ్ చేయబడింది. రీస్టార్ట్ తర్వాత కూడా ఎప్పుడైనా కొనసాగించవచ్చు.</string>
+    <string name="engine_prompt_title">Hatchకు మీ సమాధానం కావాలి</string>
+    <string name="engine_prompt_password">%1$sకు పాస్‌వర్డ్ కావాలి.</string>
+    <string name="engine_prompt_replace">%1$sలోని కొన్ని ఫైళ్లు ఇప్పటికే ఫోల్డర్‌లో ఉన్నాయి. వాటితో ఏం చేయాలో ఎంచుకోండి.</string>
+    <string name="engine_system_paused">Android ఎక్స్‌ట్రాక్షన్‌ను ఆపేసింది</string>
+    <string name="engine_system_paused_text">యాప్‌లు నేపథ్యంలో రోజుకు ఎంతసేపు పనిచేయవచ్చో Android పరిమితం చేస్తుంది. పురోగతి సేవ్ చేయబడింది; కొనసాగించడానికి Hatchను తెరవండి.</string>
+</resources>

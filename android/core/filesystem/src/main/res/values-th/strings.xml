@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">การคัดลอกและย้ายไฟล์</string>
+    <string name="files_ftp_channel">เซิร์ฟเวอร์ FTP ผ่าน Wi-Fi</string>
+    <string name="files_ftp_notif_title">เซิร์ฟเวอร์ FTP กำลังทำงาน</string>
+    <string name="files_ftp_notif_running">กำลังแชร์ไฟล์ผ่าน Wi-Fi</string>
+    <string name="files_ftp_notif_stop">หยุด</string>
+    <string name="files_ftp_notif_waiting">กำลังรอ Wi-Fi หรือฮอตสปอต</string>
+    <string name="files_op_starting">กำลังเริ่ม</string>
+    <string name="files_op_waiting">กำลังรอให้คุณเลือกใน Hatch</string>
+    <string name="files_op_cancel">ยกเลิก</string>
+    <string name="files_op_emptying">กำลังล้างถังขยะ</string>
+    <string name="files_op_compressing">กำลังบีบอัดไปที่ %1$s</string>
+    <string name="files_op_extracting">กำลังแตกไฟล์ %1$s</string>
+    <string name="files_op_finished">เสร็จแล้ว: %1$s</string>
+    <string name="files_op_failed">เกิดปัญหากับ: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="other">กำลังทำงานอีก %1$d งาน</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="other">อยู่ในคิวอีก %1$d งาน</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="other">กำลังคัดลอก %1$d รายการ</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="other">กำลังย้าย %1$d รายการ</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="other">กำลังลบ %1$d รายการ</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="other">กำลังย้าย %1$d รายการไปยังถังขยะ</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="other">กำลังกู้คืน %1$d รายการ</item>
+    </plurals>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Progression de l\'extraction</string>
+    <string name="engine_channel_progress_description">S\'affiche pendant que Hatch extrait, teste ou restaure une archive.</string>
+    <string name="engine_channel_results">Tâches terminées</string>
+    <string name="engine_channel_results_description">Indique quand une extraction se termine, est suspendue ou nécessite votre attention.</string>
+    <string name="engine_notification_starting">Démarrage</string>
+    <string name="engine_notification_extracting">Extraction de %1$s</string>
+    <string name="engine_notification_testing">Test de %1$s</string>
+    <string name="engine_notification_restoring">Restauration de %1$s</string>
+    <string name="engine_phase_queued">En attente de la tâche précédente</string>
+    <string name="engine_phase_checking">Vérification de l\'espace disque</string>
+    <string name="engine_phase_reading">Lecture de l\'archive, %1$d %%</string>
+    <string name="engine_phase_verifying">Vérification de chaque fichier avant l\'extraction</string>
+    <string name="engine_phase_pausing">Mise en pause après les fichiers en cours</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d autre en cours</item>
+        <item quantity="many">%1$d autres en cours</item>
+        <item quantity="other">%1$d autres en cours</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d autre en attente</item>
+        <item quantity="many">%1$d autres en attente</item>
+        <item quantity="other">%1$d autres en attente</item>
+    </plurals>
+    <string name="engine_action_pause">Pause</string>
+    <string name="engine_action_continue">Continuer</string>
+    <string name="engine_done_extracted">%1$s extrait</string>
+    <string name="engine_done_tested">%1$s est intact</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d entrée vérifiée</item>
+        <item quantity="many">%1$d entrées vérifiées</item>
+        <item quantity="other">%1$d entrées vérifiées</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s restauré</string>
+    <string name="engine_done_no_space">Espace insuffisant pour %1$s</string>
+    <string name="engine_done_no_space_text">Rien n\'a été modifié. Libérez de l\'espace, puis continuez.</string>
+    <string name="engine_done_failed">Impossible d\'extraire %1$s</string>
+    <string name="engine_done_paused">%1$s est en pause</string>
+    <string name="engine_done_paused_text">La progression est enregistrée. Continuez quand vous voulez, même après un redémarrage.</string>
+    <string name="engine_prompt_title">Hatch a besoin de votre réponse</string>
+    <string name="engine_prompt_password">%1$s nécessite son mot de passe.</string>
+    <string name="engine_prompt_replace">Certains fichiers de %1$s se trouvent déjà dans le dossier. Choisissez quoi en faire.</string>
+    <string name="engine_system_paused">Extraction suspendue par Android</string>
+    <string name="engine_system_paused_text">Android limite chaque jour la durée de fonctionnement des applis en arrière-plan. La progression est enregistrée ; ouvrez Hatch pour continuer.</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">பிரித்தெடுக்கும் முன்னேற்றம்</string>
+    <string name="engine_channel_progress_description">Hatch ஒரு காப்பகத்தைப் பிரித்தெடுக்கும்போது, சோதிக்கும்போது அல்லது மீட்டமைக்கும்போது காட்டப்படும்.</string>
+    <string name="engine_channel_results">முடிந்த பணிகள்</string>
+    <string name="engine_channel_results_description">பிரித்தெடுத்தல் முடியும்போது, இடைநிறுத்தப்படும்போது அல்லது கவனம் தேவைப்படும்போது தெரிவிக்கும்.</string>
+    <string name="engine_notification_starting">தொடங்குகிறது</string>
+    <string name="engine_notification_extracting">%1$s ஐப் பிரித்தெடுக்கிறது</string>
+    <string name="engine_notification_testing">%1$s ஐச் சோதிக்கிறது</string>
+    <string name="engine_notification_restoring">%1$s ஐ மீட்டமைக்கிறது</string>
+    <string name="engine_phase_queued">முந்தைய பணிக்காகக் காத்திருக்கிறது</string>
+    <string name="engine_phase_checking">வட்டு இடத்தைச் சரிபார்க்கிறது</string>
+    <string name="engine_phase_reading">காப்பகத்தைப் படிக்கிறது, %1$d%%</string>
+    <string name="engine_phase_verifying">பிரித்தெடுப்பதற்கு முன் ஒவ்வொரு கோப்பையும் சரிபார்க்கிறது</string>
+    <string name="engine_phase_pausing">தற்போதைய கோப்புகளுக்குப் பிறகு இடைநிறுத்துகிறது</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">மேலும் %1$d இயங்குகிறது</item>
+        <item quantity="other">மேலும் %1$d இயங்குகின்றன</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">மேலும் %1$d வரிசையில் உள்ளது</item>
+        <item quantity="other">மேலும் %1$d வரிசையில் உள்ளன</item>
+    </plurals>
+    <string name="engine_action_pause">இடைநிறுத்து</string>
+    <string name="engine_action_continue">தொடர்</string>
+    <string name="engine_done_extracted">%1$s பிரித்தெடுக்கப்பட்டது</string>
+    <string name="engine_done_tested">%1$s சேதமின்றி உள்ளது</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d உள்ளீடு சரிபார்க்கப்பட்டது</item>
+        <item quantity="other">%1$d உள்ளீடுகள் சரிபார்க்கப்பட்டன</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s மீட்டமைக்கப்பட்டது</string>
+    <string name="engine_done_no_space">%1$s க்குப் போதுமான இடம் இல்லை</string>
+    <string name="engine_done_no_space_text">எதுவும் மாற்றப்படவில்லை. சிறிது இடத்தை விடுவித்து, பின்னர் தொடரவும்.</string>
+    <string name="engine_done_failed">%1$s ஐப் பிரித்தெடுக்க முடியவில்லை</string>
+    <string name="engine_done_paused">%1$s இடைநிறுத்தப்பட்டது</string>
+    <string name="engine_done_paused_text">முன்னேற்றம் சேமிக்கப்பட்டுள்ளது. மறுதொடக்கத்திற்குப் பிறகும் எப்போது வேண்டுமானாலும் தொடரலாம்.</string>
+    <string name="engine_prompt_title">Hatch க்கு உங்கள் பதில் தேவை</string>
+    <string name="engine_prompt_password">%1$s க்குக் கடவுச்சொல் தேவை.</string>
+    <string name="engine_prompt_replace">%1$s இலிருந்து சில கோப்புகள் ஏற்கெனவே கோப்புறையில் உள்ளன. அவற்றை என்ன செய்வது என்பதைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="engine_system_paused">Android பிரித்தெடுத்தலை இடைநிறுத்தியது</string>
+    <string name="engine_system_paused_text">ஆப்ஸ் ஒவ்வொரு நாளும் பின்னணியில் செயல்படக்கூடிய நேரத்தை Android வரம்பிடுகிறது. முன்னேற்றம் சேமிக்கப்பட்டுள்ளது; தொடர Hatch ஐத் திறக்கவும்.</string>
+</resources>

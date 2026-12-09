@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">返回</string>
+    <string name="onboarding_next">下一步</string>
+    <string name="onboarding_skip">略過</string>
+    <string name="onboarding_start">開始</string>
+    <string name="onboarding_page_position">第 %1$d 頁，共 %2$d 頁</string>
+    <string name="onboarding_welcome_title">歡迎使用 Hatch</string>
+    <string name="onboarding_welcome_body">Hatch 是以 HatchZip 引擎為基礎打造的 Android 檔案管理器。壓縮檔會隨著檔案「孵化」而就地縮小，因此你只需要為輸出內容預留空間。</string>
+    <string name="onboarding_welcome_formats">支援格式</string>
+    <string name="onboarding_format_split">分割壓縮檔</string>
+    <string name="onboarding_engine_missing_title">無法解壓縮</string>
+    <string name="onboarding_engine_missing_body">這部裝置無法載入解壓縮引擎。你仍可瀏覽和管理檔案。通常從 Google Play 重新安裝 Hatch 即可解決。</string>
+    <string name="onboarding_how_title">運作方式</string>
+    <string name="onboarding_how_body">Hatch 會從壓縮檔的末端開始取出檔案，並隨時歸還空間。你的檔案不斷出現，壓縮檔則越來越小。</string>
+    <string name="onboarding_how_illustration">壓縮檔長條在縮短，而已解壓縮檔案的長條在增長</string>
+    <string name="onboarding_how_archive">壓縮檔</string>
+    <string name="onboarding_how_output">你的檔案</string>
+    <string name="onboarding_how_check">它會在開始前檢查可用空間，且只有在空間足夠時才會開始。</string>
+    <string name="onboarding_how_margin">它一律會在你的裝置上保留一部分安全餘裕的可用空間。</string>
+    <string name="onboarding_how_pause">你可以暫停它，它也可能隨時被中斷。它會從停下的地方繼續。</string>
+    <string name="onboarding_how_keep">想保留壓縮檔嗎？你隨時可以選擇保留壓縮檔並以一般方式解壓縮。</string>
+    <string name="onboarding_storage_title">存取你的檔案</string>
+    <string name="onboarding_storage_body">為了就地解壓縮，Hatch 會在解壓縮時修改壓縮檔本身。Android 只有在授予「所有檔案存取權」後才允許這麼做。</string>
+    <string name="onboarding_storage_private">Hatch 沒有廣告、分析或遙測功能。網路存取僅用於你設定的 FTP/SFTP 伺服器。</string>
+    <string name="onboarding_storage_allow">允許</string>
+    <string name="onboarding_storage_not_now">暫時不要</string>
+    <string name="onboarding_storage_granted">「所有檔案存取權」已開啟</string>
+    <string name="onboarding_storage_deferred_title">你可以稍後再允許</string>
+    <string name="onboarding_storage_deferred_body">在此之前，瀏覽功能受限，且就地解壓縮處於關閉狀態。你隨時可以在應用程式中允許存取。</string>
+    <string name="onboarding_notifications_title">隨時掌握進度</string>
+    <string name="onboarding_notifications_body">大型壓縮檔可能需要一段時間。Hatch 會在通知中顯示進度，並在解壓縮完成時告知你，因此你可以同時使用其他應用程式。</string>
+    <string name="onboarding_notifications_allow">允許通知</string>
+    <string name="onboarding_notifications_granted">通知已開啟</string>
+    <string name="onboarding_notifications_blocked">Hatch 的通知已關閉。你可以在系統設定中開啟。</string>
+    <string name="onboarding_notifications_settings">開啟設定</string>
+    <string name="onboarding_notifications_optional">這是選用項目。沒有它，解壓縮仍會照常執行。</string>
+    <string name="onboarding_ready_title">一切就緒</string>
+    <string name="onboarding_ready_body">從你的檔案中開啟壓縮檔即可查看其內容，或將它就地解壓縮。</string>
+    <string name="onboarding_ready_storage_on">「所有檔案存取權」已開啟</string>
+    <string name="onboarding_ready_storage_off">「所有檔案存取權」已關閉，因此暫時無法就地解壓縮</string>
+    <string name="onboarding_ready_notifications_on">通知已開啟</string>
+    <string name="onboarding_ready_notifications_off">通知已關閉</string>
+    <string name="onboarding_ready_engine_on">解壓縮引擎已就緒</string>
+    <string name="onboarding_ready_engine_off">這部裝置無法使用解壓縮引擎</string>
+</resources>

@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">Basiert auf HatchZip</string>
+    <string name="home_action_search">Suchen</string>
+    <string name="home_action_settings">Einstellungen</string>
+    <string name="home_cancel">Abbrechen</string>
+    <string name="home_open">Öffnen</string>
+    <string name="home_not_found">Nicht gefunden</string>
+    <string name="home_path_missing">%1$s ist nicht mehr vorhanden. Falls es verschoben wurde, entferne es aus der Liste.</string>
+    <string name="home_engine_title">Entpacken ist nicht verfügbar</string>
+    <string name="home_engine_body">Die HatchZip-Engine konnte auf diesem Gerät nicht geladen werden, daher können Archive nicht geöffnet, entpackt oder wiederhergestellt werden. Das Durchsuchen und Verwalten von Dateien funktioniert weiterhin. Eine Neuinstallation der App aus dem Play Store behebt das meist.</string>
+    <string name="home_engine_detail">Details: %1$s</string>
+    <string name="home_error_title">Start konnte nicht geladen werden</string>
+    <string name="home_error_body">Beim Lesen deiner Lesezeichen und zuletzt verwendeten Elemente ist etwas schiefgelaufen.</string>
+    <string name="home_retry">Erneut versuchen</string>
+    <string name="home_active_open">Aufgaben öffnen</string>
+    <string name="home_task_queued">Wartet auf den Start</string>
+    <string name="home_task_checking">Archiv wird geprüft</string>
+    <string name="home_task_verifying">Dateien werden geprüft</string>
+    <string name="home_task_extracting">Wird entpackt</string>
+    <string name="home_task_testing">Wird getestet</string>
+    <string name="home_task_restoring">Archiv wird wiederhergestellt</string>
+    <string name="home_task_pausing">Wird pausiert</string>
+    <string name="home_op_queued">Wartet auf den Start</string>
+    <string name="home_op_waiting">Wartet auf deine Antwort</string>
+    <string name="home_op_running">In Arbeit</string>
+    <string name="home_op_empty_trash">Papierkorb wird geleert</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%d Element wird kopiert</item>
+        <item quantity="other">%d Elemente werden kopiert</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%d Element wird verschoben</item>
+        <item quantity="other">%d Elemente werden verschoben</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%d Element wird gelöscht</item>
+        <item quantity="other">%d Elemente werden gelöscht</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%d Element wird in den Papierkorb verschoben</item>
+        <item quantity="other">%d Elemente werden in den Papierkorb verschoben</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">%d Element wird aus dem Papierkorb wiederhergestellt</item>
+        <item quantity="other">%d Elemente werden aus dem Papierkorb wiederhergestellt</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%d Element wird komprimiert</item>
+        <item quantity="other">%d Elemente werden komprimiert</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d weitere</item>
+        <item quantity="other">%d weitere</item>
+    </plurals>
+    <string name="home_section_continue">Entpacken fortsetzen</string>
+    <string name="home_continue_paused">Pausiert</string>
+    <string name="home_continue_interrupted">Beim Schließen der App angehalten</string>
+    <string name="home_continue_no_space">Pausiert, nicht genug freier Speicher</string>
+    <string name="home_continue_failed">Durch einen Fehler angehalten</string>
+    <string name="home_continue_output">Nach %1$s</string>
+    <string name="home_continue_progress">%1$s von %2$s entpackt</string>
+    <string name="home_continue_total">%1$s zu entpacken</string>
+    <string name="home_continue_action">Fortsetzen</string>
+    <string name="home_restore_action">Wiederherstellen</string>
+    <string name="home_restore_title">%1$s wiederherstellen?</string>
+    <string name="home_restore_body">Dadurch wird das halb entpackte Archiv wieder zu einem normalen Archiv, das jedes Tool öffnen kann. Bereits entpackte Dateien bleiben, wo sie sind.</string>
+    <string name="home_restore_started">%1$s wird wiederhergestellt</string>
+    <string name="home_restore_not_started">Die Wiederherstellung konnte nicht gestartet werden. Versuche es erneut unter Aufgaben.</string>
+    <string name="home_view_tasks">Ansehen</string>
+    <string name="home_half_extracted">Halb entpackt nach %1$s</string>
+    <string name="home_section_storage">Speicher</string>
+    <string name="home_storage_free">%1$s belegt · %2$s frei</string>
+    <string name="home_storage_unknown">Größe unbekannt</string>
+    <string name="home_storage_read_only">Schreibgeschützt</string>
+    <string name="home_storage_loading">Speicher wird gesucht</string>
+    <string name="home_volume_system">System</string>
+    <string name="home_section_app_storage">App-Speicher</string>
+    <string name="home_app_storage_add">Hinzufügen</string>
+    <string name="home_app_storage_usage">%1$s auf diesem Smartphone · %2$s Speicher</string>
+    <string name="home_app_storage_used_only">%1$s belegt</string>
+    <string name="home_app_storage_calculating_progress">Wird berechnet… bisher %1$s</string>
+    <string name="home_app_storage_calculating">Größe wird berechnet…</string>
+    <string name="home_app_storage_empty">Tippe auf Hinzufügen, um Zugriff auf Termux, Emulatoren oder andere Apps zu gewähren.</string>
+    <string name="home_app_storage_remove">Zugriff entfernen</string>
+    <string name="home_app_storage_menu">Weitere Optionen für %1$s</string>
+    <string name="home_network_refresh_space">Speicherplatz aktualisieren</string>
+    <string name="home_network_remove">Server entfernen</string>
+    <string name="home_section_quick">Schnellzugriff</string>
+    <string name="home_folder_downloads">Downloads</string>
+    <string name="home_folder_camera">Kamera</string>
+    <string name="home_folder_pictures">Bilder</string>
+    <string name="home_folder_documents">Dokumente</string>
+    <string name="home_folder_music">Musik</string>
+    <string name="home_folder_movies">Filme</string>
+    <string name="home_trash">Papierkorb</string>
+    <string name="home_trash_empty">Leeren</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d Element</item>
+        <item quantity="other">%d Elemente</item>
+    </plurals>
+    <string name="home_system">System</string>
+    <string name="home_system_read_only">Schreibgeschützt</string>
+    <string name="home_section_bookmarks">Lesezeichen</string>
+    <string name="home_bookmarks_empty_title">Noch keine Lesezeichen</string>
+    <string name="home_bookmarks_empty_body">Setze im Dateibrowser ein Lesezeichen für einen Ordner, damit er hier erscheint.</string>
+    <string name="home_bookmark_menu">Weitere Optionen für %1$s</string>
+    <string name="home_bookmark_rename">Umbenennen</string>
+    <string name="home_bookmark_move_up">Nach oben</string>
+    <string name="home_bookmark_move_down">Nach unten</string>
+    <string name="home_bookmark_remove">Entfernen</string>
+    <string name="home_bookmark_remove_named">Lesezeichen %1$s entfernen</string>
+    <string name="home_rename_title">Lesezeichen umbenennen</string>
+    <string name="home_rename_label">Name</string>
+    <string name="home_rename_confirm">Umbenennen</string>
+    <string name="home_rename_blank">Namen eingeben</string>
+    <string name="home_section_recent">Zuletzt verwendet</string>
+    <string name="home_recent_clear">Löschen</string>
+    <string name="home_recent_clear_title">Zuletzt verwendete Elemente löschen?</string>
+    <string name="home_recent_clear_body">Dadurch wird die Liste der zuletzt verwendeten Dateien, Archive und Ordner geleert. Die Dateien selbst bleiben, wo sie sind.</string>
+    <string name="home_recent_empty_title">Noch nichts verwendet</string>
+    <string name="home_recent_empty_body">Dateien, die du öffnest oder herunterlädst, neue Fotos und Screenshots sowie Archive, die du öffnest oder erstellst, erscheinen hier.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">Weitere Optionen für %1$s</string>
+    <string name="home_recent_remove">Aus „Zuletzt verwendet“ entfernen</string>
+    <string name="home_go_to_location">Zum Speicherort</string>
+    <string name="home_recent_remove_named">%1$s aus „Zuletzt verwendet“ entfernen</string>
+    <string name="home_recent_show_less">Weniger anzeigen</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">%d weiteres anzeigen</item>
+        <item quantity="other">%d weitere anzeigen</item>
+    </plurals>
+    <string name="home_save_failed">Die Änderung konnte nicht gespeichert werden. Möglicherweise ist der Speicher deines Smartphones voll.</string>
+    <string name="home_access_not_kept">Android hat den Zugriff auf diesen Ordner nicht beibehalten. Versuche, ihn erneut hinzuzufügen.</string>
+</resources>

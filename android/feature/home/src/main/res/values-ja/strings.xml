@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip をベースに構築</string>
+    <string name="home_action_search">検索</string>
+    <string name="home_action_settings">設定</string>
+    <string name="home_cancel">キャンセル</string>
+    <string name="home_open">開く</string>
+    <string name="home_not_found">見つかりません</string>
+    <string name="home_path_missing">%1$s はもうありません。移動した場合は、リストから削除してください。</string>
+    <string name="home_engine_title">展開は利用できません</string>
+    <string name="home_engine_body">このデバイスでは HatchZip エンジンを読み込めなかったため、アーカイブを開く、展開する、復元することはできません。ファイルの閲覧と管理は引き続き使えます。Play ストアからアプリを再インストールすると解決することが多いです。</string>
+    <string name="home_engine_detail">詳細: %1$s</string>
+    <string name="home_error_title">ホームを読み込めませんでした</string>
+    <string name="home_error_body">ブックマークと最近の項目を読み込む際に問題が発生しました。</string>
+    <string name="home_retry">再試行</string>
+    <string name="home_active_open">タスクを開く</string>
+    <string name="home_task_queued">開始を待機中</string>
+    <string name="home_task_checking">アーカイブを確認中</string>
+    <string name="home_task_verifying">ファイルを検証中</string>
+    <string name="home_task_extracting">展開中</string>
+    <string name="home_task_testing">テスト中</string>
+    <string name="home_task_restoring">アーカイブを復元中</string>
+    <string name="home_task_pausing">一時停止中</string>
+    <string name="home_op_queued">開始を待機中</string>
+    <string name="home_op_waiting">応答を待機中</string>
+    <string name="home_op_running">処理中</string>
+    <string name="home_op_empty_trash">ゴミ箱を空にしています</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">%d 件をコピー中</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">%d 件を移動中</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">%d 件を削除中</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">%d 件をゴミ箱に移動中</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">%d 件をゴミ箱から復元中</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">%d 件を圧縮中</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">ほか %d 件</item>
+    </plurals>
+    <string name="home_section_continue">展開を続ける</string>
+    <string name="home_continue_paused">一時停止中</string>
+    <string name="home_continue_interrupted">アプリが閉じられたため停止しました</string>
+    <string name="home_continue_no_space">一時停止中、空き容量が不足しています</string>
+    <string name="home_continue_failed">エラーで停止しました</string>
+    <string name="home_continue_output">展開先: %1$s</string>
+    <string name="home_continue_progress">%2$s のうち %1$s を展開済み</string>
+    <string name="home_continue_total">%1$s を展開予定</string>
+    <string name="home_continue_action">続行</string>
+    <string name="home_restore_action">復元</string>
+    <string name="home_restore_title">%1$s を復元しますか？</string>
+    <string name="home_restore_body">途中まで展開されたアーカイブを、どのツールでも開ける通常のアーカイブに戻します。展開済みのファイルはそのまま残ります。</string>
+    <string name="home_restore_started">%1$s を復元中</string>
+    <string name="home_restore_not_started">復元を開始できませんでした。「タスク」からもう一度お試しください。</string>
+    <string name="home_view_tasks">表示</string>
+    <string name="home_half_extracted">%1$s に途中まで展開済み</string>
+    <string name="home_section_storage">ストレージ</string>
+    <string name="home_storage_free">%1$s 使用 · %2$s 空き</string>
+    <string name="home_storage_unknown">サイズ不明</string>
+    <string name="home_storage_read_only">読み取り専用</string>
+    <string name="home_storage_loading">ストレージを検索中</string>
+    <string name="home_volume_system">システム</string>
+    <string name="home_section_app_storage">アプリのストレージ</string>
+    <string name="home_app_storage_add">追加</string>
+    <string name="home_app_storage_usage">このスマートフォンで %1$s · ストレージ全体 %2$s</string>
+    <string name="home_app_storage_used_only">%1$s 使用</string>
+    <string name="home_app_storage_calculating_progress">計算中… 現在 %1$s</string>
+    <string name="home_app_storage_calculating">サイズを計算中…</string>
+    <string name="home_app_storage_empty">「追加」をタップして、Termux、エミュレータ、その他のアプリへのアクセスを許可します。</string>
+    <string name="home_app_storage_remove">アクセスを削除</string>
+    <string name="home_app_storage_menu">%1$s のその他のオプション</string>
+    <string name="home_network_refresh_space">容量を更新</string>
+    <string name="home_network_remove">サーバーを削除</string>
+    <string name="home_section_quick">クイック アクセス</string>
+    <string name="home_folder_downloads">ダウンロード</string>
+    <string name="home_folder_camera">カメラ</string>
+    <string name="home_folder_pictures">画像</string>
+    <string name="home_folder_documents">ドキュメント</string>
+    <string name="home_folder_music">音楽</string>
+    <string name="home_folder_movies">動画</string>
+    <string name="home_trash">ゴミ箱</string>
+    <string name="home_trash_empty">空にする</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d 件</item>
+    </plurals>
+    <string name="home_system">システム</string>
+    <string name="home_system_read_only">読み取り専用</string>
+    <string name="home_section_bookmarks">ブックマーク</string>
+    <string name="home_bookmarks_empty_title">ブックマークはまだありません</string>
+    <string name="home_bookmarks_empty_body">ファイル ブラウザでフォルダをブックマークすると、ここに表示されます。</string>
+    <string name="home_bookmark_menu">%1$s のその他のオプション</string>
+    <string name="home_bookmark_rename">名前を変更</string>
+    <string name="home_bookmark_move_up">上へ移動</string>
+    <string name="home_bookmark_move_down">下へ移動</string>
+    <string name="home_bookmark_remove">削除</string>
+    <string name="home_bookmark_remove_named">ブックマーク %1$s を削除</string>
+    <string name="home_rename_title">ブックマーク名を変更</string>
+    <string name="home_rename_label">名前</string>
+    <string name="home_rename_confirm">名前を変更</string>
+    <string name="home_rename_blank">名前を入力してください</string>
+    <string name="home_section_recent">最近</string>
+    <string name="home_recent_clear">消去</string>
+    <string name="home_recent_clear_title">最近の項目を消去しますか？</string>
+    <string name="home_recent_clear_body">最近のファイル、アーカイブ、フォルダのリストを空にします。ファイル自体はそのまま残ります。</string>
+    <string name="home_recent_empty_title">最近の項目はありません</string>
+    <string name="home_recent_empty_body">開いたりダウンロードしたりしたファイル、新しい写真やスクリーンショット、開いたり作成したりしたアーカイブがここに表示されます。</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s のその他のオプション</string>
+    <string name="home_recent_remove">最近の項目から削除</string>
+    <string name="home_go_to_location">場所に移動</string>
+    <string name="home_recent_remove_named">%1$s を最近の項目から削除</string>
+    <string name="home_recent_show_less">表示を減らす</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">さらに %d 件表示</item>
+    </plurals>
+    <string name="home_save_failed">変更を保存できませんでした。スマートフォンのストレージがいっぱいの可能性があります。</string>
+    <string name="home_access_not_kept">Android がそのフォルダへのアクセスを保持しませんでした。もう一度追加してみてください。</string>
+</resources>

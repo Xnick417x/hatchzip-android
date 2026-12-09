@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Главная</string>
+    <string name="app_nav_files">Файлы</string>
+    <string name="app_nav_network">Сеть</string>
+    <string name="app_nav_tasks">Задачи</string>
+    <string name="app_shortcut_downloads">Загрузки</string>
+    <string name="app_shortcut_tasks">Задачи</string>
+    <string name="app_open_failed">Не удалось открыть этот файл.</string>
+    <string name="app_open_copying">Архив копируется в «Загрузки», так как он передан без пути, по которому Hatch может распаковать его на месте.</string>
+    <string name="app_open_copied">Копия сохранена в %1$s.</string>
+    <string name="app_open_folder_failed">Не удалось открыть эту папку.</string>
+    <string name="app_default_hint_title">Всегда открывать в Hatch</string>
+    <string name="app_default_hint_body">В следующий раз, когда Android спросит, чем открыть архив или папку, выберите Hatch и нажмите «Всегда».\n\nЕсли другое приложение открывает их без вопросов, откройте сведения о нём в настройках, перейдите в «Открывать по умолчанию» и очистите значения по умолчанию.</string>
+    <string name="app_default_hint_ok">Понятно</string>
+    <string name="app_engine_missing">Не удалось загрузить механизм распаковки: %1$s</string>
+    <string name="pdf_viewer_label">Просмотр PDF в Hatch</string>
+    <string name="pdf_page_of">Страница %1$d из %2$d</string>
+    <string name="pdf_go_to_page">Перейти к странице</string>
+    <string name="pdf_page_range">Страница (от 1 до %1$d)</string>
+    <string name="pdf_go">Перейти</string>
+    <string name="pdf_cancel">Отмена</string>
+    <string name="pdf_night">Ночной режим</string>
+    <string name="pdf_day">Дневной режим</string>
+    <string name="pdf_share">Поделиться</string>
+    <string name="pdf_close">Закрыть</string>
+    <string name="pdf_cannot_open">Не удаётся открыть этот PDF-файл.</string>
+    <string name="pdf_protected">Этот PDF-файл защищён паролем. Откройте его в другом приложении для PDF.</string>
+    <string name="pdf_damaged">Этот PDF-файл повреждён и не может быть показан.</string>
+    <string name="pdf_print">Печать</string>
+    <string name="pdf_password_needed">Этот PDF-файл защищён паролем.</string>
+    <string name="pdf_password">Пароль</string>
+    <string name="pdf_password_wrong">Неверный пароль.</string>
+    <string name="pdf_open">Открыть</string>
+    <string name="media_viewer_label">Просмотр фото и видео в Hatch</string>
+    <string name="text_viewer_label">Просмотр текста в Hatch</string>
+    <string name="audio_player_label">Аудиоплеер Hatch</string>
+    <string name="quick_extract_label">Распаковать в ./&lt;Имя архива&gt;/</string>
+    <string name="quick_extract_started">Распаковка в %1$s. Ход выполнения показан в уведомлении.</string>
+    <string name="quick_extract_engine_missing">Механизм распаковки Hatch недоступен на этом устройстве.</string>
+    <string name="quick_extract_needs_access">Для распаковки Hatch нужен доступ ко всем файлам. Открываем Hatch для настройки.</string>
+</resources>

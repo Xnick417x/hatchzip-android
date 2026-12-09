@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">首頁</string>
+    <string name="app_nav_files">檔案</string>
+    <string name="app_nav_network">網路</string>
+    <string name="app_nav_tasks">工作</string>
+    <string name="app_shortcut_downloads">下載</string>
+    <string name="app_shortcut_tasks">工作</string>
+    <string name="app_open_failed">無法開啟這個檔案。</string>
+    <string name="app_open_copying">這個壓縮檔的分享方式未提供 Hatch 可就地解壓縮的路徑，正在將其複製到「下載」。</string>
+    <string name="app_open_copied">已將副本儲存到 %1$s。</string>
+    <string name="app_open_folder_failed">無法開啟該資料夾。</string>
+    <string name="app_default_hint_title">一律使用 Hatch 開啟</string>
+    <string name="app_default_hint_body">下次 Android 詢問要用哪個應用程式開啟壓縮檔或資料夾時，請選擇 Hatch，然後輕觸「一律」。\n\n如果其他應用程式未詢問就直接開啟，請在「設定」中開啟該應用程式的資訊，前往「預設開啟」，然後清除其預設值。</string>
+    <string name="app_default_hint_ok">知道了</string>
+    <string name="app_engine_missing">無法載入解壓縮引擎：%1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF 檢視器</string>
+    <string name="pdf_page_of">第 %1$d 頁，共 %2$d 頁</string>
+    <string name="pdf_go_to_page">前往頁面</string>
+    <string name="pdf_page_range">頁碼（1 至 %1$d）</string>
+    <string name="pdf_go">前往</string>
+    <string name="pdf_cancel">取消</string>
+    <string name="pdf_night">夜間模式</string>
+    <string name="pdf_day">日間模式</string>
+    <string name="pdf_share">分享</string>
+    <string name="pdf_close">關閉</string>
+    <string name="pdf_cannot_open">無法開啟這個 PDF。</string>
+    <string name="pdf_protected">這個 PDF 受密碼保護。請改用其他 PDF 應用程式開啟。</string>
+    <string name="pdf_damaged">這個 PDF 似乎已損毀，無法顯示。</string>
+    <string name="pdf_print">列印</string>
+    <string name="pdf_password_needed">這個 PDF 已用密碼鎖定。</string>
+    <string name="pdf_password">密碼</string>
+    <string name="pdf_password_wrong">密碼不正確，無法開啟。</string>
+    <string name="pdf_open">開啟</string>
+    <string name="media_viewer_label">Hatch 相片與影片檢視器</string>
+    <string name="text_viewer_label">Hatch 文字檢視器</string>
+    <string name="audio_player_label">Hatch 音訊播放器</string>
+    <string name="quick_extract_label">解壓縮到 ./&lt;壓縮檔名稱&gt;/</string>
+    <string name="quick_extract_started">正在解壓縮到 %1$s。進度會顯示在通知中。</string>
+    <string name="quick_extract_engine_missing">這部裝置無法使用 Hatch 的解壓縮引擎。</string>
+    <string name="quick_extract_needs_access">Hatch 需要「所有檔案存取權」才能解壓縮。正在開啟 Hatch 進行設定。</string>
+</resources>

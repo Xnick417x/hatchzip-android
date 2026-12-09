@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">以 HatchZip 為基礎打造</string>
+    <string name="home_action_search">搜尋</string>
+    <string name="home_action_settings">設定</string>
+    <string name="home_cancel">取消</string>
+    <string name="home_open">開啟</string>
+    <string name="home_not_found">找不到</string>
+    <string name="home_path_missing">%1$s 已不在原處。如果它已被移動，請將其從清單中移除。</string>
+    <string name="home_engine_title">無法解壓縮</string>
+    <string name="home_engine_body">這部裝置無法載入 HatchZip 引擎，因此無法開啟、解壓縮或還原壓縮檔。瀏覽和管理檔案仍可正常使用。通常從 Play 商店重新安裝應用程式即可解決。</string>
+    <string name="home_engine_detail">詳細資料：%1$s</string>
+    <string name="home_error_title">無法載入首頁</string>
+    <string name="home_error_body">讀取你的書籤和最近項目時發生錯誤。</string>
+    <string name="home_retry">再試一次</string>
+    <string name="home_active_open">開啟工作</string>
+    <string name="home_task_queued">等待開始</string>
+    <string name="home_task_checking">正在檢查壓縮檔</string>
+    <string name="home_task_verifying">正在驗證檔案</string>
+    <string name="home_task_extracting">正在解壓縮</string>
+    <string name="home_task_testing">正在測試</string>
+    <string name="home_task_restoring">正在還原壓縮檔</string>
+    <string name="home_task_pausing">正在暫停</string>
+    <string name="home_op_queued">等待開始</string>
+    <string name="home_op_waiting">正在等待你的回應</string>
+    <string name="home_op_running">處理中</string>
+    <string name="home_op_empty_trash">正在清空垃圾桶</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">正在複製 %d 個項目</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">正在移動 %d 個項目</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">正在刪除 %d 個項目</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">正在將 %d 個項目移至垃圾桶</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">正在從垃圾桶還原 %d 個項目</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">正在壓縮 %d 個項目</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">另外 %d 項</item>
+    </plurals>
+    <string name="home_section_continue">繼續解壓縮</string>
+    <string name="home_continue_paused">已暫停</string>
+    <string name="home_continue_interrupted">應用程式關閉時已停止</string>
+    <string name="home_continue_no_space">已暫停，可用空間不足</string>
+    <string name="home_continue_failed">因錯誤而停止</string>
+    <string name="home_continue_output">目的地：%1$s</string>
+    <string name="home_continue_progress">已解壓縮 %1$s，共 %2$s</string>
+    <string name="home_continue_total">待解壓縮 %1$s</string>
+    <string name="home_continue_action">繼續</string>
+    <string name="home_restore_action">還原</string>
+    <string name="home_restore_title">要還原 %1$s 嗎？</string>
+    <string name="home_restore_body">這會將解壓縮到一半的壓縮檔變回任何工具都能開啟的一般壓縮檔。已解壓縮的檔案會保留在原處。</string>
+    <string name="home_restore_started">正在還原 %1$s</string>
+    <string name="home_restore_not_started">無法開始還原。請在「工作」中再試一次。</string>
+    <string name="home_view_tasks">檢視</string>
+    <string name="home_half_extracted">已解壓縮一半，目的地：%1$s</string>
+    <string name="home_section_storage">儲存空間</string>
+    <string name="home_storage_free">已用 %1$s · 可用 %2$s</string>
+    <string name="home_storage_unknown">大小不明</string>
+    <string name="home_storage_read_only">唯讀</string>
+    <string name="home_storage_loading">正在尋找儲存空間</string>
+    <string name="home_volume_system">系統</string>
+    <string name="home_section_app_storage">應用程式儲存空間</string>
+    <string name="home_app_storage_add">新增</string>
+    <string name="home_app_storage_usage">這支手機上 %1$s · 儲存空間共 %2$s</string>
+    <string name="home_app_storage_used_only">已用 %1$s</string>
+    <string name="home_app_storage_calculating_progress">計算中… 目前 %1$s</string>
+    <string name="home_app_storage_calculating">正在計算大小…</string>
+    <string name="home_app_storage_empty">輕觸「新增」，即可授予 Termux、模擬器或其他應用程式的存取權。</string>
+    <string name="home_app_storage_remove">移除存取權</string>
+    <string name="home_app_storage_menu">%1$s 的更多選項</string>
+    <string name="home_network_refresh_space">重新整理空間</string>
+    <string name="home_network_remove">移除伺服器</string>
+    <string name="home_section_quick">快速存取</string>
+    <string name="home_folder_downloads">下載</string>
+    <string name="home_folder_camera">相機</string>
+    <string name="home_folder_pictures">圖片</string>
+    <string name="home_folder_documents">文件</string>
+    <string name="home_folder_music">音樂</string>
+    <string name="home_folder_movies">影片</string>
+    <string name="home_trash">垃圾桶</string>
+    <string name="home_trash_empty">清空</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d 個項目</item>
+    </plurals>
+    <string name="home_system">系統</string>
+    <string name="home_system_read_only">唯讀</string>
+    <string name="home_section_bookmarks">書籤</string>
+    <string name="home_bookmarks_empty_title">尚無書籤</string>
+    <string name="home_bookmarks_empty_body">在檔案瀏覽器中將資料夾加入書籤，即可保留在這裡。</string>
+    <string name="home_bookmark_menu">%1$s 的更多選項</string>
+    <string name="home_bookmark_rename">重新命名</string>
+    <string name="home_bookmark_move_up">上移</string>
+    <string name="home_bookmark_move_down">下移</string>
+    <string name="home_bookmark_remove">移除</string>
+    <string name="home_bookmark_remove_named">移除書籤 %1$s</string>
+    <string name="home_rename_title">重新命名書籤</string>
+    <string name="home_rename_label">名稱</string>
+    <string name="home_rename_confirm">重新命名</string>
+    <string name="home_rename_blank">請輸入名稱</string>
+    <string name="home_section_recent">最近項目</string>
+    <string name="home_recent_clear">清除</string>
+    <string name="home_recent_clear_title">要清除最近項目嗎？</string>
+    <string name="home_recent_clear_body">這會清空最近的檔案、壓縮檔和資料夾清單。檔案本身會保留在原處。</string>
+    <string name="home_recent_empty_title">尚無最近項目</string>
+    <string name="home_recent_empty_body">你開啟或下載的檔案、新拍的相片和螢幕截圖，以及你開啟或建立的壓縮檔，都會顯示在這裡。</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s 的更多選項</string>
+    <string name="home_recent_remove">從最近項目中移除</string>
+    <string name="home_go_to_location">前往位置</string>
+    <string name="home_recent_remove_named">將 %1$s 從最近項目中移除</string>
+    <string name="home_recent_show_less">顯示較少</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">再顯示 %d 項</item>
+    </plurals>
+    <string name="home_save_failed">無法儲存該項變更。你手機的儲存空間可能已滿。</string>
+    <string name="home_access_not_kept">Android 未保留該資料夾的存取權。請嘗試重新加入。</string>
+</resources>

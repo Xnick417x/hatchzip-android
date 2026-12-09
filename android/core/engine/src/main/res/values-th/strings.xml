@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">ความคืบหน้าการแตกไฟล์</string>
+    <string name="engine_channel_progress_description">แสดงขณะที่ Hatch แตกไฟล์ ทดสอบ หรือกู้คืนไฟล์บีบอัด</string>
+    <string name="engine_channel_results">งานที่เสร็จแล้ว</string>
+    <string name="engine_channel_results_description">แจ้งเมื่อการแตกไฟล์เสร็จ หยุดชั่วคราว หรือต้องการความสนใจ</string>
+    <string name="engine_notification_starting">กำลังเริ่ม</string>
+    <string name="engine_notification_extracting">กำลังแตกไฟล์ %1$s</string>
+    <string name="engine_notification_testing">กำลังทดสอบ %1$s</string>
+    <string name="engine_notification_restoring">กำลังกู้คืน %1$s</string>
+    <string name="engine_phase_queued">กำลังรองานก่อนหน้า</string>
+    <string name="engine_phase_checking">กำลังตรวจสอบพื้นที่ดิสก์</string>
+    <string name="engine_phase_reading">กำลังอ่านไฟล์บีบอัด %1$d%%</string>
+    <string name="engine_phase_verifying">กำลังตรวจสอบทุกไฟล์ก่อนแตกไฟล์</string>
+    <string name="engine_phase_pausing">จะหยุดชั่วคราวหลังจากไฟล์ปัจจุบัน</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">กำลังทำงานอีก %1$d งาน</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">อยู่ในคิวอีก %1$d งาน</item>
+    </plurals>
+    <string name="engine_action_pause">หยุดชั่วคราว</string>
+    <string name="engine_action_continue">ทำต่อ</string>
+    <string name="engine_done_extracted">แตกไฟล์ %1$s แล้ว</string>
+    <string name="engine_done_tested">%1$s สมบูรณ์</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">ตรวจสอบแล้ว %1$d รายการ</item>
+    </plurals>
+    <string name="engine_done_restored">กู้คืน %1$s แล้ว</string>
+    <string name="engine_done_no_space">พื้นที่ไม่พอสำหรับ %1$s</string>
+    <string name="engine_done_no_space_text">ไม่มีการเปลี่ยนแปลงใดๆ โปรดเพิ่มพื้นที่ว่างแล้วทำต่อ</string>
+    <string name="engine_done_failed">ไม่สามารถแตกไฟล์ %1$s ได้</string>
+    <string name="engine_done_paused">%1$s หยุดชั่วคราว</string>
+    <string name="engine_done_paused_text">บันทึกความคืบหน้าแล้ว ทำต่อได้ทุกเมื่อ แม้หลังจากรีสตาร์ท</string>
+    <string name="engine_prompt_title">Hatch ต้องการคำตอบจากคุณ</string>
+    <string name="engine_prompt_password">%1$s ต้องใช้รหัสผ่าน</string>
+    <string name="engine_prompt_replace">มีบางไฟล์จาก %1$s อยู่ในโฟลเดอร์แล้ว โปรดเลือกว่าจะทำอย่างไรกับไฟล์เหล่านั้น</string>
+    <string name="engine_system_paused">Android หยุดการแตกไฟล์ชั่วคราว</string>
+    <string name="engine_system_paused_text">Android จำกัดเวลาที่แอปทำงานในเบื้องหลังได้ในแต่ละวัน บันทึกความคืบหน้าแล้ว เปิด Hatch เพื่อทำต่อ</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">پیشرفت استخراج</string>
+    <string name="engine_channel_progress_description">هنگام استخراج، آزمایش یا بازیابی بایگانی توسط Hatch نمایش داده می‌شود.</string>
+    <string name="engine_channel_results">کارهای تمام‌شده</string>
+    <string name="engine_channel_results_description">اعلام می‌کند که استخراج کی تمام یا متوقف شده یا به توجه نیاز دارد.</string>
+    <string name="engine_notification_starting">در حال شروع</string>
+    <string name="engine_notification_extracting">در حال استخراج %1$s</string>
+    <string name="engine_notification_testing">در حال آزمایش %1$s</string>
+    <string name="engine_notification_restoring">در حال بازیابی %1$s</string>
+    <string name="engine_phase_queued">در انتظار کار قبلی</string>
+    <string name="engine_phase_checking">در حال بررسی فضای دیسک</string>
+    <string name="engine_phase_reading">در حال خواندن بایگانی، %1$d%%</string>
+    <string name="engine_phase_verifying">بررسی همهٔ فایل‌ها پیش از استخراج</string>
+    <string name="engine_phase_pausing">توقف پس از فایل‌های فعلی</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d مورد دیگر در حال اجرا</item>
+        <item quantity="other">%1$d مورد دیگر در حال اجرا</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d مورد دیگر در صف</item>
+        <item quantity="other">%1$d مورد دیگر در صف</item>
+    </plurals>
+    <string name="engine_action_pause">توقف موقت</string>
+    <string name="engine_action_continue">ادامه</string>
+    <string name="engine_done_extracted">%1$s استخراج شد</string>
+    <string name="engine_done_tested">%1$s سالم است</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d مورد بررسی شد</item>
+        <item quantity="other">%1$d مورد بررسی شد</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s بازیابی شد</string>
+    <string name="engine_done_no_space">فضای کافی برای %1$s وجود ندارد</string>
+    <string name="engine_done_no_space_text">چیزی تغییر نکرد. کمی فضا آزاد کنید و سپس ادامه دهید.</string>
+    <string name="engine_done_failed">%1$s استخراج نشد</string>
+    <string name="engine_done_paused">%1$s متوقف شده است</string>
+    <string name="engine_done_paused_text">پیشرفت ذخیره شده است. هر زمان، حتی پس از راه‌اندازی مجدد، می‌توانید ادامه دهید.</string>
+    <string name="engine_prompt_title">Hatch به پاسخ شما نیاز دارد</string>
+    <string name="engine_prompt_password">%1$s به گذرواژه نیاز دارد.</string>
+    <string name="engine_prompt_replace">برخی فایل‌های %1$s از قبل در پوشه هستند. انتخاب کنید با آن‌ها چه شود.</string>
+    <string name="engine_system_paused">استخراج توسط Android متوقف شد</string>
+    <string name="engine_system_paused_text">Android مدت کار برنامه‌ها در پس‌زمینه را در هر روز محدود می‌کند. پیشرفت ذخیره شده است؛ برای ادامه Hatch را باز کنید.</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Atrás</string>
+    <string name="onboarding_next">Siguiente</string>
+    <string name="onboarding_skip">Omitir</string>
+    <string name="onboarding_start">Empezar</string>
+    <string name="onboarding_page_position">Página %1$d de %2$d</string>
+    <string name="onboarding_welcome_title">Te damos la bienvenida a Hatch</string>
+    <string name="onboarding_welcome_body">Hatch es un administrador de archivos para Android basado en el motor HatchZip. Los archivos comprimidos se reducen en su sitio a medida que tus archivos salen, así que solo necesitas espacio para el resultado.</string>
+    <string name="onboarding_welcome_formats">Compatible con</string>
+    <string name="onboarding_format_split">Archivos divididos</string>
+    <string name="onboarding_engine_missing_title">La extracción no está disponible</string>
+    <string name="onboarding_engine_missing_body">No se pudo cargar el motor de extracción en este dispositivo. Aún puedes explorar y administrar tus archivos. Reinstalar Hatch desde Google Play suele solucionarlo.</string>
+    <string name="onboarding_how_title">Cómo funciona</string>
+    <string name="onboarding_how_body">Hatch saca los archivos del archivo comprimido empezando por el final y va devolviendo el espacio. El archivo comprimido se reduce mientras aparecen tus archivos.</string>
+    <string name="onboarding_how_illustration">La barra del archivo comprimido se reduce mientras crece la barra de los archivos extraídos</string>
+    <string name="onboarding_how_archive">Archivo comprimido</string>
+    <string name="onboarding_how_output">Tus archivos</string>
+    <string name="onboarding_how_check">Comprueba el espacio libre antes de empezar y solo empieza cuando todo cabe.</string>
+    <string name="onboarding_how_margin">Siempre mantiene un margen de seguridad de espacio libre en tu dispositivo.</string>
+    <string name="onboarding_how_pause">Puedes pausarlo, o puede interrumpirse en cualquier momento. Continúa donde se quedó.</string>
+    <string name="onboarding_how_keep">¿Prefieres conservar el archivo comprimido? Siempre puedes elegir conservarlo y extraer de forma normal.</string>
+    <string name="onboarding_storage_title">Acceso a tus archivos</string>
+    <string name="onboarding_storage_body">Para extraer en su sitio, Hatch modifica el propio archivo comprimido mientras extrae. Android solo lo permite con el acceso a todos los archivos.</string>
+    <string name="onboarding_storage_private">Hatch no tiene anuncios, analíticas ni telemetría. El acceso a la red solo se usa para los servidores FTP/SFTP que configures.</string>
+    <string name="onboarding_storage_allow">Permitir</string>
+    <string name="onboarding_storage_not_now">Ahora no</string>
+    <string name="onboarding_storage_granted">El acceso a todos los archivos está activado</string>
+    <string name="onboarding_storage_deferred_title">Puedes permitirlo más tarde</string>
+    <string name="onboarding_storage_deferred_body">Hasta entonces, la exploración es limitada y la extracción en su sitio está desactivada. Puedes permitir el acceso en cualquier momento desde la app.</string>
+    <string name="onboarding_notifications_title">Mantente al tanto</string>
+    <string name="onboarding_notifications_body">Los archivos comprimidos grandes pueden tardar. Hatch muestra el progreso en una notificación y te avisa cuando termina una extracción, para que puedas usar otras apps mientras tanto.</string>
+    <string name="onboarding_notifications_allow">Permitir notificaciones</string>
+    <string name="onboarding_notifications_granted">Las notificaciones están activadas</string>
+    <string name="onboarding_notifications_blocked">Las notificaciones de Hatch están desactivadas. Puedes activarlas en los ajustes del sistema.</string>
+    <string name="onboarding_notifications_settings">Abrir ajustes</string>
+    <string name="onboarding_notifications_optional">Es opcional. Las extracciones funcionan igual sin ellas.</string>
+    <string name="onboarding_ready_title">Todo listo</string>
+    <string name="onboarding_ready_body">Abre un archivo comprimido desde tus archivos para ver qué contiene, o extráelo en su sitio.</string>
+    <string name="onboarding_ready_storage_on">El acceso a todos los archivos está activado</string>
+    <string name="onboarding_ready_storage_off">El acceso a todos los archivos está desactivado, así que la extracción en su sitio está desactivada por ahora</string>
+    <string name="onboarding_ready_notifications_on">Las notificaciones están activadas</string>
+    <string name="onboarding_ready_notifications_off">Las notificaciones están desactivadas</string>
+    <string name="onboarding_ready_engine_on">Motor de extracción listo</string>
+    <string name="onboarding_ready_engine_off">Motor de extracción no disponible en este dispositivo</string>
+</resources>

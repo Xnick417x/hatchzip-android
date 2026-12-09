@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Home</string>
+    <string name="app_nav_files">Mga file</string>
+    <string name="app_nav_network">Network</string>
+    <string name="app_nav_tasks">Mga gawain</string>
+    <string name="app_shortcut_downloads">Mga download</string>
+    <string name="app_shortcut_tasks">Mga gawain</string>
+    <string name="app_open_failed">Hindi mabuksan ang file na ito.</string>
+    <string name="app_open_copying">Kinokopya ang archive sa Downloads dahil ibinahagi ito nang walang path na maaaring i-extract ng Hatch nang in place.</string>
+    <string name="app_open_copied">Nag-save ng kopya sa %1$s.</string>
+    <string name="app_open_folder_failed">Hindi mabuksan ang folder na iyon.</string>
+    <string name="app_default_hint_title">Buksan palagi gamit ang Hatch</string>
+    <string name="app_default_hint_body">Sa susunod na itanong ng Android kung anong app ang magbubukas ng archive o folder, piliin ang Hatch at i-tap ang Palagi.\n\nKung binubuksan ng ibang app ang mga ito nang hindi nagtatanong, buksan ang impormasyon ng app na iyon sa Mga Setting, pumunta sa Buksan bilang default, at i-clear ang mga default nito.</string>
+    <string name="app_default_hint_ok">Sige</string>
+    <string name="app_engine_missing">Hindi ma-load ang extraction engine: %1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF Viewer</string>
+    <string name="pdf_page_of">Pahina %1$d sa %2$d</string>
+    <string name="pdf_go_to_page">Pumunta sa pahina</string>
+    <string name="pdf_page_range">Pahina (1 hanggang %1$d)</string>
+    <string name="pdf_go">Pumunta</string>
+    <string name="pdf_cancel">Kanselahin</string>
+    <string name="pdf_night">Madilim na mode</string>
+    <string name="pdf_day">Maliwanag na mode</string>
+    <string name="pdf_share">I-share</string>
+    <string name="pdf_close">Isara</string>
+    <string name="pdf_cannot_open">Hindi mabuksan ang PDF na ito.</string>
+    <string name="pdf_protected">May password ang PDF na ito. Buksan ito sa ibang PDF app.</string>
+    <string name="pdf_damaged">Mukhang sira ang PDF na ito at hindi maipapakita.</string>
+    <string name="pdf_print">I-print</string>
+    <string name="pdf_password_needed">Naka-lock ng password ang PDF na ito.</string>
+    <string name="pdf_password">Password</string>
+    <string name="pdf_password_wrong">Hindi nabuksan ng password na iyon.</string>
+    <string name="pdf_open">Buksan</string>
+    <string name="media_viewer_label">Hatch Photo &amp; Video Viewer</string>
+    <string name="text_viewer_label">Hatch Text Viewer</string>
+    <string name="audio_player_label">Hatch Audio Player</string>
+    <string name="quick_extract_label">I-extract sa ./&lt;Pangalan ng archive&gt;/</string>
+    <string name="quick_extract_started">Nag-e-extract sa %1$s. Makikita ang progreso sa notification.</string>
+    <string name="quick_extract_engine_missing">Hindi available sa device na ito ang extraction engine ng Hatch.</string>
+    <string name="quick_extract_needs_access">Kailangan ng Hatch ng access sa lahat ng file para mag-extract. Binubuksan ang Hatch para i-set up ito.</string>
+</resources>

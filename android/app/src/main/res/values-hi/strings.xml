@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">होम</string>
+    <string name="app_nav_files">फ़ाइलें</string>
+    <string name="app_nav_network">नेटवर्क</string>
+    <string name="app_nav_tasks">कार्य</string>
+    <string name="app_shortcut_downloads">डाउनलोड</string>
+    <string name="app_shortcut_tasks">कार्य</string>
+    <string name="app_open_failed">यह फ़ाइल नहीं खोली जा सकी।</string>
+    <string name="app_open_copying">आर्काइव को डाउनलोड में कॉपी किया जा रहा है, क्योंकि उसे ऐसे पाथ के बिना शेयर किया गया था जिसमें Hatch सीधे एक्सट्रैक्ट कर सके।</string>
+    <string name="app_open_copied">%1$s में एक कॉपी सेव की गई।</string>
+    <string name="app_open_folder_failed">वह फ़ोल्डर नहीं खोला जा सका।</string>
+    <string name="app_default_hint_title">हर बार Hatch से खोलें</string>
+    <string name="app_default_hint_body">अगली बार जब Android पूछे कि आर्काइव या फ़ोल्डर किस ऐप से खोलना है, तो Hatch चुनें और हमेशा पर टैप करें।\n\nअगर कोई दूसरा ऐप बिना पूछे इन्हें खोल देता है, तो सेटिंग में उस ऐप की जानकारी खोलें, डिफ़ॉल्ट रूप से खोलें पर जाएँ और उसके डिफ़ॉल्ट साफ़ करें।</string>
+    <string name="app_default_hint_ok">ठीक है</string>
+    <string name="app_engine_missing">एक्सट्रैक्शन इंजन लोड नहीं हो सका: %1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF व्यूअर</string>
+    <string name="pdf_page_of">पेज %1$d / %2$d</string>
+    <string name="pdf_go_to_page">पेज पर जाएँ</string>
+    <string name="pdf_page_range">पेज (1 से %1$d)</string>
+    <string name="pdf_go">जाएँ</string>
+    <string name="pdf_cancel">रद्द करें</string>
+    <string name="pdf_night">नाइट मोड</string>
+    <string name="pdf_day">डे मोड</string>
+    <string name="pdf_share">शेयर करें</string>
+    <string name="pdf_close">बंद करें</string>
+    <string name="pdf_cannot_open">यह PDF नहीं खोली जा सकती।</string>
+    <string name="pdf_protected">यह PDF पासवर्ड से सुरक्षित है। इसे किसी दूसरे PDF ऐप में खोलें।</string>
+    <string name="pdf_damaged">यह PDF खराब लग रही है और दिखाई नहीं जा सकती।</string>
+    <string name="pdf_print">प्रिंट करें</string>
+    <string name="pdf_password_needed">यह PDF पासवर्ड से लॉक है।</string>
+    <string name="pdf_password">पासवर्ड</string>
+    <string name="pdf_password_wrong">इस पासवर्ड से PDF नहीं खुली।</string>
+    <string name="pdf_open">खोलें</string>
+    <string name="media_viewer_label">Hatch फ़ोटो और वीडियो व्यूअर</string>
+    <string name="text_viewer_label">Hatch टेक्स्ट व्यूअर</string>
+    <string name="audio_player_label">Hatch ऑडियो प्लेयर</string>
+    <string name="quick_extract_label">./&lt;आर्काइव का नाम&gt;/ में एक्सट्रैक्ट करें</string>
+    <string name="quick_extract_started">%1$s में एक्सट्रैक्ट किया जा रहा है। प्रगति सूचना में दिखेगी।</string>
+    <string name="quick_extract_engine_missing">Hatch का एक्सट्रैक्शन इंजन इस डिवाइस पर उपलब्ध नहीं है।</string>
+    <string name="quick_extract_needs_access">एक्सट्रैक्ट करने के लिए Hatch को सभी फ़ाइलों का ऐक्सेस चाहिए। सेटअप के लिए Hatch खोला जा रहा है।</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">मागे</string>
+    <string name="onboarding_next">पुढे</string>
+    <string name="onboarding_skip">वगळा</string>
+    <string name="onboarding_start">सुरू करा</string>
+    <string name="onboarding_page_position">पृष्ठ %1$d / %2$d</string>
+    <string name="onboarding_welcome_title">Hatch मध्ये स्वागत आहे</string>
+    <string name="onboarding_welcome_body">Hatch हा HatchZip इंजिनवर बनलेला Android फाइल मॅनेजर आहे. फाइल्स बाहेर येताना आर्काइव्ह जागेवरच लहान होत जातो, त्यामुळे तुम्हाला फक्त आउटपुटसाठी जागा हवी.</string>
+    <string name="onboarding_welcome_formats">यांच्यासह काम करते</string>
+    <string name="onboarding_format_split">स्प्लिट आर्काइव्ह</string>
+    <string name="onboarding_engine_missing_title">एक्स्ट्रॅक्शन उपलब्ध नाही</string>
+    <string name="onboarding_engine_missing_body">या डिव्हाइसवर एक्स्ट्रॅक्शन इंजिन लोड करता आले नाही. तुम्ही अजूनही तुमच्या फाइल्स ब्राउझ आणि व्यवस्थापित करू शकता. Google Play वरून Hatch पुन्हा इन्स्टॉल केल्यास सहसा हे ठीक होते.</string>
+    <string name="onboarding_how_title">हे कसे काम करते</string>
+    <string name="onboarding_how_body">Hatch आर्काइव्हच्या शेवटाकडून फाइल्स बाहेर काढतो आणि जसजसे पुढे जातो तशी जागा परत देतो. तुमच्या फाइल्स दिसत असताना आर्काइव्ह लहान होतो.</string>
+    <string name="onboarding_how_illustration">आर्काइव्हची बार लहान होते, तर एक्स्ट्रॅक्ट केलेल्या फाइल्सची बार वाढते</string>
+    <string name="onboarding_how_archive">आर्काइव्ह</string>
+    <string name="onboarding_how_output">तुमच्या फाइल्स</string>
+    <string name="onboarding_how_check">सुरू करण्यापूर्वी तो मोकळी जागा तपासतो, आणि सर्व काही बसत असेल तेव्हाच सुरू होतो.</string>
+    <string name="onboarding_how_margin">तो तुमच्या डिव्हाइसवर नेहमी सुरक्षिततेसाठी काही मोकळी जागा ठेवतो.</string>
+    <string name="onboarding_how_pause">तुम्ही तो थांबवू शकता, किंवा तो कधीही खंडित होऊ शकतो. तो जिथे थांबला तिथून पुढे सुरू होतो.</string>
+    <string name="onboarding_how_keep">आर्काइव्ह ठेवायचा आहे? तुम्ही नेहमी तो ठेवणे आणि सामान्यपणे एक्स्ट्रॅक्ट करणे निवडू शकता.</string>
+    <string name="onboarding_storage_title">तुमच्या फाइल्सचा अ‍ॅक्सेस</string>
+    <string name="onboarding_storage_body">जागेवरच एक्स्ट्रॅक्ट करण्यासाठी Hatch एक्स्ट्रॅक्ट करताना आर्काइव्ह फाइलमध्येच बदल करतो. Android हे फक्त सर्व फाइल्सच्या अ‍ॅक्सेसने करू देते.</string>
+    <string name="onboarding_storage_private">Hatch मध्ये कोणत्याही जाहिराती, अ‍ॅनालिटिक्स किंवा टेलिमेट्री नाही. नेटवर्कचा वापर फक्त तुम्ही कॉन्फिगर केलेल्या FTP/SFTP सर्व्हरसाठी होतो.</string>
+    <string name="onboarding_storage_allow">परवानगी द्या</string>
+    <string name="onboarding_storage_not_now">आता नाही</string>
+    <string name="onboarding_storage_granted">सर्व फाइल्सचा अ‍ॅक्सेस चालू आहे</string>
+    <string name="onboarding_storage_deferred_title">तुम्ही नंतर परवानगी देऊ शकता</string>
+    <string name="onboarding_storage_deferred_body">तोपर्यंत ब्राउझिंग मर्यादित राहील आणि जागेवरचे एक्स्ट्रॅक्शन बंद राहील. तुम्ही अ‍ॅपमधून कधीही अ‍ॅक्सेसची परवानगी देऊ शकता.</string>
+    <string name="onboarding_notifications_title">माहिती मिळवत राहा</string>
+    <string name="onboarding_notifications_body">मोठ्या आर्काइव्हना थोडा वेळ लागू शकतो. Hatch सूचनेत प्रगती दाखवतो आणि एक्स्ट्रॅक्शन पूर्ण झाल्यावर कळवतो, त्यामुळे तोपर्यंत तुम्ही इतर अ‍ॅप्स वापरू शकता.</string>
+    <string name="onboarding_notifications_allow">सूचनांना परवानगी द्या</string>
+    <string name="onboarding_notifications_granted">सूचना चालू आहेत</string>
+    <string name="onboarding_notifications_blocked">Hatch साठी सूचना बंद आहेत. तुम्ही त्या सिस्टम सेटिंग्जमध्ये चालू करू शकता.</string>
+    <string name="onboarding_notifications_settings">सेटिंग्ज उघडा</string>
+    <string name="onboarding_notifications_optional">हे ऐच्छिक आहे. याशिवायही एक्स्ट्रॅक्शन तसेच चालतात.</string>
+    <string name="onboarding_ready_title">तुम्ही पूर्णपणे तयार आहात</string>
+    <string name="onboarding_ready_body">आत काय आहे ते पाहण्यासाठी तुमच्या फाइल्समधून एखादा आर्काइव्ह उघडा, किंवा तो जागेवरच एक्स्ट्रॅक्ट करा.</string>
+    <string name="onboarding_ready_storage_on">सर्व फाइल्सचा अ‍ॅक्सेस चालू आहे</string>
+    <string name="onboarding_ready_storage_off">सर्व फाइल्सचा अ‍ॅक्सेस बंद आहे, त्यामुळे सध्या जागेवरचे एक्स्ट्रॅक्शन बंद आहे</string>
+    <string name="onboarding_ready_notifications_on">सूचना चालू आहेत</string>
+    <string name="onboarding_ready_notifications_off">सूचना बंद आहेत</string>
+    <string name="onboarding_ready_engine_on">एक्स्ट्रॅक्शन इंजिन तयार</string>
+    <string name="onboarding_ready_engine_off">या डिव्हाइसवर एक्स्ट्रॅक्शन इंजिन उपलब्ध नाही</string>
+</resources>

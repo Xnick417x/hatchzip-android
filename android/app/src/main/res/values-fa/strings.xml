@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">خانه</string>
+    <string name="app_nav_files">فایل‌ها</string>
+    <string name="app_nav_network">شبکه</string>
+    <string name="app_nav_tasks">کارها</string>
+    <string name="app_shortcut_downloads">بارگیری‌ها</string>
+    <string name="app_shortcut_tasks">کارها</string>
+    <string name="app_open_failed">این فایل باز نشد.</string>
+    <string name="app_open_copying">بایگانی بدون مسیری که Hatch بتواند در همان‌جا استخراج کند هم‌رسانی شده است، بنابراین در حال کپی آن در بارگیری‌ها هستیم.</string>
+    <string name="app_open_copied">یک نسخه در %1$s ذخیره شد.</string>
+    <string name="app_open_folder_failed">آن پوشه باز نشد.</string>
+    <string name="app_default_hint_title">همیشه با Hatch باز شود</string>
+    <string name="app_default_hint_body">دفعه بعد که Android می‌پرسد بایگانی یا پوشه را با کدام برنامه باز کند، Hatch را انتخاب کنید و روی «همیشه» بزنید.\n\nاگر برنامهٔ دیگری بدون پرسیدن آن‌ها را باز می‌کند، اطلاعات آن برنامه را در تنظیمات باز کنید، به «باز کردن به‌صورت پیش‌فرض» بروید و پیش‌فرض‌های آن را پاک کنید.</string>
+    <string name="app_default_hint_ok">متوجه شدم</string>
+    <string name="app_engine_missing">موتور استخراج بارگیری نشد: %1$s</string>
+    <string name="pdf_viewer_label">نمایشگر PDF Hatch</string>
+    <string name="pdf_page_of">صفحهٔ %1$d از %2$d</string>
+    <string name="pdf_go_to_page">رفتن به صفحه</string>
+    <string name="pdf_page_range">صفحه (1 تا %1$d)</string>
+    <string name="pdf_go">برو</string>
+    <string name="pdf_cancel">لغو</string>
+    <string name="pdf_night">حالت شب</string>
+    <string name="pdf_day">حالت روز</string>
+    <string name="pdf_share">هم‌رسانی</string>
+    <string name="pdf_close">بستن</string>
+    <string name="pdf_cannot_open">این PDF باز نمی‌شود.</string>
+    <string name="pdf_protected">این PDF با گذرواژه محافظت شده است. آن را در برنامهٔ PDF دیگری باز کنید.</string>
+    <string name="pdf_damaged">این PDF خراب به نظر می‌رسد و نمایش داده نمی‌شود.</string>
+    <string name="pdf_print">چاپ</string>
+    <string name="pdf_password_needed">این PDF با گذرواژه قفل شده است.</string>
+    <string name="pdf_password">گذرواژه</string>
+    <string name="pdf_password_wrong">این گذرواژه آن را باز نکرد.</string>
+    <string name="pdf_open">باز کردن</string>
+    <string name="media_viewer_label">نمایشگر عکس و ویدیوی Hatch</string>
+    <string name="text_viewer_label">نمایشگر متن Hatch</string>
+    <string name="audio_player_label">پخش‌کنندهٔ صوتی Hatch</string>
+    <string name="quick_extract_label">استخراج در ./&lt;نام بایگانی&gt;/</string>
+    <string name="quick_extract_started">در حال استخراج در %1$s. پیشرفت در اعلان نمایش داده می‌شود.</string>
+    <string name="quick_extract_engine_missing">موتور استخراج Hatch در این دستگاه در دسترس نیست.</string>
+    <string name="quick_extract_needs_access">Hatch برای استخراج به دسترسی به همهٔ فایل‌ها نیاز دارد. Hatch برای راه‌اندازی آن باز می‌شود.</string>
+</resources>

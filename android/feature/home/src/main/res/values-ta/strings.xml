@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip அடிப்படையில் உருவாக்கப்பட்டது</string>
+    <string name="home_action_search">தேடு</string>
+    <string name="home_action_settings">அமைப்புகள்</string>
+    <string name="home_cancel">ரத்துசெய்</string>
+    <string name="home_open">திற</string>
+    <string name="home_not_found">கிடைக்கவில்லை</string>
+    <string name="home_path_missing">%1$s இனி அங்கு இல்லை. அது நகர்த்தப்பட்டிருந்தால், பட்டியலிலிருந்து அதை அகற்றவும்.</string>
+    <string name="home_engine_title">பிரித்தெடுத்தல் கிடைக்கவில்லை</string>
+    <string name="home_engine_body">இந்தச் சாதனத்தில் HatchZip இயந்திரத்தை ஏற்ற முடியவில்லை, எனவே காப்பகங்களைத் திறக்கவோ, பிரித்தெடுக்கவோ, மீட்டமைக்கவோ முடியாது. கோப்புகளை உலாவுவதும் நிர்வகிப்பதும் வழக்கம்போல் செயல்படும். Play Store இலிருந்து ஆப்ஸை மீண்டும் நிறுவினால் பொதுவாகச் சரியாகும்.</string>
+    <string name="home_engine_detail">விவரங்கள்: %1$s</string>
+    <string name="home_error_title">முகப்பை ஏற்ற முடியவில்லை</string>
+    <string name="home_error_body">உங்கள் புக்மார்க்குகளையும் சமீபத்திய உருப்படிகளையும் படிக்கும்போது ஏதோ தவறாகிவிட்டது.</string>
+    <string name="home_retry">மீண்டும் முயற்சி</string>
+    <string name="home_active_open">பணிகளைத் திற</string>
+    <string name="home_task_queued">தொடங்கக் காத்திருக்கிறது</string>
+    <string name="home_task_checking">காப்பகத்தைச் சரிபார்க்கிறது</string>
+    <string name="home_task_verifying">கோப்புகளைச் சரிபார்க்கிறது</string>
+    <string name="home_task_extracting">பிரித்தெடுக்கிறது</string>
+    <string name="home_task_testing">சோதிக்கிறது</string>
+    <string name="home_task_restoring">காப்பகத்தை மீட்டமைக்கிறது</string>
+    <string name="home_task_pausing">இடைநிறுத்துகிறது</string>
+    <string name="home_op_queued">தொடங்கக் காத்திருக்கிறது</string>
+    <string name="home_op_waiting">உங்கள் பதிலுக்காகக் காத்திருக்கிறது</string>
+    <string name="home_op_running">செயல்படுகிறது</string>
+    <string name="home_op_empty_trash">குப்பையைக் காலி செய்கிறது</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%d உருப்படியை நகலெடுக்கிறது</item>
+        <item quantity="other">%d உருப்படிகளை நகலெடுக்கிறது</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%d உருப்படியை நகர்த்துகிறது</item>
+        <item quantity="other">%d உருப்படிகளை நகர்த்துகிறது</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%d உருப்படியை நீக்குகிறது</item>
+        <item quantity="other">%d உருப்படிகளை நீக்குகிறது</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%d உருப்படியைக் குப்பைக்கு நகர்த்துகிறது</item>
+        <item quantity="other">%d உருப்படிகளைக் குப்பைக்கு நகர்த்துகிறது</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">%d உருப்படியைக் குப்பையிலிருந்து மீட்டெடுக்கிறது</item>
+        <item quantity="other">%d உருப்படிகளைக் குப்பையிலிருந்து மீட்டெடுக்கிறது</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%d உருப்படியைச் சுருக்குகிறது</item>
+        <item quantity="other">%d உருப்படிகளைச் சுருக்குகிறது</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">மேலும் %d</item>
+        <item quantity="other">மேலும் %d</item>
+    </plurals>
+    <string name="home_section_continue">பிரித்தெடுப்பதைத் தொடர்</string>
+    <string name="home_continue_paused">இடைநிறுத்தப்பட்டது</string>
+    <string name="home_continue_interrupted">ஆப்ஸ் மூடப்பட்டபோது நிறுத்தப்பட்டது</string>
+    <string name="home_continue_no_space">இடைநிறுத்தப்பட்டது, போதுமான காலி இடம் இல்லை</string>
+    <string name="home_continue_failed">பிழையால் நிறுத்தப்பட்டது</string>
+    <string name="home_continue_output">%1$s க்கு</string>
+    <string name="home_continue_progress">%2$s இல் %1$s பிரித்தெடுக்கப்பட்டது</string>
+    <string name="home_continue_total">பிரித்தெடுக்க %1$s</string>
+    <string name="home_continue_action">தொடர்</string>
+    <string name="home_restore_action">மீட்டமை</string>
+    <string name="home_restore_title">%1$s ஐ மீட்டமைக்கவா?</string>
+    <string name="home_restore_body">இது பாதி பிரித்தெடுக்கப்பட்ட காப்பகத்தை எந்தக் கருவியாலும் திறக்கக்கூடிய இயல்பான காப்பகமாக மாற்றும். ஏற்கெனவே பிரித்தெடுக்கப்பட்ட கோப்புகள் இருக்கும் இடத்திலேயே இருக்கும்.</string>
+    <string name="home_restore_started">%1$s ஐ மீட்டமைக்கிறது</string>
+    <string name="home_restore_not_started">மீட்டமைப்பைத் தொடங்க முடியவில்லை. பணிகளிலிருந்து மீண்டும் முயலவும்.</string>
+    <string name="home_view_tasks">பார்</string>
+    <string name="home_half_extracted">%1$s இல் பாதி பிரித்தெடுக்கப்பட்டது</string>
+    <string name="home_section_storage">சேமிப்பகம்</string>
+    <string name="home_storage_free">%1$s பயன்படுத்தப்பட்டது · %2$s காலி</string>
+    <string name="home_storage_unknown">அளவு தெரியவில்லை</string>
+    <string name="home_storage_read_only">படிக்க மட்டும்</string>
+    <string name="home_storage_loading">சேமிப்பகத்தைத் தேடுகிறது</string>
+    <string name="home_volume_system">சிஸ்டம்</string>
+    <string name="home_section_app_storage">ஆப்ஸ் சேமிப்பகம்</string>
+    <string name="home_app_storage_add">சேர்</string>
+    <string name="home_app_storage_usage">இந்த மொபைலில் %1$s · %2$s சேமிப்பகம்</string>
+    <string name="home_app_storage_used_only">%1$s பயன்படுத்தப்பட்டது</string>
+    <string name="home_app_storage_calculating_progress">கணக்கிடுகிறது… இதுவரை %1$s</string>
+    <string name="home_app_storage_calculating">அளவைக் கணக்கிடுகிறது…</string>
+    <string name="home_app_storage_empty">Termux, எமுலேட்டர்கள் அல்லது பிற ஆப்ஸுக்கு அணுகலை வழங்க சேர் என்பதைத் தட்டவும்.</string>
+    <string name="home_app_storage_remove">அணுகலை அகற்று</string>
+    <string name="home_app_storage_menu">%1$s க்கான கூடுதல் விருப்பங்கள்</string>
+    <string name="home_network_refresh_space">இடத்தைப் புதுப்பி</string>
+    <string name="home_network_remove">சேவையகத்தை அகற்று</string>
+    <string name="home_section_quick">விரைவு அணுகல்</string>
+    <string name="home_folder_downloads">பதிவிறக்கங்கள்</string>
+    <string name="home_folder_camera">கேமரா</string>
+    <string name="home_folder_pictures">படங்கள்</string>
+    <string name="home_folder_documents">ஆவணங்கள்</string>
+    <string name="home_folder_music">இசை</string>
+    <string name="home_folder_movies">திரைப்படங்கள்</string>
+    <string name="home_trash">குப்பை</string>
+    <string name="home_trash_empty">காலி</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d உருப்படி</item>
+        <item quantity="other">%d உருப்படிகள்</item>
+    </plurals>
+    <string name="home_system">சிஸ்டம்</string>
+    <string name="home_system_read_only">படிக்க மட்டும்</string>
+    <string name="home_section_bookmarks">புக்மார்க்குகள்</string>
+    <string name="home_bookmarks_empty_title">இன்னும் புக்மார்க்குகள் இல்லை</string>
+    <string name="home_bookmarks_empty_body">கோப்புறையை இங்கே வைத்திருக்க, கோப்பு உலாவியிலிருந்து அதை புக்மார்க் செய்யவும்.</string>
+    <string name="home_bookmark_menu">%1$s க்கான கூடுதல் விருப்பங்கள்</string>
+    <string name="home_bookmark_rename">மறுபெயரிடு</string>
+    <string name="home_bookmark_move_up">மேலே நகர்த்து</string>
+    <string name="home_bookmark_move_down">கீழே நகர்த்து</string>
+    <string name="home_bookmark_remove">அகற்று</string>
+    <string name="home_bookmark_remove_named">புக்மார்க் %1$s ஐ அகற்று</string>
+    <string name="home_rename_title">புக்மார்க்கை மறுபெயரிடு</string>
+    <string name="home_rename_label">பெயர்</string>
+    <string name="home_rename_confirm">மறுபெயரிடு</string>
+    <string name="home_rename_blank">ஒரு பெயரை உள்ளிடவும்</string>
+    <string name="home_section_recent">சமீபத்தியவை</string>
+    <string name="home_recent_clear">அழி</string>
+    <string name="home_recent_clear_title">சமீபத்திய உருப்படிகளை அழிக்கவா?</string>
+    <string name="home_recent_clear_body">இது சமீபத்திய கோப்புகள், காப்பகங்கள், கோப்புறைகளின் பட்டியலைக் காலி செய்யும். கோப்புகள் இருக்கும் இடத்திலேயே இருக்கும்.</string>
+    <string name="home_recent_empty_title">சமீபத்தியவை எதுவும் இல்லை</string>
+    <string name="home_recent_empty_body">நீங்கள் திறக்கும் அல்லது பதிவிறக்கும் கோப்புகள், புதிய புகைப்படங்கள், ஸ்கிரீன்ஷாட்கள், நீங்கள் திறக்கும் அல்லது உருவாக்கும் காப்பகங்கள் இங்கே தோன்றும்.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s க்கான கூடுதல் விருப்பங்கள்</string>
+    <string name="home_recent_remove">சமீபத்தியவற்றிலிருந்து அகற்று</string>
+    <string name="home_go_to_location">இருப்பிடத்திற்குச் செல்</string>
+    <string name="home_recent_remove_named">சமீபத்தியவற்றிலிருந்து %1$s ஐ அகற்று</string>
+    <string name="home_recent_show_less">குறைவாகக் காட்டு</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">மேலும் %d ஐக் காட்டு</item>
+        <item quantity="other">மேலும் %d ஐக் காட்டு</item>
+    </plurals>
+    <string name="home_save_failed">அந்த மாற்றத்தைச் சேமிக்க முடியவில்லை. உங்கள் மொபைலின் சேமிப்பகம் நிரம்பியிருக்கலாம்.</string>
+    <string name="home_access_not_kept">அந்தக் கோப்புறைக்கான அணுகலை Android தக்கவைக்கவில்லை. மீண்டும் சேர்க்க முயலவும்.</string>
+</resources>

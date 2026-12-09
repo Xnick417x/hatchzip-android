@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">กลับ</string>
+    <string name="onboarding_next">ถัดไป</string>
+    <string name="onboarding_skip">ข้าม</string>
+    <string name="onboarding_start">เริ่ม</string>
+    <string name="onboarding_page_position">หน้า %1$d จาก %2$d</string>
+    <string name="onboarding_welcome_title">ยินดีต้อนรับสู่ Hatch</string>
+    <string name="onboarding_welcome_body">Hatch เป็นตัวจัดการไฟล์สำหรับ Android ที่สร้างบนเอนจิน HatchZip ไฟล์บีบอัดจะเล็กลงในที่เดิมเมื่อไฟล์ของคุณถูกแตกออกมา คุณจึงต้องมีพื้นที่เฉพาะสำหรับผลลัพธ์เท่านั้น</string>
+    <string name="onboarding_welcome_formats">รองรับ</string>
+    <string name="onboarding_format_split">ไฟล์บีบอัดแบบแบ่งส่วน</string>
+    <string name="onboarding_engine_missing_title">ไม่สามารถแตกไฟล์ได้</string>
+    <string name="onboarding_engine_missing_body">ไม่สามารถโหลดเอนจินแตกไฟล์บนอุปกรณ์นี้ได้ แต่คุณยังเรียกดูและจัดการไฟล์ได้ การติดตั้ง Hatch ใหม่จาก Google Play มักแก้ปัญหานี้ได้</string>
+    <string name="onboarding_how_title">ทำงานอย่างไร</string>
+    <string name="onboarding_how_body">Hatch นำไฟล์ออกจากไฟล์บีบอัดจากท้ายไฟล์และคืนพื้นที่ไปเรื่อยๆ ไฟล์บีบอัดจะเล็กลงในขณะที่ไฟล์ของคุณปรากฏขึ้น</string>
+    <string name="onboarding_how_illustration">แถบไฟล์บีบอัดสั้นลงในขณะที่แถบไฟล์ที่แตกออกมายาวขึ้น</string>
+    <string name="onboarding_how_archive">ไฟล์บีบอัด</string>
+    <string name="onboarding_how_output">ไฟล์ของคุณ</string>
+    <string name="onboarding_how_check">ตรวจสอบพื้นที่ว่างก่อนเริ่ม และจะเริ่มเมื่อทุกอย่างพอดีเท่านั้น</string>
+    <string name="onboarding_how_margin">เหลือพื้นที่ว่างสำรองไว้ในอุปกรณ์ของคุณเสมอ</string>
+    <string name="onboarding_how_pause">คุณหยุดชั่วคราวได้ หรืออาจถูกขัดจังหวะได้ทุกเมื่อ แล้วจะทำต่อจากจุดที่หยุด</string>
+    <string name="onboarding_how_keep">ต้องการเก็บไฟล์บีบอัดไว้ไหม คุณเลือกเก็บไว้และแตกไฟล์แบบปกติได้เสมอ</string>
+    <string name="onboarding_storage_title">การเข้าถึงไฟล์ของคุณ</string>
+    <string name="onboarding_storage_body">เพื่อแตกไฟล์ในที่เดิม Hatch จะแก้ไขตัวไฟล์บีบอัดขณะแตกไฟล์ ซึ่ง Android อนุญาตเฉพาะเมื่อมีสิทธิ์เข้าถึงไฟล์ทั้งหมด</string>
+    <string name="onboarding_storage_private">Hatch ไม่มีโฆษณา การวิเคราะห์ หรือการส่งข้อมูลทางไกล การเข้าถึงเครือข่ายใช้เฉพาะกับเซิร์ฟเวอร์ FTP/SFTP ที่คุณกำหนดค่า</string>
+    <string name="onboarding_storage_allow">อนุญาต</string>
+    <string name="onboarding_storage_not_now">ไม่ใช่ตอนนี้</string>
+    <string name="onboarding_storage_granted">เปิดสิทธิ์เข้าถึงไฟล์ทั้งหมดแล้ว</string>
+    <string name="onboarding_storage_deferred_title">คุณอนุญาตภายหลังได้</string>
+    <string name="onboarding_storage_deferred_body">จนกว่าจะอนุญาต การเรียกดูจะถูกจำกัดและปิดการแตกไฟล์ในที่เดิม คุณอนุญาตการเข้าถึงได้ทุกเมื่อจากในแอป</string>
+    <string name="onboarding_notifications_title">รับทราบความคืบหน้า</string>
+    <string name="onboarding_notifications_body">ไฟล์บีบอัดขนาดใหญ่อาจใช้เวลาสักพัก Hatch แสดงความคืบหน้าในการแจ้งเตือนและบอกเมื่อแตกไฟล์เสร็จ คุณจึงใช้แอปอื่นระหว่างนั้นได้</string>
+    <string name="onboarding_notifications_allow">อนุญาตการแจ้งเตือน</string>
+    <string name="onboarding_notifications_granted">เปิดการแจ้งเตือนแล้ว</string>
+    <string name="onboarding_notifications_blocked">ปิดการแจ้งเตือนสำหรับ Hatch อยู่ คุณเปิดได้ในการตั้งค่าระบบ</string>
+    <string name="onboarding_notifications_settings">เปิดการตั้งค่า</string>
+    <string name="onboarding_notifications_optional">ขั้นตอนนี้ไม่บังคับ การแตกไฟล์ทำงานเหมือนเดิมแม้ไม่มี</string>
+    <string name="onboarding_ready_title">พร้อมใช้งานแล้ว</string>
+    <string name="onboarding_ready_body">เปิดไฟล์บีบอัดจากไฟล์ของคุณเพื่อดูว่ามีอะไรอยู่ข้างใน หรือแตกไฟล์ในที่เดิม</string>
+    <string name="onboarding_ready_storage_on">เปิดสิทธิ์เข้าถึงไฟล์ทั้งหมดแล้ว</string>
+    <string name="onboarding_ready_storage_off">ปิดสิทธิ์เข้าถึงไฟล์ทั้งหมด จึงปิดการแตกไฟล์ในที่เดิมไว้ก่อน</string>
+    <string name="onboarding_ready_notifications_on">เปิดการแจ้งเตือนแล้ว</string>
+    <string name="onboarding_ready_notifications_off">ปิดการแจ้งเตือน</string>
+    <string name="onboarding_ready_engine_on">เอนจินแตกไฟล์พร้อมใช้งาน</string>
+    <string name="onboarding_ready_engine_off">เอนจินแตกไฟล์ไม่พร้อมใช้งานบนอุปกรณ์นี้</string>
+</resources>

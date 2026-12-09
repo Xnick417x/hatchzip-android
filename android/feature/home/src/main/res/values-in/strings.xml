@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">Dibangun di atas HatchZip</string>
+    <string name="home_action_search">Cari</string>
+    <string name="home_action_settings">Setelan</string>
+    <string name="home_cancel">Batal</string>
+    <string name="home_open">Buka</string>
+    <string name="home_not_found">Tidak ditemukan</string>
+    <string name="home_path_missing">%1$s sudah tidak ada di sana. Jika dipindahkan, hapus dari daftar.</string>
+    <string name="home_engine_title">Ekstraksi tidak tersedia</string>
+    <string name="home_engine_body">Mesin HatchZip tidak dapat dimuat di perangkat ini, sehingga arsip tidak dapat dibuka, diekstrak, atau dipulihkan. Menjelajah dan mengelola file tetap berfungsi. Menginstal ulang aplikasi dari Play Store biasanya memperbaikinya.</string>
+    <string name="home_engine_detail">Detail: %1$s</string>
+    <string name="home_error_title">Beranda tidak dapat dimuat</string>
+    <string name="home_error_body">Terjadi kesalahan saat membaca bookmark dan item terbaru Anda.</string>
+    <string name="home_retry">Coba lagi</string>
+    <string name="home_active_open">Buka tugas</string>
+    <string name="home_task_queued">Menunggu dimulai</string>
+    <string name="home_task_checking">Memeriksa arsip</string>
+    <string name="home_task_verifying">Memverifikasi file</string>
+    <string name="home_task_extracting">Mengekstrak</string>
+    <string name="home_task_testing">Menguji</string>
+    <string name="home_task_restoring">Memulihkan arsip</string>
+    <string name="home_task_pausing">Menjeda</string>
+    <string name="home_op_queued">Menunggu dimulai</string>
+    <string name="home_op_waiting">Menunggu jawaban Anda</string>
+    <string name="home_op_running">Bekerja</string>
+    <string name="home_op_empty_trash">Mengosongkan sampah</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">Menyalin %d item</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">Memindahkan %d item</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">Menghapus %d item</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">Memindahkan %d item ke sampah</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">Memulihkan %d item dari sampah</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">Mengompres %d item</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">%d lagi</item>
+    </plurals>
+    <string name="home_section_continue">Lanjutkan ekstraksi</string>
+    <string name="home_continue_paused">Dijeda</string>
+    <string name="home_continue_interrupted">Berhenti saat aplikasi ditutup</string>
+    <string name="home_continue_no_space">Dijeda, ruang kosong tidak cukup</string>
+    <string name="home_continue_failed">Berhenti karena kesalahan</string>
+    <string name="home_continue_output">Ke %1$s</string>
+    <string name="home_continue_progress">%1$s dari %2$s diekstrak</string>
+    <string name="home_continue_total">%1$s untuk diekstrak</string>
+    <string name="home_continue_action">Lanjutkan</string>
+    <string name="home_restore_action">Pulihkan</string>
+    <string name="home_restore_title">Pulihkan %1$s?</string>
+    <string name="home_restore_body">Ini mengubah arsip yang setengah diekstrak menjadi arsip normal yang dapat dibuka alat apa pun. File yang sudah diekstrak tetap di tempatnya.</string>
+    <string name="home_restore_started">Memulihkan %1$s</string>
+    <string name="home_restore_not_started">Pemulihan tidak dapat dimulai. Coba lagi dari Tugas.</string>
+    <string name="home_view_tasks">Lihat</string>
+    <string name="home_half_extracted">Setengah diekstrak ke %1$s</string>
+    <string name="home_section_storage">Penyimpanan</string>
+    <string name="home_storage_free">%1$s terpakai · %2$s kosong</string>
+    <string name="home_storage_unknown">Ukuran tidak diketahui</string>
+    <string name="home_storage_read_only">Hanya-baca</string>
+    <string name="home_storage_loading">Mencari penyimpanan</string>
+    <string name="home_volume_system">Sistem</string>
+    <string name="home_section_app_storage">Penyimpanan aplikasi</string>
+    <string name="home_app_storage_add">Tambah</string>
+    <string name="home_app_storage_usage">%1$s di ponsel ini · %2$s dari penyimpanan</string>
+    <string name="home_app_storage_used_only">%1$s terpakai</string>
+    <string name="home_app_storage_calculating_progress">Menghitung… sejauh ini %1$s</string>
+    <string name="home_app_storage_calculating">Menghitung ukuran…</string>
+    <string name="home_app_storage_empty">Ketuk Tambah untuk memberi akses ke Termux, emulator, atau aplikasi lain.</string>
+    <string name="home_app_storage_remove">Hapus akses</string>
+    <string name="home_app_storage_menu">Opsi lainnya untuk %1$s</string>
+    <string name="home_network_refresh_space">Segarkan ruang</string>
+    <string name="home_network_remove">Hapus server</string>
+    <string name="home_section_quick">Akses cepat</string>
+    <string name="home_folder_downloads">Unduhan</string>
+    <string name="home_folder_camera">Kamera</string>
+    <string name="home_folder_pictures">Gambar</string>
+    <string name="home_folder_documents">Dokumen</string>
+    <string name="home_folder_music">Musik</string>
+    <string name="home_folder_movies">Film</string>
+    <string name="home_trash">Sampah</string>
+    <string name="home_trash_empty">Kosong</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d item</item>
+    </plurals>
+    <string name="home_system">Sistem</string>
+    <string name="home_system_read_only">Hanya-baca</string>
+    <string name="home_section_bookmarks">Bookmark</string>
+    <string name="home_bookmarks_empty_title">Belum ada bookmark</string>
+    <string name="home_bookmarks_empty_body">Beri bookmark pada folder dari penjelajah file untuk menyimpannya di sini.</string>
+    <string name="home_bookmark_menu">Opsi lainnya untuk %1$s</string>
+    <string name="home_bookmark_rename">Ganti nama</string>
+    <string name="home_bookmark_move_up">Pindah ke atas</string>
+    <string name="home_bookmark_move_down">Pindah ke bawah</string>
+    <string name="home_bookmark_remove">Hapus</string>
+    <string name="home_bookmark_remove_named">Hapus bookmark %1$s</string>
+    <string name="home_rename_title">Ganti nama bookmark</string>
+    <string name="home_rename_label">Nama</string>
+    <string name="home_rename_confirm">Ganti nama</string>
+    <string name="home_rename_blank">Masukkan nama</string>
+    <string name="home_section_recent">Terbaru</string>
+    <string name="home_recent_clear">Hapus</string>
+    <string name="home_recent_clear_title">Hapus item terbaru?</string>
+    <string name="home_recent_clear_body">Ini mengosongkan daftar file, arsip, dan folder terbaru. File itu sendiri tetap di tempatnya.</string>
+    <string name="home_recent_empty_title">Belum ada yang terbaru</string>
+    <string name="home_recent_empty_body">File yang Anda buka atau unduh, foto dan tangkapan layar baru, serta arsip yang Anda buka atau buat muncul di sini.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">Opsi lainnya untuk %1$s</string>
+    <string name="home_recent_remove">Hapus dari terbaru</string>
+    <string name="home_go_to_location">Buka lokasi</string>
+    <string name="home_recent_remove_named">Hapus %1$s dari terbaru</string>
+    <string name="home_recent_show_less">Tampilkan lebih sedikit</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">Tampilkan %d lagi</item>
+    </plurals>
+    <string name="home_save_failed">Perubahan itu tidak dapat disimpan. Penyimpanan ponsel Anda mungkin penuh.</string>
+    <string name="home_access_not_kept">Android tidak mempertahankan akses ke folder itu. Coba tambahkan lagi.</string>
+</resources>

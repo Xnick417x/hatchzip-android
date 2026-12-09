@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">返回</string>
+    <string name="onboarding_next">下一步</string>
+    <string name="onboarding_skip">跳过</string>
+    <string name="onboarding_start">开始</string>
+    <string name="onboarding_page_position">第 %1$d 页，共 %2$d 页</string>
+    <string name="onboarding_welcome_title">欢迎使用 Hatch</string>
+    <string name="onboarding_welcome_body">Hatch 是基于 HatchZip 引擎构建的 Android 文件管理器。压缩包会随着文件“孵化”而原地缩小，所以你只需为输出文件预留空间。</string>
+    <string name="onboarding_welcome_formats">支持格式</string>
+    <string name="onboarding_format_split">分卷压缩包</string>
+    <string name="onboarding_engine_missing_title">无法解压</string>
+    <string name="onboarding_engine_missing_body">无法在此设备上加载解压引擎。你仍可浏览和管理文件。通常从 Google Play 重新安装 Hatch 即可解决。</string>
+    <string name="onboarding_how_title">工作原理</string>
+    <string name="onboarding_how_body">Hatch 从压缩包末尾开始取出文件，并随时归还空间。你的文件不断出现，压缩包则越来越小。</string>
+    <string name="onboarding_how_illustration">压缩包条在缩短，而已解压文件条在变长</string>
+    <string name="onboarding_how_archive">压缩包</string>
+    <string name="onboarding_how_output">你的文件</string>
+    <string name="onboarding_how_check">它会在开始前检查可用空间，只有在空间足够时才会开始。</string>
+    <string name="onboarding_how_margin">它始终会在你的设备上保留一部分安全余量的可用空间。</string>
+    <string name="onboarding_how_pause">你可以暂停它，它也可能随时被中断。它会从停下的地方继续。</string>
+    <string name="onboarding_how_keep">想保留压缩包？你随时可以选择保留压缩包并按常规方式解压。</string>
+    <string name="onboarding_storage_title">访问你的文件</string>
+    <string name="onboarding_storage_body">为了原地解压，Hatch 会在解压时修改压缩包文件本身。Android 只有在授予“所有文件访问权限”后才允许这样做。</string>
+    <string name="onboarding_storage_private">Hatch 没有广告、分析或遥测功能。网络访问仅用于你配置的 FTP/SFTP 服务器。</string>
+    <string name="onboarding_storage_allow">允许</string>
+    <string name="onboarding_storage_not_now">暂不</string>
+    <string name="onboarding_storage_granted">“所有文件访问权限”已开启</string>
+    <string name="onboarding_storage_deferred_title">你可以稍后再允许</string>
+    <string name="onboarding_storage_deferred_body">在此之前，浏览功能受限，且原地解压处于关闭状态。你可以随时在应用中允许访问。</string>
+    <string name="onboarding_notifications_title">随时了解进度</string>
+    <string name="onboarding_notifications_body">大型压缩包可能需要一段时间。Hatch 会在通知中显示进度，并在解压完成时告知你，因此你可以同时使用其他应用。</string>
+    <string name="onboarding_notifications_allow">允许通知</string>
+    <string name="onboarding_notifications_granted">通知已开启</string>
+    <string name="onboarding_notifications_blocked">Hatch 的通知已关闭。你可以在系统设置中开启。</string>
+    <string name="onboarding_notifications_settings">打开设置</string>
+    <string name="onboarding_notifications_optional">此项为可选。没有它，解压照常运行。</string>
+    <string name="onboarding_ready_title">一切就绪</string>
+    <string name="onboarding_ready_body">从你的文件中打开压缩包即可查看其内容，或将其原地解压。</string>
+    <string name="onboarding_ready_storage_on">“所有文件访问权限”已开启</string>
+    <string name="onboarding_ready_storage_off">“所有文件访问权限”已关闭，因此暂时无法原地解压</string>
+    <string name="onboarding_ready_notifications_on">通知已开启</string>
+    <string name="onboarding_ready_notifications_off">通知已关闭</string>
+    <string name="onboarding_ready_engine_on">解压引擎已就绪</string>
+    <string name="onboarding_ready_engine_off">此设备上无法使用解压引擎</string>
+</resources>

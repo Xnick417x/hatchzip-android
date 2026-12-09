@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Ana sayfa</string>
+    <string name="app_nav_files">Dosyalar</string>
+    <string name="app_nav_network">Ağ</string>
+    <string name="app_nav_tasks">Görevler</string>
+    <string name="app_shortcut_downloads">İndirilenler</string>
+    <string name="app_shortcut_tasks">Görevler</string>
+    <string name="app_open_failed">Bu dosya açılamadı.</string>
+    <string name="app_open_copying">Arşiv, Hatch\'in yerinde çıkarabileceği bir yol olmadan paylaşıldığı için İndirilenler\'e kopyalanıyor.</string>
+    <string name="app_open_copied">Kopya %1$s konumuna kaydedildi.</string>
+    <string name="app_open_folder_failed">Bu klasör açılamadı.</string>
+    <string name="app_default_hint_title">Her zaman Hatch ile aç</string>
+    <string name="app_default_hint_body">Android bir sonraki sefer arşivi veya klasörü hangi uygulamayla açacağınızı sorduğunda Hatch\'i seçin ve Her zaman\'a dokunun.\n\nBaşka bir uygulama bunları sormadan açıyorsa, Ayarlar\'da o uygulamanın bilgilerini açın, Varsayılan olarak aç bölümüne gidin ve varsayılanlarını temizleyin.</string>
+    <string name="app_default_hint_ok">Anladım</string>
+    <string name="app_engine_missing">Çıkarma motoru yüklenemedi: %1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF Görüntüleyici</string>
+    <string name="pdf_page_of">Sayfa %1$d / %2$d</string>
+    <string name="pdf_go_to_page">Sayfaya git</string>
+    <string name="pdf_page_range">Sayfa (1 - %1$d)</string>
+    <string name="pdf_go">Git</string>
+    <string name="pdf_cancel">İptal</string>
+    <string name="pdf_night">Gece modu</string>
+    <string name="pdf_day">Gündüz modu</string>
+    <string name="pdf_share">Paylaş</string>
+    <string name="pdf_close">Kapat</string>
+    <string name="pdf_cannot_open">Bu PDF açılamıyor.</string>
+    <string name="pdf_protected">Bu PDF parola korumalı. Başka bir PDF uygulamasında açın.</string>
+    <string name="pdf_damaged">Bu PDF hasarlı görünüyor ve gösterilemiyor.</string>
+    <string name="pdf_print">Yazdır</string>
+    <string name="pdf_password_needed">Bu PDF parolayla kilitli.</string>
+    <string name="pdf_password">Parola</string>
+    <string name="pdf_password_wrong">Bu parola dosyayı açmadı.</string>
+    <string name="pdf_open">Aç</string>
+    <string name="media_viewer_label">Hatch Fotoğraf ve Video Görüntüleyici</string>
+    <string name="text_viewer_label">Hatch Metin Görüntüleyici</string>
+    <string name="audio_player_label">Hatch Ses Oynatıcı</string>
+    <string name="quick_extract_label">./&lt;Arşiv adı&gt;/ klasörüne çıkar</string>
+    <string name="quick_extract_started">%1$s konumuna çıkarılıyor. İlerleme bildirimde gösterilir.</string>
+    <string name="quick_extract_engine_missing">Hatch\'in çıkarma motoru bu cihazda kullanılamıyor.</string>
+    <string name="quick_extract_needs_access">Çıkarma için Hatch\'in Tüm dosyalara erişim izni gerekir. Kurulum için Hatch açılıyor.</string>
+</resources>

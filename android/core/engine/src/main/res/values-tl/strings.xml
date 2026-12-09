@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Progreso ng extraction</string>
+    <string name="engine_channel_progress_description">Ipinapakita habang nag-e-extract, nagte-test o nagre-restore ng archive ang Hatch.</string>
+    <string name="engine_channel_results">Mga natapos na gawain</string>
+    <string name="engine_channel_results_description">Nagsasabi kapag natapos, na-pause o nangangailangan ng pansin ang isang extraction.</string>
+    <string name="engine_notification_starting">Nagsisimula</string>
+    <string name="engine_notification_extracting">Nag-e-extract ng %1$s</string>
+    <string name="engine_notification_testing">Nagte-test ng %1$s</string>
+    <string name="engine_notification_restoring">Nagre-restore ng %1$s</string>
+    <string name="engine_phase_queued">Naghihintay sa naunang gawain</string>
+    <string name="engine_phase_checking">Sinusuri ang espasyo sa disk</string>
+    <string name="engine_phase_reading">Binabasa ang archive, %1$d%%</string>
+    <string name="engine_phase_verifying">Sinusuri ang bawat file bago mag-extract</string>
+    <string name="engine_phase_pausing">Magpa-pause pagkatapos ng mga kasalukuyang file</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d pa ang tumatakbo</item>
+        <item quantity="other">%1$d pa ang tumatakbo</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d pa ang naghihintay</item>
+        <item quantity="other">%1$d pa ang naghihintay</item>
+    </plurals>
+    <string name="engine_action_pause">I-pause</string>
+    <string name="engine_action_continue">Magpatuloy</string>
+    <string name="engine_done_extracted">Na-extract ang %1$s</string>
+    <string name="engine_done_tested">Buo ang %1$s</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d entry ang nasuri</item>
+        <item quantity="other">%1$d entry ang nasuri</item>
+    </plurals>
+    <string name="engine_done_restored">Na-restore ang %1$s</string>
+    <string name="engine_done_no_space">Kulang ang espasyo para sa %1$s</string>
+    <string name="engine_done_no_space_text">Walang binago. Magbakante ng espasyo, pagkatapos ay magpatuloy.</string>
+    <string name="engine_done_failed">Hindi ma-extract ang %1$s</string>
+    <string name="engine_done_paused">Naka-pause ang %1$s</string>
+    <string name="engine_done_paused_text">Naka-save ang progreso. Magpatuloy anumang oras, kahit pagkatapos mag-restart.</string>
+    <string name="engine_prompt_title">Kailangan ng Hatch ang sagot mo</string>
+    <string name="engine_prompt_password">Kailangan ng %1$s ang password nito.</string>
+    <string name="engine_prompt_replace">May ilang file mula sa %1$s na nasa folder na. Piliin kung ano ang gagawin sa mga ito.</string>
+    <string name="engine_system_paused">Na-pause ng Android ang extraction</string>
+    <string name="engine_system_paused_text">Nililimitahan ng Android kung gaano katagal makakagana ang mga app sa background bawat araw. Naka-save ang progreso; buksan ang Hatch para magpatuloy.</string>
+</resources>

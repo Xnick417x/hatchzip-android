@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Voltar</string>
+    <string name="onboarding_next">Avançar</string>
+    <string name="onboarding_skip">Pular</string>
+    <string name="onboarding_start">Começar</string>
+    <string name="onboarding_page_position">Página %1$d de %2$d</string>
+    <string name="onboarding_welcome_title">Boas-vindas ao Hatch</string>
+    <string name="onboarding_welcome_body">O Hatch é um gerenciador de arquivos para Android baseado no mecanismo HatchZip. Os arquivos compactados diminuem no local conforme seus arquivos saem, então você só precisa de espaço para o resultado.</string>
+    <string name="onboarding_welcome_formats">Compatível com</string>
+    <string name="onboarding_format_split">Arquivos divididos</string>
+    <string name="onboarding_engine_missing_title">A extração não está disponível</string>
+    <string name="onboarding_engine_missing_body">Não foi possível carregar o mecanismo de extração neste dispositivo. Você ainda pode navegar e gerenciar seus arquivos. Reinstalar o Hatch pelo Google Play geralmente resolve.</string>
+    <string name="onboarding_how_title">Como funciona</string>
+    <string name="onboarding_how_body">O Hatch tira os arquivos do arquivo compactado a partir do fim e devolve o espaço aos poucos. O arquivo compactado diminui enquanto seus arquivos aparecem.</string>
+    <string name="onboarding_how_illustration">A barra do arquivo compactado diminui enquanto a barra dos arquivos extraídos cresce</string>
+    <string name="onboarding_how_archive">Arquivo compactado</string>
+    <string name="onboarding_how_output">Seus arquivos</string>
+    <string name="onboarding_how_check">Ele verifica o espaço livre antes de começar e só começa quando tudo cabe.</string>
+    <string name="onboarding_how_margin">Ele sempre mantém uma margem de segurança de espaço livre no seu dispositivo.</string>
+    <string name="onboarding_how_pause">Você pode pausá-lo, ou ele pode ser interrompido a qualquer momento. Ele continua de onde parou.</string>
+    <string name="onboarding_how_keep">Prefere manter o arquivo compactado? Você sempre pode optar por mantê-lo e extrair normalmente.</string>
+    <string name="onboarding_storage_title">Acesso aos seus arquivos</string>
+    <string name="onboarding_storage_body">Para extrair no local, o Hatch altera o próprio arquivo compactado enquanto extrai. O Android só permite isso com o acesso a todos os arquivos.</string>
+    <string name="onboarding_storage_private">O Hatch não tem anúncios, análises nem telemetria. O acesso à rede é usado apenas para os servidores FTP/SFTP que você configurar.</string>
+    <string name="onboarding_storage_allow">Permitir</string>
+    <string name="onboarding_storage_not_now">Agora não</string>
+    <string name="onboarding_storage_granted">O acesso a todos os arquivos está ativado</string>
+    <string name="onboarding_storage_deferred_title">Você pode permitir depois</string>
+    <string name="onboarding_storage_deferred_body">Até lá, a navegação é limitada e a extração no local fica desativada. Você pode permitir o acesso a qualquer momento pelo app.</string>
+    <string name="onboarding_notifications_title">Fique por dentro</string>
+    <string name="onboarding_notifications_body">Arquivos compactados grandes podem demorar. O Hatch mostra o progresso em uma notificação e avisa quando uma extração termina, para você usar outros apps enquanto isso.</string>
+    <string name="onboarding_notifications_allow">Permitir notificações</string>
+    <string name="onboarding_notifications_granted">As notificações estão ativadas</string>
+    <string name="onboarding_notifications_blocked">As notificações do Hatch estão desativadas. Você pode ativá-las nas configurações do sistema.</string>
+    <string name="onboarding_notifications_settings">Abrir configurações</string>
+    <string name="onboarding_notifications_optional">Isso é opcional. As extrações funcionam igual sem as notificações.</string>
+    <string name="onboarding_ready_title">Tudo pronto</string>
+    <string name="onboarding_ready_body">Abra um arquivo compactado a partir dos seus arquivos para ver o que há dentro, ou extraia-o no local.</string>
+    <string name="onboarding_ready_storage_on">O acesso a todos os arquivos está ativado</string>
+    <string name="onboarding_ready_storage_off">O acesso a todos os arquivos está desativado, então a extração no local fica desativada por enquanto</string>
+    <string name="onboarding_ready_notifications_on">As notificações estão ativadas</string>
+    <string name="onboarding_ready_notifications_off">As notificações estão desativadas</string>
+    <string name="onboarding_ready_engine_on">Mecanismo de extração pronto</string>
+    <string name="onboarding_ready_engine_off">Mecanismo de extração indisponível neste dispositivo</string>
+</resources>

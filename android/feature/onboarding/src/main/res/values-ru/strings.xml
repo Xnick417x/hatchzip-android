@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Назад</string>
+    <string name="onboarding_next">Далее</string>
+    <string name="onboarding_skip">Пропустить</string>
+    <string name="onboarding_start">Начать</string>
+    <string name="onboarding_page_position">Страница %1$d из %2$d</string>
+    <string name="onboarding_welcome_title">Добро пожаловать в Hatch</string>
+    <string name="onboarding_welcome_body">Hatch — файловый менеджер для Android на основе механизма HatchZip. Архивы уменьшаются на месте по мере извлечения файлов, поэтому места нужно только для результата.</string>
+    <string name="onboarding_welcome_formats">Поддерживает</string>
+    <string name="onboarding_format_split">Многотомные архивы</string>
+    <string name="onboarding_engine_missing_title">Распаковка недоступна</string>
+    <string name="onboarding_engine_missing_body">Не удалось загрузить механизм распаковки на этом устройстве. Просматривать файлы и управлять ими по-прежнему можно. Обычно помогает переустановка Hatch из Google Play.</string>
+    <string name="onboarding_how_title">Как это работает</string>
+    <string name="onboarding_how_body">Hatch извлекает файлы из архива с конца и по ходу работы возвращает место. Архив становится меньше, а ваши файлы появляются.</string>
+    <string name="onboarding_how_illustration">Полоса архива сокращается, а полоса распакованных файлов растёт</string>
+    <string name="onboarding_how_archive">Архив</string>
+    <string name="onboarding_how_output">Ваши файлы</string>
+    <string name="onboarding_how_check">Перед началом проверяется свободное место, и распаковка стартует, только если места хватает.</string>
+    <string name="onboarding_how_margin">На устройстве всегда сохраняется запас свободного места.</string>
+    <string name="onboarding_how_pause">Распаковку можно приостановить, а также она может быть прервана в любой момент. Она продолжится с того же места.</string>
+    <string name="onboarding_how_keep">Хотите сохранить архив? Всегда можно выбрать сохранение и распаковать обычным способом.</string>
+    <string name="onboarding_storage_title">Доступ к файлам</string>
+    <string name="onboarding_storage_body">Чтобы распаковывать на месте, Hatch изменяет сам файл архива во время распаковки. Android разрешает это только при наличии доступа ко всем файлам.</string>
+    <string name="onboarding_storage_private">В Hatch нет рекламы, аналитики и телеметрии. Сеть используется только для FTP/SFTP-серверов, которые вы настроили.</string>
+    <string name="onboarding_storage_allow">Разрешить</string>
+    <string name="onboarding_storage_not_now">Не сейчас</string>
+    <string name="onboarding_storage_granted">Доступ ко всем файлам включён</string>
+    <string name="onboarding_storage_deferred_title">Разрешить можно позже</string>
+    <string name="onboarding_storage_deferred_body">До этого просмотр ограничен, а распаковка на месте отключена. Доступ можно разрешить в любой момент в приложении.</string>
+    <string name="onboarding_notifications_title">Будьте в курсе</string>
+    <string name="onboarding_notifications_body">Большие архивы могут распаковываться долго. Hatch показывает ход выполнения в уведомлении и сообщает о завершении распаковки, так что вы можете пользоваться другими приложениями.</string>
+    <string name="onboarding_notifications_allow">Разрешить уведомления</string>
+    <string name="onboarding_notifications_granted">Уведомления включены</string>
+    <string name="onboarding_notifications_blocked">Уведомления Hatch отключены. Их можно включить в системных настройках.</string>
+    <string name="onboarding_notifications_settings">Открыть настройки</string>
+    <string name="onboarding_notifications_optional">Это необязательно. Распаковка работает так же и без уведомлений.</string>
+    <string name="onboarding_ready_title">Всё готово</string>
+    <string name="onboarding_ready_body">Откройте архив из своих файлов, чтобы посмотреть его содержимое, или распакуйте его на месте.</string>
+    <string name="onboarding_ready_storage_on">Доступ ко всем файлам включён</string>
+    <string name="onboarding_ready_storage_off">Доступ ко всем файлам отключён, поэтому распаковка на месте пока недоступна</string>
+    <string name="onboarding_ready_notifications_on">Уведомления включены</string>
+    <string name="onboarding_ready_notifications_off">Уведомления отключены</string>
+    <string name="onboarding_ready_engine_on">Механизм распаковки готов</string>
+    <string name="onboarding_ready_engine_off">Механизм распаковки недоступен на этом устройстве</string>
+</resources>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Cópia e movimentação de arquivos</string>
+    <string name="files_ftp_channel">Servidor FTP por Wi-Fi</string>
+    <string name="files_ftp_notif_title">Servidor FTP em execução</string>
+    <string name="files_ftp_notif_running">Compartilhando arquivos por Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Parar</string>
+    <string name="files_ftp_notif_waiting">Aguardando Wi-Fi ou ponto de acesso</string>
+    <string name="files_op_starting">Iniciando</string>
+    <string name="files_op_waiting">Aguardando sua escolha no Hatch</string>
+    <string name="files_op_cancel">Cancelar</string>
+    <string name="files_op_emptying">Esvaziando a lixeira</string>
+    <string name="files_op_compressing">Compactando em %1$s</string>
+    <string name="files_op_extracting">Extraindo %1$s</string>
+    <string name="files_op_finished">Concluído: %1$s</string>
+    <string name="files_op_failed">Problema com: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">mais %1$d em andamento</item>
+        <item quantity="many">mais %1$d em andamento</item>
+        <item quantity="other">mais %1$d em andamento</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">mais %1$d na fila</item>
+        <item quantity="many">mais %1$d na fila</item>
+        <item quantity="other">mais %1$d na fila</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Copiando %1$d item</item>
+        <item quantity="many">Copiando %1$d itens</item>
+        <item quantity="other">Copiando %1$d itens</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Movendo %1$d item</item>
+        <item quantity="many">Movendo %1$d itens</item>
+        <item quantity="other">Movendo %1$d itens</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Excluindo %1$d item</item>
+        <item quantity="many">Excluindo %1$d itens</item>
+        <item quantity="other">Excluindo %1$d itens</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Movendo %1$d item para a lixeira</item>
+        <item quantity="many">Movendo %1$d itens para a lixeira</item>
+        <item quantity="other">Movendo %1$d itens para a lixeira</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Restaurando %1$d item</item>
+        <item quantity="many">Restaurando %1$d itens</item>
+        <item quantity="other">Restaurando %1$d itens</item>
+    </plurals>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Inicio</string>
+    <string name="app_nav_files">Archivos</string>
+    <string name="app_nav_network">Red</string>
+    <string name="app_nav_tasks">Tareas</string>
+    <string name="app_shortcut_downloads">Descargas</string>
+    <string name="app_shortcut_tasks">Tareas</string>
+    <string name="app_open_failed">No se pudo abrir este archivo.</string>
+    <string name="app_open_copying">Copiando el archivo comprimido en Descargas, porque se compartió sin una ruta en la que Hatch pueda extraerlo directamente.</string>
+    <string name="app_open_copied">Se guardó una copia en %1$s.</string>
+    <string name="app_open_folder_failed">No se pudo abrir esa carpeta.</string>
+    <string name="app_default_hint_title">Abrir siempre con Hatch</string>
+    <string name="app_default_hint_body">La próxima vez que Android te pregunte con qué app abrir un archivo comprimido o una carpeta, elige Hatch y toca Siempre.\n\nSi otra app los abre sin preguntar, abre la información de esa app en Ajustes, ve a Abrir de forma predeterminada y borra sus valores predeterminados.</string>
+    <string name="app_default_hint_ok">Entendido</string>
+    <string name="app_engine_missing">No se pudo cargar el motor de extracción: %1$s</string>
+    <string name="pdf_viewer_label">Visor de PDF de Hatch</string>
+    <string name="pdf_page_of">Página %1$d de %2$d</string>
+    <string name="pdf_go_to_page">Ir a la página</string>
+    <string name="pdf_page_range">Página (1 a %1$d)</string>
+    <string name="pdf_go">Ir</string>
+    <string name="pdf_cancel">Cancelar</string>
+    <string name="pdf_night">Modo noche</string>
+    <string name="pdf_day">Modo día</string>
+    <string name="pdf_share">Compartir</string>
+    <string name="pdf_close">Cerrar</string>
+    <string name="pdf_cannot_open">No se puede abrir este PDF.</string>
+    <string name="pdf_protected">Este PDF está protegido con contraseña. Ábrelo en otra app de PDF.</string>
+    <string name="pdf_damaged">Este PDF parece estar dañado y no se puede mostrar.</string>
+    <string name="pdf_print">Imprimir</string>
+    <string name="pdf_password_needed">Este PDF está bloqueado con una contraseña.</string>
+    <string name="pdf_password">Contraseña</string>
+    <string name="pdf_password_wrong">Esa contraseña no lo abrió.</string>
+    <string name="pdf_open">Abrir</string>
+    <string name="media_viewer_label">Visor de fotos y vídeos de Hatch</string>
+    <string name="text_viewer_label">Visor de texto de Hatch</string>
+    <string name="audio_player_label">Reproductor de audio de Hatch</string>
+    <string name="quick_extract_label">Extraer en ./&lt;Nombre del archivo&gt;/</string>
+    <string name="quick_extract_started">Extrayendo en %1$s. El progreso aparece en la notificación.</string>
+    <string name="quick_extract_engine_missing">El motor de extracción de Hatch no está disponible en este dispositivo.</string>
+    <string name="quick_extract_needs_access">Hatch necesita acceso a todos los archivos para extraer. Abriendo Hatch para configurarlo.</string>
+</resources>

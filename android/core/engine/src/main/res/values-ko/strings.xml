@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">압축 해제 진행 상황</string>
+    <string name="engine_channel_progress_description">Hatch가 압축 파일을 풀거나 테스트하거나 복원하는 동안 표시됩니다.</string>
+    <string name="engine_channel_results">완료된 작업</string>
+    <string name="engine_channel_results_description">압축 해제가 끝나거나 일시중지되거나 확인이 필요할 때 알려 줍니다.</string>
+    <string name="engine_notification_starting">시작하는 중</string>
+    <string name="engine_notification_extracting">%1$s 압축 푸는 중</string>
+    <string name="engine_notification_testing">%1$s 테스트하는 중</string>
+    <string name="engine_notification_restoring">%1$s 복원하는 중</string>
+    <string name="engine_phase_queued">이전 작업을 기다리는 중</string>
+    <string name="engine_phase_checking">디스크 공간 확인 중</string>
+    <string name="engine_phase_reading">압축 파일 읽는 중, %1$d%%</string>
+    <string name="engine_phase_verifying">압축을 풀기 전에 모든 파일 확인 중</string>
+    <string name="engine_phase_pausing">현재 파일 처리 후 일시중지합니다</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">%1$d개 더 실행 중</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">%1$d개 더 대기 중</item>
+    </plurals>
+    <string name="engine_action_pause">일시중지</string>
+    <string name="engine_action_continue">계속</string>
+    <string name="engine_done_extracted">%1$s 압축을 풀었습니다</string>
+    <string name="engine_done_tested">%1$s에 문제가 없습니다</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">항목 %1$d개를 확인했습니다</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s을(를) 복원했습니다</string>
+    <string name="engine_done_no_space">%1$s에 필요한 공간이 부족합니다</string>
+    <string name="engine_done_no_space_text">변경된 내용이 없습니다. 공간을 확보한 후 계속하세요.</string>
+    <string name="engine_done_failed">%1$s 압축을 풀 수 없습니다</string>
+    <string name="engine_done_paused">%1$s이(가) 일시중지되었습니다</string>
+    <string name="engine_done_paused_text">진행 상황이 저장되었습니다. 다시 시작한 후에도 언제든지 계속할 수 있습니다.</string>
+    <string name="engine_prompt_title">Hatch에서 답변이 필요합니다</string>
+    <string name="engine_prompt_password">%1$s에는 비밀번호가 필요합니다.</string>
+    <string name="engine_prompt_replace">%1$s의 일부 파일이 이미 폴더에 있습니다. 처리 방법을 선택하세요.</string>
+    <string name="engine_system_paused">Android가 압축 해제를 일시중지했습니다</string>
+    <string name="engine_system_paused_text">Android는 앱이 하루에 백그라운드에서 작업할 수 있는 시간을 제한합니다. 진행 상황은 저장되었습니다. Hatch를 열어 계속하세요.</string>
+</resources>

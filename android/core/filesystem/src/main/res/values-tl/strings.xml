@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Pagkopya at paglilipat ng mga file</string>
+    <string name="files_ftp_channel">Wi-Fi FTP server</string>
+    <string name="files_ftp_notif_title">Tumatakbo ang FTP server</string>
+    <string name="files_ftp_notif_running">Nagbabahagi ng mga file sa Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Ihinto</string>
+    <string name="files_ftp_notif_waiting">Naghihintay ng Wi-Fi o hotspot</string>
+    <string name="files_op_starting">Nagsisimula</string>
+    <string name="files_op_waiting">Naghihintay sa pipiliin mo sa Hatch</string>
+    <string name="files_op_cancel">Kanselahin</string>
+    <string name="files_op_emptying">Inaalis ang laman ng trash</string>
+    <string name="files_op_compressing">Kino-compress sa %1$s</string>
+    <string name="files_op_extracting">Nag-e-extract ng %1$s</string>
+    <string name="files_op_finished">Tapos na: %1$s</string>
+    <string name="files_op_failed">May problema sa: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d pa ang tumatakbo</item>
+        <item quantity="other">%1$d pa ang tumatakbo</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d pa ang naghihintay</item>
+        <item quantity="other">%1$d pa ang naghihintay</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Kinokopya ang %1$d item</item>
+        <item quantity="other">Kinokopya ang %1$d item</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Inililipat ang %1$d item</item>
+        <item quantity="other">Inililipat ang %1$d item</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Dine-delete ang %1$d item</item>
+        <item quantity="other">Dine-delete ang %1$d item</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Inililipat sa trash ang %1$d item</item>
+        <item quantity="other">Inililipat sa trash ang %1$d item</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Nire-restore ang %1$d item</item>
+        <item quantity="other">Nire-restore ang %1$d item</item>
+    </plurals>
+</resources>

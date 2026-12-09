@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Progres ekstraksi</string>
+    <string name="engine_channel_progress_description">Ditampilkan saat Hatch mengekstrak, menguji, atau memulihkan arsip.</string>
+    <string name="engine_channel_results">Tugas selesai</string>
+    <string name="engine_channel_results_description">Memberi tahu saat ekstraksi selesai, dijeda, atau perlu perhatian.</string>
+    <string name="engine_notification_starting">Memulai</string>
+    <string name="engine_notification_extracting">Mengekstrak %1$s</string>
+    <string name="engine_notification_testing">Menguji %1$s</string>
+    <string name="engine_notification_restoring">Memulihkan %1$s</string>
+    <string name="engine_phase_queued">Menunggu tugas sebelumnya</string>
+    <string name="engine_phase_checking">Memeriksa ruang disk</string>
+    <string name="engine_phase_reading">Membaca arsip, %1$d%%</string>
+    <string name="engine_phase_verifying">Memeriksa setiap file sebelum mengekstrak</string>
+    <string name="engine_phase_pausing">Menjeda setelah file saat ini</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">%1$d lagi berjalan</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">%1$d lagi mengantre</item>
+    </plurals>
+    <string name="engine_action_pause">Jeda</string>
+    <string name="engine_action_continue">Lanjutkan</string>
+    <string name="engine_done_extracted">%1$s diekstrak</string>
+    <string name="engine_done_tested">%1$s utuh</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">%1$d entri diperiksa</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s dipulihkan</string>
+    <string name="engine_done_no_space">Ruang tidak cukup untuk %1$s</string>
+    <string name="engine_done_no_space_text">Tidak ada yang diubah. Kosongkan sebagian ruang, lalu lanjutkan.</string>
+    <string name="engine_done_failed">%1$s tidak dapat diekstrak</string>
+    <string name="engine_done_paused">%1$s dijeda</string>
+    <string name="engine_done_paused_text">Progres tersimpan. Lanjutkan kapan saja, bahkan setelah restart.</string>
+    <string name="engine_prompt_title">Hatch memerlukan jawaban Anda</string>
+    <string name="engine_prompt_password">%1$s memerlukan kata sandi.</string>
+    <string name="engine_prompt_replace">Beberapa file dari %1$s sudah ada di folder. Pilih tindakan untuk file tersebut.</string>
+    <string name="engine_system_paused">Ekstraksi dijeda oleh Android</string>
+    <string name="engine_system_paused_text">Android membatasi berapa lama aplikasi boleh bekerja di latar belakang setiap hari. Progres tersimpan; buka Hatch untuk melanjutkan.</string>
+</resources>

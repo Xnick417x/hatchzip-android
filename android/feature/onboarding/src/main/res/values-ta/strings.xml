@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">பின்செல்</string>
+    <string name="onboarding_next">அடுத்து</string>
+    <string name="onboarding_skip">தவிர்</string>
+    <string name="onboarding_start">தொடங்கு</string>
+    <string name="onboarding_page_position">பக்கம் %1$d / %2$d</string>
+    <string name="onboarding_welcome_title">Hatch க்கு வரவேற்கிறோம்</string>
+    <string name="onboarding_welcome_body">Hatch என்பது HatchZip இயந்திரத்தை அடிப்படையாகக் கொண்ட Android கோப்பு மேலாளர். உங்கள் கோப்புகள் வெளிவரும்போதே காப்பகங்கள் இடத்திலேயே சுருங்குகின்றன, எனவே வெளியீட்டிற்கான இடம் மட்டும் போதும்.</string>
+    <string name="onboarding_welcome_formats">ஆதரிக்கும் வடிவங்கள்</string>
+    <string name="onboarding_format_split">பிரிக்கப்பட்ட காப்பகங்கள்</string>
+    <string name="onboarding_engine_missing_title">பிரித்தெடுத்தல் கிடைக்கவில்லை</string>
+    <string name="onboarding_engine_missing_body">இந்தச் சாதனத்தில் பிரித்தெடுக்கும் இயந்திரத்தை ஏற்ற முடியவில்லை. உங்கள் கோப்புகளை இன்னும் உலாவவும் நிர்வகிக்கவும் முடியும். Google Play இலிருந்து Hatch ஐ மீண்டும் நிறுவினால் பொதுவாகச் சரியாகும்.</string>
+    <string name="onboarding_how_title">இது எவ்வாறு செயல்படுகிறது</string>
+    <string name="onboarding_how_body">Hatch காப்பகத்தின் இறுதியிலிருந்து கோப்புகளை எடுத்து, செல்லச் செல்ல இடத்தைத் திருப்பித் தருகிறது. உங்கள் கோப்புகள் தோன்றும்போது காப்பகம் சிறிதாகிறது.</string>
+    <string name="onboarding_how_illustration">காப்பகப் பட்டை சுருங்கும்போது, பிரித்தெடுத்த கோப்புகளின் பட்டை வளர்கிறது</string>
+    <string name="onboarding_how_archive">காப்பகம்</string>
+    <string name="onboarding_how_output">உங்கள் கோப்புகள்</string>
+    <string name="onboarding_how_check">தொடங்கும் முன் காலி இடத்தைச் சரிபார்த்து, அனைத்தும் பொருந்தும்போது மட்டுமே தொடங்கும்.</string>
+    <string name="onboarding_how_margin">உங்கள் சாதனத்தில் எப்போதும் பாதுகாப்புக்கான காலி இடத்தை வைத்திருக்கும்.</string>
+    <string name="onboarding_how_pause">இதை இடைநிறுத்தலாம், அல்லது எப்போது வேண்டுமானாலும் தடைபடலாம். நின்ற இடத்திலிருந்து தொடரும்.</string>
+    <string name="onboarding_how_keep">காப்பகத்தை வைத்திருக்க விரும்புகிறீர்களா? அதை வைத்திருந்து வழக்கம்போல் பிரித்தெடுக்கவும் தேர்வு செய்யலாம்.</string>
+    <string name="onboarding_storage_title">உங்கள் கோப்புகளுக்கான அணுகல்</string>
+    <string name="onboarding_storage_body">இடத்திலேயே பிரித்தெடுக்க, பிரித்தெடுக்கும்போது Hatch காப்பகக் கோப்பையே மாற்றுகிறது. அனைத்து கோப்புகள் அணுகல் இருந்தால் மட்டுமே Android இதை அனுமதிக்கும்.</string>
+    <string name="onboarding_storage_private">Hatch இல் விளம்பரங்கள், பகுப்பாய்வு, தொலைமானி எதுவும் இல்லை. நீங்கள் அமைக்கும் FTP/SFTP சேவையகங்களுக்கு மட்டுமே நெட்வொர்க் அணுகல் பயன்படுத்தப்படுகிறது.</string>
+    <string name="onboarding_storage_allow">அனுமதி</string>
+    <string name="onboarding_storage_not_now">இப்போது வேண்டாம்</string>
+    <string name="onboarding_storage_granted">அனைத்து கோப்புகள் அணுகல் இயக்கத்தில் உள்ளது</string>
+    <string name="onboarding_storage_deferred_title">பின்னர் அனுமதிக்கலாம்</string>
+    <string name="onboarding_storage_deferred_body">அதுவரை உலாவல் வரம்புக்குட்பட்டது, இடத்திலேயே பிரித்தெடுத்தல் முடக்கப்பட்டிருக்கும். ஆப்ஸிலிருந்து எப்போது வேண்டுமானாலும் அணுகலை அனுமதிக்கலாம்.</string>
+    <string name="onboarding_notifications_title">தகவலுடன் இருங்கள்</string>
+    <string name="onboarding_notifications_body">பெரிய காப்பகங்களுக்குச் சிறிது நேரம் ஆகலாம். Hatch முன்னேற்றத்தை அறிவிப்பில் காட்டி, பிரித்தெடுத்தல் முடிந்ததும் தெரிவிக்கும், எனவே இடைப்பட்ட நேரத்தில் பிற ஆப்ஸைப் பயன்படுத்தலாம்.</string>
+    <string name="onboarding_notifications_allow">அறிவிப்புகளை அனுமதி</string>
+    <string name="onboarding_notifications_granted">அறிவிப்புகள் இயக்கத்தில் உள்ளன</string>
+    <string name="onboarding_notifications_blocked">Hatch க்கு அறிவிப்புகள் முடக்கப்பட்டுள்ளன. சிஸ்டம் அமைப்புகளில் அவற்றை இயக்கலாம்.</string>
+    <string name="onboarding_notifications_settings">அமைப்புகளைத் திற</string>
+    <string name="onboarding_notifications_optional">இது விருப்பத்திற்குரியது. இது இல்லாமலும் பிரித்தெடுத்தல்கள் அதேபோல் இயங்கும்.</string>
+    <string name="onboarding_ready_title">அனைத்தும் தயார்</string>
+    <string name="onboarding_ready_body">உள்ளே என்ன உள்ளது என்று பார்க்க அல்லது இடத்திலேயே பிரித்தெடுக்க, உங்கள் கோப்புகளிலிருந்து ஒரு காப்பகத்தைத் திறக்கவும்.</string>
+    <string name="onboarding_ready_storage_on">அனைத்து கோப்புகள் அணுகல் இயக்கத்தில் உள்ளது</string>
+    <string name="onboarding_ready_storage_off">அனைத்து கோப்புகள் அணுகல் முடக்கத்தில் உள்ளது, எனவே இடத்திலேயே பிரித்தெடுத்தல் தற்போது முடக்கப்பட்டுள்ளது</string>
+    <string name="onboarding_ready_notifications_on">அறிவிப்புகள் இயக்கத்தில் உள்ளன</string>
+    <string name="onboarding_ready_notifications_off">அறிவிப்புகள் முடக்கத்தில் உள்ளன</string>
+    <string name="onboarding_ready_engine_on">பிரித்தெடுக்கும் இயந்திரம் தயார்</string>
+    <string name="onboarding_ready_engine_off">இந்தச் சாதனத்தில் பிரித்தெடுக்கும் இயந்திரம் கிடைக்கவில்லை</string>
+</resources>

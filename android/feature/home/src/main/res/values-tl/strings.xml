@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">Binuo sa HatchZip</string>
+    <string name="home_action_search">Maghanap</string>
+    <string name="home_action_settings">Mga Setting</string>
+    <string name="home_cancel">Kanselahin</string>
+    <string name="home_open">Buksan</string>
+    <string name="home_not_found">Hindi nahanap</string>
+    <string name="home_path_missing">Wala na rito ang %1$s. Kung nailipat ito, alisin ito sa listahan.</string>
+    <string name="home_engine_title">Hindi available ang extraction</string>
+    <string name="home_engine_body">Hindi na-load ang HatchZip engine sa device na ito, kaya hindi mabubuksan, ma-e-extract o mare-restore ang mga archive. Gumagana pa rin ang pag-browse at pamamahala ng mga file. Kadalasang naaayos ito sa muling pag-install ng app mula sa Play Store.</string>
+    <string name="home_engine_detail">Mga detalye: %1$s</string>
+    <string name="home_error_title">Hindi ma-load ang Home</string>
+    <string name="home_error_body">May nagkamali habang binabasa ang iyong mga bookmark at kamakailang item.</string>
+    <string name="home_retry">Subukan ulit</string>
+    <string name="home_active_open">Buksan ang mga gawain</string>
+    <string name="home_task_queued">Naghihintay na magsimula</string>
+    <string name="home_task_checking">Sinusuri ang archive</string>
+    <string name="home_task_verifying">Bine-verify ang mga file</string>
+    <string name="home_task_extracting">Nag-e-extract</string>
+    <string name="home_task_testing">Nagte-test</string>
+    <string name="home_task_restoring">Nire-restore ang archive</string>
+    <string name="home_task_pausing">Nagpa-pause</string>
+    <string name="home_op_queued">Naghihintay na magsimula</string>
+    <string name="home_op_waiting">Naghihintay sa sagot mo</string>
+    <string name="home_op_running">Gumagana</string>
+    <string name="home_op_empty_trash">Inaalis ang laman ng trash</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">Kinokopya ang %d item</item>
+        <item quantity="other">Kinokopya ang %d item</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">Inililipat ang %d item</item>
+        <item quantity="other">Inililipat ang %d item</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">Dine-delete ang %d item</item>
+        <item quantity="other">Dine-delete ang %d item</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">Inililipat sa trash ang %d item</item>
+        <item quantity="other">Inililipat sa trash ang %d item</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">Nire-restore ang %d item mula sa trash</item>
+        <item quantity="other">Nire-restore ang %d item mula sa trash</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">Kino-compress ang %d item</item>
+        <item quantity="other">Kino-compress ang %d item</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d pa</item>
+        <item quantity="other">%d pa</item>
+    </plurals>
+    <string name="home_section_continue">Ipagpatuloy ang pag-extract</string>
+    <string name="home_continue_paused">Naka-pause</string>
+    <string name="home_continue_interrupted">Huminto nang isara ang app</string>
+    <string name="home_continue_no_space">Naka-pause, kulang ang libreng espasyo</string>
+    <string name="home_continue_failed">Huminto dahil sa error</string>
+    <string name="home_continue_output">Sa %1$s</string>
+    <string name="home_continue_progress">%1$s sa %2$s ang na-extract</string>
+    <string name="home_continue_total">%1$s ang ie-extract</string>
+    <string name="home_continue_action">Magpatuloy</string>
+    <string name="home_restore_action">I-restore</string>
+    <string name="home_restore_title">I-restore ang %1$s?</string>
+    <string name="home_restore_body">Ibabalik nito ang kalahating na-extract na archive sa normal na archive na mabubuksan ng anumang tool. Mananatili kung nasaan ang mga file na na-extract na.</string>
+    <string name="home_restore_started">Nire-restore ang %1$s</string>
+    <string name="home_restore_not_started">Hindi nasimulan ang restore. Subukan ulit mula sa Mga gawain.</string>
+    <string name="home_view_tasks">Tingnan</string>
+    <string name="home_half_extracted">Kalahating na-extract sa %1$s</string>
+    <string name="home_section_storage">Storage</string>
+    <string name="home_storage_free">%1$s ang gamit · %2$s ang libre</string>
+    <string name="home_storage_unknown">Hindi alam ang laki</string>
+    <string name="home_storage_read_only">Basahin lang</string>
+    <string name="home_storage_loading">Naghahanap ng storage</string>
+    <string name="home_volume_system">System</string>
+    <string name="home_section_app_storage">Storage ng app</string>
+    <string name="home_app_storage_add">Idagdag</string>
+    <string name="home_app_storage_usage">%1$s sa teleponong ito · %2$s ng storage</string>
+    <string name="home_app_storage_used_only">%1$s ang gamit</string>
+    <string name="home_app_storage_calculating_progress">Kinakalkula… %1$s sa ngayon</string>
+    <string name="home_app_storage_calculating">Kinakalkula ang laki…</string>
+    <string name="home_app_storage_empty">I-tap ang Idagdag para magbigay ng access sa Termux, mga emulator, o iba pang app.</string>
+    <string name="home_app_storage_remove">Alisin ang access</string>
+    <string name="home_app_storage_menu">Higit pang opsyon para sa %1$s</string>
+    <string name="home_network_refresh_space">I-refresh ang espasyo</string>
+    <string name="home_network_remove">Alisin ang server</string>
+    <string name="home_section_quick">Mabilis na access</string>
+    <string name="home_folder_downloads">Mga download</string>
+    <string name="home_folder_camera">Camera</string>
+    <string name="home_folder_pictures">Mga larawan</string>
+    <string name="home_folder_documents">Mga dokumento</string>
+    <string name="home_folder_music">Musika</string>
+    <string name="home_folder_movies">Mga pelikula</string>
+    <string name="home_trash">Basurahan</string>
+    <string name="home_trash_empty">Walang laman</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d item</item>
+    </plurals>
+    <string name="home_system">System</string>
+    <string name="home_system_read_only">Basahin lang</string>
+    <string name="home_section_bookmarks">Mga bookmark</string>
+    <string name="home_bookmarks_empty_title">Wala pang bookmark</string>
+    <string name="home_bookmarks_empty_body">Mag-bookmark ng folder mula sa file browser para manatili ito rito.</string>
+    <string name="home_bookmark_menu">Higit pang opsyon para sa %1$s</string>
+    <string name="home_bookmark_rename">Palitan ang pangalan</string>
+    <string name="home_bookmark_move_up">Itaas</string>
+    <string name="home_bookmark_move_down">Ibaba</string>
+    <string name="home_bookmark_remove">Alisin</string>
+    <string name="home_bookmark_remove_named">Alisin ang bookmark na %1$s</string>
+    <string name="home_rename_title">Palitan ang pangalan ng bookmark</string>
+    <string name="home_rename_label">Pangalan</string>
+    <string name="home_rename_confirm">Palitan</string>
+    <string name="home_rename_blank">Maglagay ng pangalan</string>
+    <string name="home_section_recent">Kamakailan</string>
+    <string name="home_recent_clear">I-clear</string>
+    <string name="home_recent_clear_title">I-clear ang mga kamakailang item?</string>
+    <string name="home_recent_clear_body">Aalisin nito ang laman ng listahan ng mga kamakailang file, archive at folder. Mananatili kung nasaan ang mga file mismo.</string>
+    <string name="home_recent_empty_title">Wala pang kamakailan</string>
+    <string name="home_recent_empty_body">Dito lalabas ang mga file na binubuksan o dina-download mo, mga bagong larawan at screenshot, at mga archive na binubuksan o ginagawa mo.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">Higit pang opsyon para sa %1$s</string>
+    <string name="home_recent_remove">Alisin sa kamakailan</string>
+    <string name="home_go_to_location">Pumunta sa lokasyon</string>
+    <string name="home_recent_remove_named">Alisin ang %1$s sa kamakailan</string>
+    <string name="home_recent_show_less">Ipakita ang mas kaunti</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">Magpakita ng %d pa</item>
+        <item quantity="other">Magpakita ng %d pa</item>
+    </plurals>
+    <string name="home_save_failed">Hindi na-save ang pagbabagong iyon. Maaaring puno na ang storage ng telepono mo.</string>
+    <string name="home_access_not_kept">Hindi pinanatili ng Android ang access sa folder na iyon. Subukang idagdag itong muli.</string>
+</resources>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">ফাইল কপি ও মুভ করা হচ্ছে</string>
+    <string name="files_ftp_channel">Wi-Fi FTP সার্ভার</string>
+    <string name="files_ftp_notif_title">FTP সার্ভার চলছে</string>
+    <string name="files_ftp_notif_running">Wi-Fi-এর মাধ্যমে ফাইল শেয়ার করা হচ্ছে</string>
+    <string name="files_ftp_notif_stop">থামান</string>
+    <string name="files_ftp_notif_waiting">Wi-Fi বা হটস্পটের জন্য অপেক্ষা করা হচ্ছে</string>
+    <string name="files_op_starting">শুরু হচ্ছে</string>
+    <string name="files_op_waiting">Hatch-এ আপনার পছন্দের জন্য অপেক্ষা করা হচ্ছে</string>
+    <string name="files_op_cancel">বাতিল করুন</string>
+    <string name="files_op_emptying">ট্র্যাশ খালি করা হচ্ছে</string>
+    <string name="files_op_compressing">%1$s-এ কম্প্রেস করা হচ্ছে</string>
+    <string name="files_op_extracting">%1$s এক্সট্র্যাক্ট হচ্ছে</string>
+    <string name="files_op_finished">সম্পন্ন: %1$s</string>
+    <string name="files_op_failed">সমস্যা হয়েছে: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">আরও %1$dটি চলছে</item>
+        <item quantity="other">আরও %1$dটি চলছে</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">আরও %1$dটি সারিতে আছে</item>
+        <item quantity="other">আরও %1$dটি সারিতে আছে</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$dটি আইটেম কপি করা হচ্ছে</item>
+        <item quantity="other">%1$dটি আইটেম কপি করা হচ্ছে</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$dটি আইটেম মুভ করা হচ্ছে</item>
+        <item quantity="other">%1$dটি আইটেম মুভ করা হচ্ছে</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$dটি আইটেম মোছা হচ্ছে</item>
+        <item quantity="other">%1$dটি আইটেম মোছা হচ্ছে</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$dটি আইটেম ট্র্যাশে সরানো হচ্ছে</item>
+        <item quantity="other">%1$dটি আইটেম ট্র্যাশে সরানো হচ্ছে</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$dটি আইটেম রিস্টোর করা হচ্ছে</item>
+        <item quantity="other">%1$dটি আইটেম রিস্টোর করা হচ্ছে</item>
+    </plurals>
+</resources>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Kunakili na kuhamisha faili</string>
+    <string name="files_ftp_channel">Seva ya FTP ya Wi-Fi</string>
+    <string name="files_ftp_notif_title">Seva ya FTP inaendeshwa</string>
+    <string name="files_ftp_notif_running">Inashiriki faili kupitia Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Simamisha</string>
+    <string name="files_ftp_notif_waiting">Inasubiri Wi-Fi au mtandao-hewa</string>
+    <string name="files_op_starting">Inaanza</string>
+    <string name="files_op_waiting">Inasubiri chaguo lako katika Hatch</string>
+    <string name="files_op_cancel">Ghairi</string>
+    <string name="files_op_emptying">Inamwaga tupio</string>
+    <string name="files_op_compressing">Inabana hadi %1$s</string>
+    <string name="files_op_extracting">Inatoa %1$s</string>
+    <string name="files_op_finished">Imekamilika: %1$s</string>
+    <string name="files_op_failed">Tatizo kwenye: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">Nyingine %1$d inaendelea</item>
+        <item quantity="other">Nyingine %1$d zinaendelea</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">Nyingine %1$d inasubiri</item>
+        <item quantity="other">Nyingine %1$d zinasubiri</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Inanakili kipengee %1$d</item>
+        <item quantity="other">Inanakili vipengee %1$d</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Inahamisha kipengee %1$d</item>
+        <item quantity="other">Inahamisha vipengee %1$d</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Inafuta kipengee %1$d</item>
+        <item quantity="other">Inafuta vipengee %1$d</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Inahamishia tupioni kipengee %1$d</item>
+        <item quantity="other">Inahamishia tupioni vipengee %1$d</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Inarejesha kipengee %1$d</item>
+        <item quantity="other">Inarejesha vipengee %1$d</item>
+    </plurals>
+</resources>

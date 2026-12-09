@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Dateien kopieren und verschieben</string>
+    <string name="files_ftp_channel">WLAN-FTP-Server</string>
+    <string name="files_ftp_notif_title">FTP-Server läuft</string>
+    <string name="files_ftp_notif_running">Dateien werden über WLAN geteilt</string>
+    <string name="files_ftp_notif_stop">Beenden</string>
+    <string name="files_ftp_notif_waiting">Warte auf WLAN oder Hotspot</string>
+    <string name="files_op_starting">Wird gestartet</string>
+    <string name="files_op_waiting">Warte auf deine Auswahl in Hatch</string>
+    <string name="files_op_cancel">Abbrechen</string>
+    <string name="files_op_emptying">Papierkorb wird geleert</string>
+    <string name="files_op_compressing">Komprimieren nach %1$s</string>
+    <string name="files_op_extracting">%1$s wird entpackt</string>
+    <string name="files_op_finished">Abgeschlossen: %1$s</string>
+    <string name="files_op_failed">Problem bei: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d weitere läuft</item>
+        <item quantity="other">%1$d weitere laufen</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d weitere in der Warteschlange</item>
+        <item quantity="other">%1$d weitere in der Warteschlange</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$d Element wird kopiert</item>
+        <item quantity="other">%1$d Elemente werden kopiert</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$d Element wird verschoben</item>
+        <item quantity="other">%1$d Elemente werden verschoben</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$d Element wird gelöscht</item>
+        <item quantity="other">%1$d Elemente werden gelöscht</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$d Element wird in den Papierkorb verschoben</item>
+        <item quantity="other">%1$d Elemente werden in den Papierkorb verschoben</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$d Element wird wiederhergestellt</item>
+        <item quantity="other">%1$d Elemente werden wiederhergestellt</item>
+    </plurals>
+</resources>

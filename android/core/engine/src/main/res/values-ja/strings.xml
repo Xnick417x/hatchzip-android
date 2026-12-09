@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">展開の進行状況</string>
+    <string name="engine_channel_progress_description">Hatch がアーカイブを展開、テスト、または復元している間に表示されます。</string>
+    <string name="engine_channel_results">完了したタスク</string>
+    <string name="engine_channel_results_description">展開が完了したとき、一時停止したとき、または対応が必要なときにお知らせします。</string>
+    <string name="engine_notification_starting">開始中</string>
+    <string name="engine_notification_extracting">%1$s を展開中</string>
+    <string name="engine_notification_testing">%1$s をテスト中</string>
+    <string name="engine_notification_restoring">%1$s を復元中</string>
+    <string name="engine_phase_queued">前のタスクを待機中</string>
+    <string name="engine_phase_checking">ディスク容量を確認中</string>
+    <string name="engine_phase_reading">アーカイブを読み込み中（%1$d%%）</string>
+    <string name="engine_phase_verifying">展開前にすべてのファイルを確認中</string>
+    <string name="engine_phase_pausing">現在のファイルの処理後に一時停止します</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">ほか %1$d 件を実行中</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">ほか %1$d 件が待機中</item>
+    </plurals>
+    <string name="engine_action_pause">一時停止</string>
+    <string name="engine_action_continue">続行</string>
+    <string name="engine_done_extracted">%1$s を展開しました</string>
+    <string name="engine_done_tested">%1$s は問題ありません</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">%1$d 件のエントリを確認しました</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s を復元しました</string>
+    <string name="engine_done_no_space">%1$s の空き容量が足りません</string>
+    <string name="engine_done_no_space_text">何も変更されていません。空き容量を確保してから続行してください。</string>
+    <string name="engine_done_failed">%1$s を展開できませんでした</string>
+    <string name="engine_done_paused">%1$s は一時停止中です</string>
+    <string name="engine_done_paused_text">進行状況は保存されています。再起動後でもいつでも続行できます。</string>
+    <string name="engine_prompt_title">Hatch が確認を求めています</string>
+    <string name="engine_prompt_password">%1$s にはパスワードが必要です。</string>
+    <string name="engine_prompt_replace">%1$s の一部のファイルはすでにフォルダ内にあります。処理方法を選んでください。</string>
+    <string name="engine_system_paused">Android により展開が一時停止されました</string>
+    <string name="engine_system_paused_text">Android では、アプリが 1 日にバックグラウンドで動作できる時間が制限されています。進行状況は保存されています。Hatch を開いて続行してください。</string>
+</resources>

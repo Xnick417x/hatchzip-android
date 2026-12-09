@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip-এর উপর ভিত্তি করে তৈরি</string>
+    <string name="home_action_search">খুঁজুন</string>
+    <string name="home_action_settings">সেটিংস</string>
+    <string name="home_cancel">বাতিল করুন</string>
+    <string name="home_open">খুলুন</string>
+    <string name="home_not_found">পাওয়া যায়নি</string>
+    <string name="home_path_missing">%1$s আর সেখানে নেই। এটি সরানো হলে তালিকা থেকে সরিয়ে দিন।</string>
+    <string name="home_engine_title">এক্সট্র্যাকশন উপলভ্য নয়</string>
+    <string name="home_engine_body">HatchZip ইঞ্জিন এই ডিভাইসে লোড করা যায়নি, তাই আর্কাইভ খোলা, এক্সট্র্যাক্ট বা রিস্টোর করা যাচ্ছে না। ফাইল ব্রাউজ ও ম্যানেজ করা এখনও কাজ করে। Play Store থেকে অ্যাপটি আবার ইনস্টল করলে সাধারণত এটি ঠিক হয়ে যায়।</string>
+    <string name="home_engine_detail">বিবরণ: %1$s</string>
+    <string name="home_error_title">হোম লোড করা যায়নি</string>
+    <string name="home_error_body">আপনার বুকমার্ক ও সাম্প্রতিক আইটেম পড়ার সময় কিছু ভুল হয়েছে।</string>
+    <string name="home_retry">আবার চেষ্টা করুন</string>
+    <string name="home_active_open">টাস্ক খুলুন</string>
+    <string name="home_task_queued">শুরুর অপেক্ষায়</string>
+    <string name="home_task_checking">আর্কাইভ পরীক্ষা করা হচ্ছে</string>
+    <string name="home_task_verifying">ফাইল যাচাই করা হচ্ছে</string>
+    <string name="home_task_extracting">এক্সট্র্যাক্ট হচ্ছে</string>
+    <string name="home_task_testing">পরীক্ষা চলছে</string>
+    <string name="home_task_restoring">আর্কাইভ রিস্টোর হচ্ছে</string>
+    <string name="home_task_pausing">বিরতি নেওয়া হচ্ছে</string>
+    <string name="home_op_queued">শুরুর অপেক্ষায়</string>
+    <string name="home_op_waiting">আপনার উত্তরের অপেক্ষায়</string>
+    <string name="home_op_running">কাজ চলছে</string>
+    <string name="home_op_empty_trash">ট্র্যাশ খালি করা হচ্ছে</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%dটি আইটেম কপি করা হচ্ছে</item>
+        <item quantity="other">%dটি আইটেম কপি করা হচ্ছে</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%dটি আইটেম মুভ করা হচ্ছে</item>
+        <item quantity="other">%dটি আইটেম মুভ করা হচ্ছে</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%dটি আইটেম মোছা হচ্ছে</item>
+        <item quantity="other">%dটি আইটেম মোছা হচ্ছে</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%dটি আইটেম ট্র্যাশে সরানো হচ্ছে</item>
+        <item quantity="other">%dটি আইটেম ট্র্যাশে সরানো হচ্ছে</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">ট্র্যাশ থেকে %dটি আইটেম রিস্টোর করা হচ্ছে</item>
+        <item quantity="other">ট্র্যাশ থেকে %dটি আইটেম রিস্টোর করা হচ্ছে</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%dটি আইটেম কম্প্রেস করা হচ্ছে</item>
+        <item quantity="other">%dটি আইটেম কম্প্রেস করা হচ্ছে</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">আরও %dটি</item>
+        <item quantity="other">আরও %dটি</item>
+    </plurals>
+    <string name="home_section_continue">এক্সট্র্যাক্ট চালিয়ে যান</string>
+    <string name="home_continue_paused">বিরতিতে</string>
+    <string name="home_continue_interrupted">অ্যাপ বন্ধ হওয়ায় থেমে গেছে</string>
+    <string name="home_continue_no_space">বিরতিতে, যথেষ্ট খালি জায়গা নেই</string>
+    <string name="home_continue_failed">ত্রুটির কারণে থেমে গেছে</string>
+    <string name="home_continue_output">%1$s-এ</string>
+    <string name="home_continue_progress">%2$s-এর মধ্যে %1$s এক্সট্র্যাক্ট হয়েছে</string>
+    <string name="home_continue_total">%1$s এক্সট্র্যাক্ট করা বাকি</string>
+    <string name="home_continue_action">চালিয়ে যান</string>
+    <string name="home_restore_action">রিস্টোর করুন</string>
+    <string name="home_restore_title">%1$s রিস্টোর করবেন?</string>
+    <string name="home_restore_body">এটি অর্ধেক এক্সট্র্যাক্ট হওয়া আর্কাইভকে আবার সাধারণ আর্কাইভ করে দেয়, যা যেকোনো টুল খুলতে পারে। যে ফাইলগুলি ইতিমধ্যে এক্সট্র্যাক্ট হয়েছে সেগুলি যেখানে আছে সেখানেই থাকবে।</string>
+    <string name="home_restore_started">%1$s রিস্টোর হচ্ছে</string>
+    <string name="home_restore_not_started">রিস্টোর শুরু করা যায়নি। টাস্ক থেকে আবার চেষ্টা করুন।</string>
+    <string name="home_view_tasks">দেখুন</string>
+    <string name="home_half_extracted">%1$s-এ অর্ধেক এক্সট্র্যাক্ট হয়েছে</string>
+    <string name="home_section_storage">স্টোরেজ</string>
+    <string name="home_storage_free">%1$s ব্যবহৃত · %2$s খালি</string>
+    <string name="home_storage_unknown">সাইজ অজানা</string>
+    <string name="home_storage_read_only">শুধু পড়ার জন্য</string>
+    <string name="home_storage_loading">স্টোরেজ খোঁজা হচ্ছে</string>
+    <string name="home_volume_system">সিস্টেম</string>
+    <string name="home_section_app_storage">অ্যাপ স্টোরেজ</string>
+    <string name="home_app_storage_add">যোগ করুন</string>
+    <string name="home_app_storage_usage">এই ফোনে %1$s · স্টোরেজের %2$s</string>
+    <string name="home_app_storage_used_only">%1$s ব্যবহৃত</string>
+    <string name="home_app_storage_calculating_progress">হিসাব করা হচ্ছে… এখন পর্যন্ত %1$s</string>
+    <string name="home_app_storage_calculating">সাইজ হিসাব করা হচ্ছে…</string>
+    <string name="home_app_storage_empty">Termux, এমুলেটর বা অন্যান্য অ্যাপের অ্যাক্সেস দিতে যোগ করুন-এ ট্যাপ করুন।</string>
+    <string name="home_app_storage_remove">অ্যাক্সেস সরান</string>
+    <string name="home_app_storage_menu">%1$s-এর জন্য আরও বিকল্প</string>
+    <string name="home_network_refresh_space">জায়গার তথ্য রিফ্রেশ করুন</string>
+    <string name="home_network_remove">সার্ভার সরান</string>
+    <string name="home_section_quick">কুইক অ্যাক্সেস</string>
+    <string name="home_folder_downloads">ডাউনলোড</string>
+    <string name="home_folder_camera">ক্যামেরা</string>
+    <string name="home_folder_pictures">ছবি</string>
+    <string name="home_folder_documents">ডকুমেন্ট</string>
+    <string name="home_folder_music">সংগীত</string>
+    <string name="home_folder_movies">সিনেমা</string>
+    <string name="home_trash">ট্র্যাশ</string>
+    <string name="home_trash_empty">খালি</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%dটি আইটেম</item>
+        <item quantity="other">%dটি আইটেম</item>
+    </plurals>
+    <string name="home_system">সিস্টেম</string>
+    <string name="home_system_read_only">শুধু পড়ার জন্য</string>
+    <string name="home_section_bookmarks">বুকমার্ক</string>
+    <string name="home_bookmarks_empty_title">এখনও কোনো বুকমার্ক নেই</string>
+    <string name="home_bookmarks_empty_body">কোনো ফোল্ডার এখানে রাখতে ফাইল ব্রাউজার থেকে সেটি বুকমার্ক করুন।</string>
+    <string name="home_bookmark_menu">%1$s-এর জন্য আরও বিকল্প</string>
+    <string name="home_bookmark_rename">নাম পরিবর্তন করুন</string>
+    <string name="home_bookmark_move_up">উপরে সরান</string>
+    <string name="home_bookmark_move_down">নিচে সরান</string>
+    <string name="home_bookmark_remove">সরান</string>
+    <string name="home_bookmark_remove_named">বুকমার্ক %1$s সরান</string>
+    <string name="home_rename_title">বুকমার্কের নাম পরিবর্তন করুন</string>
+    <string name="home_rename_label">নাম</string>
+    <string name="home_rename_confirm">নাম পরিবর্তন করুন</string>
+    <string name="home_rename_blank">একটি নাম লিখুন</string>
+    <string name="home_section_recent">সাম্প্রতিক</string>
+    <string name="home_recent_clear">মুছুন</string>
+    <string name="home_recent_clear_title">সাম্প্রতিক আইটেম মুছবেন?</string>
+    <string name="home_recent_clear_body">এটি সাম্প্রতিক ফাইল, আর্কাইভ ও ফোল্ডারের তালিকা খালি করে। ফাইলগুলি যেখানে আছে সেখানেই থাকবে।</string>
+    <string name="home_recent_empty_title">এখনও কিছু সাম্প্রতিক নেই</string>
+    <string name="home_recent_empty_body">আপনার খোলা বা ডাউনলোড করা ফাইল, নতুন ছবি ও স্ক্রিনশট এবং আপনার খোলা বা তৈরি করা আর্কাইভ এখানে দেখা যায়।</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s-এর জন্য আরও বিকল্প</string>
+    <string name="home_recent_remove">সাম্প্রতিক থেকে সরান</string>
+    <string name="home_go_to_location">লোকেশনে যান</string>
+    <string name="home_recent_remove_named">সাম্প্রতিক থেকে %1$s সরান</string>
+    <string name="home_recent_show_less">কম দেখান</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">আরও %dটি দেখান</item>
+        <item quantity="other">আরও %dটি দেখান</item>
+    </plurals>
+    <string name="home_save_failed">পরিবর্তনটি সেভ করা যায়নি। আপনার ফোনের স্টোরেজ ভরে গিয়ে থাকতে পারে।</string>
+    <string name="home_access_not_kept">Android ওই ফোল্ডারের অ্যাক্সেস ধরে রাখেনি। আবার যোগ করার চেষ্টা করুন।</string>
+</resources>

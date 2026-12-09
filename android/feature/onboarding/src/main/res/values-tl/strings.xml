@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Bumalik</string>
+    <string name="onboarding_next">Susunod</string>
+    <string name="onboarding_skip">Laktawan</string>
+    <string name="onboarding_start">Simulan</string>
+    <string name="onboarding_page_position">Pahina %1$d sa %2$d</string>
+    <string name="onboarding_welcome_title">Maligayang pagdating sa Hatch</string>
+    <string name="onboarding_welcome_body">Ang Hatch ay file manager para sa Android na binuo sa HatchZip engine. Lumiliit ang mga archive habang napipisa ang iyong mga file, kaya espasyo lang para sa output ang kailangan mo.</string>
+    <string name="onboarding_welcome_formats">Gumagana sa</string>
+    <string name="onboarding_format_split">Mga hinating archive</string>
+    <string name="onboarding_engine_missing_title">Hindi available ang extraction</string>
+    <string name="onboarding_engine_missing_body">Hindi na-load ang extraction engine sa device na ito. Maaari mo pa ring i-browse at pamahalaan ang iyong mga file. Kadalasang naaayos ito sa muling pag-install ng Hatch mula sa Google Play.</string>
+    <string name="onboarding_how_title">Paano ito gumagana</string>
+    <string name="onboarding_how_body">Kinukuha ng Hatch ang mga file mula sa dulo ng archive at ibinabalik ang espasyo habang nagpapatuloy. Lumiliit ang archive habang lumalabas ang iyong mga file.</string>
+    <string name="onboarding_how_illustration">Lumiliit ang bar ng archive habang lumalaki ang bar ng mga na-extract na file</string>
+    <string name="onboarding_how_archive">Archive</string>
+    <string name="onboarding_how_output">Iyong mga file</string>
+    <string name="onboarding_how_check">Sinusuri nito ang libreng espasyo bago magsimula, at magsisimula lang kapag kasya ang lahat.</string>
+    <string name="onboarding_how_margin">Palagi itong nag-iiwan ng safety margin ng libreng espasyo sa iyong device.</string>
+    <string name="onboarding_how_pause">Maaari mo itong i-pause, o maaari itong maputol anumang oras. Magpapatuloy ito kung saan ito huminto.</string>
+    <string name="onboarding_how_keep">Mas gusto mong panatilihin ang archive? Maaari mong piliing panatilihin ito at mag-extract nang normal.</string>
+    <string name="onboarding_storage_title">Access sa iyong mga file</string>
+    <string name="onboarding_storage_body">Para mag-extract nang in place, binabago ng Hatch mismo ang archive file habang nag-e-extract. Pinapayagan lang ito ng Android sa pamamagitan ng access sa lahat ng file.</string>
+    <string name="onboarding_storage_private">Walang ads, analytics o telemetry ang Hatch. Ginagamit lang ang network access para sa mga FTP/SFTP server na iko-configure mo.</string>
+    <string name="onboarding_storage_allow">Payagan</string>
+    <string name="onboarding_storage_not_now">Hindi pa ngayon</string>
+    <string name="onboarding_storage_granted">Naka-on ang access sa lahat ng file</string>
+    <string name="onboarding_storage_deferred_title">Maaari mo itong payagan mamaya</string>
+    <string name="onboarding_storage_deferred_body">Hanggang noon, limitado ang pag-browse at naka-off ang in-place extraction. Maaari mong payagan ang access anumang oras mula sa app.</string>
+    <string name="onboarding_notifications_title">Manatiling updated</string>
+    <string name="onboarding_notifications_body">Maaaring matagalan ang malalaking archive. Ipinapakita ng Hatch ang progreso sa isang notification at sinasabi kapag tapos na ang extraction, para makagamit ka ng ibang app habang naghihintay.</string>
+    <string name="onboarding_notifications_allow">Payagan ang mga notification</string>
+    <string name="onboarding_notifications_granted">Naka-on ang mga notification</string>
+    <string name="onboarding_notifications_blocked">Naka-off ang mga notification para sa Hatch. Maaari mo itong i-on sa mga setting ng system.</string>
+    <string name="onboarding_notifications_settings">Buksan ang mga setting</string>
+    <string name="onboarding_notifications_optional">Opsyonal ito. Pareho lang ang takbo ng mga extraction kahit wala ito.</string>
+    <string name="onboarding_ready_title">Handa na ang lahat</string>
+    <string name="onboarding_ready_body">Magbukas ng archive mula sa iyong mga file para makita ang laman nito, o i-extract ito nang in place.</string>
+    <string name="onboarding_ready_storage_on">Naka-on ang access sa lahat ng file</string>
+    <string name="onboarding_ready_storage_off">Naka-off ang access sa lahat ng file, kaya naka-off muna ang in-place extraction</string>
+    <string name="onboarding_ready_notifications_on">Naka-on ang mga notification</string>
+    <string name="onboarding_ready_notifications_off">Naka-off ang mga notification</string>
+    <string name="onboarding_ready_engine_on">Handa na ang extraction engine</string>
+    <string name="onboarding_ready_engine_off">Hindi available ang extraction engine sa device na ito</string>
+</resources>

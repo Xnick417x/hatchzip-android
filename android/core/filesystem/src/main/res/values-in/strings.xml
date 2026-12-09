@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Menyalin dan memindahkan file</string>
+    <string name="files_ftp_channel">Server FTP Wi-Fi</string>
+    <string name="files_ftp_notif_title">Server FTP berjalan</string>
+    <string name="files_ftp_notif_running">Membagikan file melalui Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Hentikan</string>
+    <string name="files_ftp_notif_waiting">Menunggu Wi-Fi atau hotspot</string>
+    <string name="files_op_starting">Memulai</string>
+    <string name="files_op_waiting">Menunggu pilihan Anda di Hatch</string>
+    <string name="files_op_cancel">Batal</string>
+    <string name="files_op_emptying">Mengosongkan sampah</string>
+    <string name="files_op_compressing">Mengompres ke %1$s</string>
+    <string name="files_op_extracting">Mengekstrak %1$s</string>
+    <string name="files_op_finished">Selesai: %1$s</string>
+    <string name="files_op_failed">Ada masalah dengan: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="other">%1$d lagi berjalan</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="other">%1$d lagi mengantre</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="other">Menyalin %1$d item</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="other">Memindahkan %1$d item</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="other">Menghapus %1$d item</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="other">Memindahkan %1$d item ke sampah</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="other">Memulihkan %1$d item</item>
+    </plurals>
+</resources>

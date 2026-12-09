@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">వెనుకకు</string>
+    <string name="onboarding_next">తదుపరి</string>
+    <string name="onboarding_skip">దాటవేయండి</string>
+    <string name="onboarding_start">ప్రారంభించండి</string>
+    <string name="onboarding_page_position">పేజీ %1$d / %2$d</string>
+    <string name="onboarding_welcome_title">Hatchకు స్వాగతం</string>
+    <string name="onboarding_welcome_body">Hatch అనేది HatchZip ఇంజిన్‌పై రూపొందించిన Android ఫైల్ మేనేజర్. ఫైళ్లు బయటికి వస్తున్న కొద్దీ ఆర్కైవ్‌లు అక్కడికక్కడే చిన్నవవుతాయి, కాబట్టి మీకు అవుట్‌పుట్‌కు మాత్రమే స్థలం కావాలి.</string>
+    <string name="onboarding_welcome_formats">వీటితో పనిచేస్తుంది</string>
+    <string name="onboarding_format_split">స్ప్లిట్ ఆర్కైవ్‌లు</string>
+    <string name="onboarding_engine_missing_title">ఎక్స్‌ట్రాక్షన్ అందుబాటులో లేదు</string>
+    <string name="onboarding_engine_missing_body">ఎక్స్‌ట్రాక్షన్ ఇంజిన్‌ను ఈ పరికరంలో లోడ్ చేయలేకపోయింది. మీరు ఇప్పటికీ మీ ఫైళ్లను బ్రౌజ్ చేయవచ్చు, నిర్వహించవచ్చు. Google Play నుండి Hatchను మళ్లీ ఇన్‌స్టాల్ చేస్తే సాధారణంగా ఇది సరవుతుంది.</string>
+    <string name="onboarding_how_title">ఇది ఎలా పనిచేస్తుంది</string>
+    <string name="onboarding_how_body">Hatch ఆర్కైవ్ చివరి నుండి ఫైళ్లను తీస్తూ, వెళ్తున్న కొద్దీ స్థలాన్ని తిరిగి ఇస్తుంది. మీ ఫైళ్లు కనిపిస్తున్న కొద్దీ ఆర్కైవ్ చిన్నదవుతుంది.</string>
+    <string name="onboarding_how_illustration">ఆర్కైవ్ బార్ చిన్నదవుతుంది, ఎక్స్‌ట్రాక్ట్ చేసిన ఫైళ్ల బార్ పెరుగుతుంది</string>
+    <string name="onboarding_how_archive">ఆర్కైవ్</string>
+    <string name="onboarding_how_output">మీ ఫైళ్లు</string>
+    <string name="onboarding_how_check">ఇది ప్రారంభించే ముందు ఖాళీ స్థలాన్ని తనిఖీ చేస్తుంది, అన్నీ సరిపోయినప్పుడే ప్రారంభిస్తుంది.</string>
+    <string name="onboarding_how_margin">ఇది మీ పరికరంలో ఎల్లప్పుడూ భద్రత కోసం కొంత ఖాళీ స్థలాన్ని ఉంచుతుంది.</string>
+    <string name="onboarding_how_pause">మీరు దీన్ని పాజ్ చేయవచ్చు, లేదా ఇది ఎప్పుడైనా అంతరాయం కావచ్చు. ఆగిన చోటు నుండే కొనసాగుతుంది.</string>
+    <string name="onboarding_how_keep">ఆర్కైవ్‌ను ఉంచుకోవాలనుకుంటున్నారా? మీరు ఎప్పుడైనా దాన్ని ఉంచి, సాధారణంగా ఎక్స్‌ట్రాక్ట్ చేయడాన్ని ఎంచుకోవచ్చు.</string>
+    <string name="onboarding_storage_title">మీ ఫైళ్లకు యాక్సెస్</string>
+    <string name="onboarding_storage_body">అక్కడికక్కడే ఎక్స్‌ట్రాక్ట్ చేయడానికి, Hatch ఎక్స్‌ట్రాక్ట్ చేస్తున్నప్పుడు ఆర్కైవ్ ఫైల్‌నే మారుస్తుంది. Androidలో అన్ని ఫైళ్ల యాక్సెస్ ఉంటేనే ఇది సాధ్యం.</string>
+    <string name="onboarding_storage_private">Hatchలో ప్రకటనలు, అనలిటిక్స్ లేదా టెలిమెట్రీ లేవు. మీరు కాన్ఫిగర్ చేసే FTP/SFTP సర్వర్‌ల కోసం మాత్రమే నెట్‌వర్క్ యాక్సెస్ వాడబడుతుంది.</string>
+    <string name="onboarding_storage_allow">అనుమతించండి</string>
+    <string name="onboarding_storage_not_now">ఇప్పుడు కాదు</string>
+    <string name="onboarding_storage_granted">అన్ని ఫైళ్ల యాక్సెస్ ఆన్‌లో ఉంది</string>
+    <string name="onboarding_storage_deferred_title">మీరు దీన్ని తర్వాత అనుమతించవచ్చు</string>
+    <string name="onboarding_storage_deferred_body">అప్పటి వరకు బ్రౌజింగ్ పరిమితం, అక్కడికక్కడే ఎక్స్‌ట్రాక్షన్ ఆఫ్‌లో ఉంటుంది. మీరు యాప్ నుండి ఎప్పుడైనా యాక్సెస్‌ను అనుమతించవచ్చు.</string>
+    <string name="onboarding_notifications_title">సమాచారం పొందుతూ ఉండండి</string>
+    <string name="onboarding_notifications_body">పెద్ద ఆర్కైవ్‌లకు కొంత సమయం పట్టవచ్చు. Hatch నోటిఫికేషన్‌లో పురోగతిని చూపిస్తుంది, ఎక్స్‌ట్రాక్షన్ పూర్తయినప్పుడు మీకు చెబుతుంది, కాబట్టి ఈలోగా మీరు ఇతర యాప్‌లను వాడుకోవచ్చు.</string>
+    <string name="onboarding_notifications_allow">నోటిఫికేషన్‌లను అనుమతించండి</string>
+    <string name="onboarding_notifications_granted">నోటిఫికేషన్‌లు ఆన్‌లో ఉన్నాయి</string>
+    <string name="onboarding_notifications_blocked">Hatchకు నోటిఫికేషన్‌లు ఆఫ్ చేయబడ్డాయి. మీరు వాటిని సిస్టమ్ సెట్టింగ్‌లలో ఆన్ చేయవచ్చు.</string>
+    <string name="onboarding_notifications_settings">సెట్టింగ్‌లను తెరవండి</string>
+    <string name="onboarding_notifications_optional">ఇది ఐచ్ఛికం. ఇది లేకపోయినా ఎక్స్‌ట్రాక్షన్‌లు అలాగే నడుస్తాయి.</string>
+    <string name="onboarding_ready_title">మీరు సిద్ధంగా ఉన్నారు</string>
+    <string name="onboarding_ready_body">లోపల ఏముందో చూడటానికి మీ ఫైళ్ల నుండి ఒక ఆర్కైవ్‌ను తెరవండి, లేదా అక్కడికక్కడే ఎక్స్‌ట్రాక్ట్ చేయండి.</string>
+    <string name="onboarding_ready_storage_on">అన్ని ఫైళ్ల యాక్సెస్ ఆన్‌లో ఉంది</string>
+    <string name="onboarding_ready_storage_off">అన్ని ఫైళ్ల యాక్సెస్ ఆఫ్‌లో ఉంది, కాబట్టి ప్రస్తుతానికి అక్కడికక్కడే ఎక్స్‌ట్రాక్షన్ ఆఫ్‌లో ఉంది</string>
+    <string name="onboarding_ready_notifications_on">నోటిఫికేషన్‌లు ఆన్‌లో ఉన్నాయి</string>
+    <string name="onboarding_ready_notifications_off">నోటిఫికేషన్‌లు ఆఫ్‌లో ఉన్నాయి</string>
+    <string name="onboarding_ready_engine_on">ఎక్స్‌ట్రాక్షన్ ఇంజిన్ సిద్ధంగా ఉంది</string>
+    <string name="onboarding_ready_engine_off">ఈ పరికరంలో ఎక్స్‌ట్రాక్షన్ ఇంజిన్ అందుబాటులో లేదు</string>
+</resources>

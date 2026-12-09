@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">ఫైళ్లను కాపీ చేయడం మరియు తరలించడం</string>
+    <string name="files_ftp_channel">Wi-Fi FTP సర్వర్</string>
+    <string name="files_ftp_notif_title">FTP సర్వర్ నడుస్తోంది</string>
+    <string name="files_ftp_notif_running">Wi-Fi ద్వారా ఫైళ్లను షేర్ చేస్తోంది</string>
+    <string name="files_ftp_notif_stop">ఆపండి</string>
+    <string name="files_ftp_notif_waiting">Wi-Fi లేదా హాట్‌స్పాట్ కోసం వేచి ఉంది</string>
+    <string name="files_op_starting">ప్రారంభమవుతోంది</string>
+    <string name="files_op_waiting">Hatchలో మీ ఎంపిక కోసం వేచి ఉంది</string>
+    <string name="files_op_cancel">రద్దు చేయండి</string>
+    <string name="files_op_emptying">ట్రాష్‌ను ఖాళీ చేస్తోంది</string>
+    <string name="files_op_compressing">%1$sకు కంప్రెస్ చేస్తోంది</string>
+    <string name="files_op_extracting">%1$s ఎక్స్‌ట్రాక్ట్ అవుతోంది</string>
+    <string name="files_op_finished">పూర్తయింది: %1$s</string>
+    <string name="files_op_failed">సమస్య వచ్చింది: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">మరో %1$d నడుస్తోంది</item>
+        <item quantity="other">మరో %1$d నడుస్తోంది</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">మరో %1$d క్యూలో ఉంది</item>
+        <item quantity="other">మరో %1$d క్యూలో ఉంది</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$d అంశాన్ని కాపీ చేస్తోంది</item>
+        <item quantity="other">%1$d అంశాలను కాపీ చేస్తోంది</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$d అంశాన్ని తరలిస్తోంది</item>
+        <item quantity="other">%1$d అంశాలను తరలిస్తోంది</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$d అంశాన్ని తొలగిస్తోంది</item>
+        <item quantity="other">%1$d అంశాలను తొలగిస్తోంది</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$d అంశాన్ని ట్రాష్‌కు తరలిస్తోంది</item>
+        <item quantity="other">%1$d అంశాలను ట్రాష్‌కు తరలిస్తోంది</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$d అంశాన్ని రీస్టోర్ చేస్తోంది</item>
+        <item quantity="other">%1$d అంశాలను రీస్టోర్ చేస్తోంది</item>
+    </plurals>
+</resources>

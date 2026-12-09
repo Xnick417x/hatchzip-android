@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">الرئيسية</string>
+    <string name="app_nav_files">الملفات</string>
+    <string name="app_nav_network">الشبكة</string>
+    <string name="app_nav_tasks">المهام</string>
+    <string name="app_shortcut_downloads">التنزيلات</string>
+    <string name="app_shortcut_tasks">المهام</string>
+    <string name="app_open_failed">تعذّر فتح هذا الملف.</string>
+    <string name="app_open_copying">جارٍ نسخ الأرشيف إلى التنزيلات لأنه تمت مشاركته بدون مسار يمكن لـ Hatch الاستخراج فيه مباشرةً.</string>
+    <string name="app_open_copied">تم حفظ نسخة في %1$s.</string>
+    <string name="app_open_folder_failed">تعذّر فتح هذا المجلد.</string>
+    <string name="app_default_hint_title">الفتح باستخدام Hatch دائمًا</string>
+    <string name="app_default_hint_body">في المرة القادمة التي يسألك فيها Android عن التطبيق الذي تريد فتح أرشيف أو مجلد به، اختر Hatch ثم انقر على \"دائمًا\".\n\nإذا كان تطبيق آخر يفتحها دون أن يسأل، فافتح معلومات ذلك التطبيق في الإعدادات، ثم انتقل إلى \"الفتح بشكل افتراضي\"، وامسح إعداداته الافتراضية.</string>
+    <string name="app_default_hint_ok">حسنًا</string>
+    <string name="app_engine_missing">تعذّر تحميل محرك الاستخراج: %1$s</string>
+    <string name="pdf_viewer_label">عارض PDF من Hatch</string>
+    <string name="pdf_page_of">الصفحة %1$d من %2$d</string>
+    <string name="pdf_go_to_page">الانتقال إلى صفحة</string>
+    <string name="pdf_page_range">الصفحة (من 1 إلى %1$d)</string>
+    <string name="pdf_go">انتقال</string>
+    <string name="pdf_cancel">إلغاء</string>
+    <string name="pdf_night">الوضع الليلي</string>
+    <string name="pdf_day">الوضع النهاري</string>
+    <string name="pdf_share">مشاركة</string>
+    <string name="pdf_close">إغلاق</string>
+    <string name="pdf_cannot_open">يتعذّر فتح ملف PDF هذا.</string>
+    <string name="pdf_protected">ملف PDF هذا محمي بكلمة مرور. افتحه في تطبيق PDF آخر.</string>
+    <string name="pdf_damaged">يبدو أن ملف PDF هذا تالف ولا يمكن عرضه.</string>
+    <string name="pdf_print">طباعة</string>
+    <string name="pdf_password_needed">ملف PDF هذا مقفل بكلمة مرور.</string>
+    <string name="pdf_password">كلمة المرور</string>
+    <string name="pdf_password_wrong">لم تفتح كلمة المرور هذه الملف.</string>
+    <string name="pdf_open">فتح</string>
+    <string name="media_viewer_label">عارض الصور والفيديو من Hatch</string>
+    <string name="text_viewer_label">عارض النصوص من Hatch</string>
+    <string name="audio_player_label">مشغّل الصوت من Hatch</string>
+    <string name="quick_extract_label">استخراج إلى ./&lt;اسم الأرشيف&gt;/</string>
+    <string name="quick_extract_started">جارٍ الاستخراج إلى %1$s. يظهر التقدّم في الإشعار.</string>
+    <string name="quick_extract_engine_missing">محرك الاستخراج في Hatch غير متوفر على هذا الجهاز.</string>
+    <string name="quick_extract_needs_access">يحتاج Hatch إلى إذن الوصول إلى جميع الملفات للاستخراج. جارٍ فتح Hatch لإعداده.</string>
+</resources>

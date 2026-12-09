@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">এক্সট্র্যাকশনের অগ্রগতি</string>
+    <string name="engine_channel_progress_description">Hatch কোনো আর্কাইভ এক্সট্র্যাক্ট, পরীক্ষা বা রিস্টোর করার সময় এটি দেখায়।</string>
+    <string name="engine_channel_results">সম্পন্ন টাস্ক</string>
+    <string name="engine_channel_results_description">এক্সট্র্যাকশন কখন শেষ হয়, বিরতি নেয় বা মনোযোগ দরকার তা জানায়।</string>
+    <string name="engine_notification_starting">শুরু হচ্ছে</string>
+    <string name="engine_notification_extracting">%1$s এক্সট্র্যাক্ট হচ্ছে</string>
+    <string name="engine_notification_testing">%1$s পরীক্ষা করা হচ্ছে</string>
+    <string name="engine_notification_restoring">%1$s রিস্টোর হচ্ছে</string>
+    <string name="engine_phase_queued">আগের টাস্কের জন্য অপেক্ষা করা হচ্ছে</string>
+    <string name="engine_phase_checking">ডিস্কের জায়গা পরীক্ষা করা হচ্ছে</string>
+    <string name="engine_phase_reading">আর্কাইভ পড়া হচ্ছে, %1$d%%</string>
+    <string name="engine_phase_verifying">এক্সট্র্যাক্ট করার আগে প্রতিটি ফাইল পরীক্ষা করা হচ্ছে</string>
+    <string name="engine_phase_pausing">বর্তমান ফাইলগুলির পর বিরতি নেওয়া হচ্ছে</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">আরও %1$dটি চলছে</item>
+        <item quantity="other">আরও %1$dটি চলছে</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">আরও %1$dটি সারিতে আছে</item>
+        <item quantity="other">আরও %1$dটি সারিতে আছে</item>
+    </plurals>
+    <string name="engine_action_pause">বিরতি</string>
+    <string name="engine_action_continue">চালিয়ে যান</string>
+    <string name="engine_done_extracted">%1$s এক্সট্র্যাক্ট হয়েছে</string>
+    <string name="engine_done_tested">%1$s অক্ষত আছে</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$dটি এন্ট্রি পরীক্ষা করা হয়েছে</item>
+        <item quantity="other">%1$dটি এন্ট্রি পরীক্ষা করা হয়েছে</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s রিস্টোর হয়েছে</string>
+    <string name="engine_done_no_space">%1$s-এর জন্য যথেষ্ট জায়গা নেই</string>
+    <string name="engine_done_no_space_text">কিছুই বদলানো হয়নি। কিছু জায়গা খালি করুন, তারপর চালিয়ে যান।</string>
+    <string name="engine_done_failed">%1$s এক্সট্র্যাক্ট করা যায়নি</string>
+    <string name="engine_done_paused">%1$s বিরতিতে আছে</string>
+    <string name="engine_done_paused_text">অগ্রগতি সংরক্ষিত আছে। রিস্টার্টের পরেও যেকোনো সময় চালিয়ে যেতে পারবেন।</string>
+    <string name="engine_prompt_title">Hatch-এর আপনার উত্তর দরকার</string>
+    <string name="engine_prompt_password">%1$s-এর পাসওয়ার্ড দরকার।</string>
+    <string name="engine_prompt_replace">%1$s-এর কিছু ফাইল ইতিমধ্যে ফোল্ডারে আছে। সেগুলির কী করবেন তা বেছে নিন।</string>
+    <string name="engine_system_paused">Android এক্সট্র্যাকশন থামিয়ে দিয়েছে</string>
+    <string name="engine_system_paused_text">Android প্রতিদিন অ্যাপগুলি ব্যাকগ্রাউন্ডে কতক্ষণ কাজ করতে পারবে তা সীমিত করে। অগ্রগতি সংরক্ষিত আছে; চালিয়ে যেতে Hatch খুলুন।</string>
+</resources>

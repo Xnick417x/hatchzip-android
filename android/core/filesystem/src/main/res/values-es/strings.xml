@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Copia y traslado de archivos</string>
+    <string name="files_ftp_channel">Servidor FTP por Wi-Fi</string>
+    <string name="files_ftp_notif_title">Servidor FTP en ejecución</string>
+    <string name="files_ftp_notif_running">Compartiendo archivos por Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Detener</string>
+    <string name="files_ftp_notif_waiting">Esperando Wi-Fi o punto de acceso</string>
+    <string name="files_op_starting">Iniciando</string>
+    <string name="files_op_waiting">Esperando tu elección en Hatch</string>
+    <string name="files_op_cancel">Cancelar</string>
+    <string name="files_op_emptying">Vaciando la papelera</string>
+    <string name="files_op_compressing">Comprimiendo en %1$s</string>
+    <string name="files_op_extracting">Extrayendo %1$s</string>
+    <string name="files_op_finished">Finalizado: %1$s</string>
+    <string name="files_op_failed">Problema con: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d más en curso</item>
+        <item quantity="many">%1$d más en curso</item>
+        <item quantity="other">%1$d más en curso</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d más en cola</item>
+        <item quantity="many">%1$d más en cola</item>
+        <item quantity="other">%1$d más en cola</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Copiando %1$d elemento</item>
+        <item quantity="many">Copiando %1$d elementos</item>
+        <item quantity="other">Copiando %1$d elementos</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Moviendo %1$d elemento</item>
+        <item quantity="many">Moviendo %1$d elementos</item>
+        <item quantity="other">Moviendo %1$d elementos</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Eliminando %1$d elemento</item>
+        <item quantity="many">Eliminando %1$d elementos</item>
+        <item quantity="other">Eliminando %1$d elementos</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Moviendo %1$d elemento a la papelera</item>
+        <item quantity="many">Moviendo %1$d elementos a la papelera</item>
+        <item quantity="other">Moviendo %1$d elementos a la papelera</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Restaurando %1$d elemento</item>
+        <item quantity="many">Restaurando %1$d elementos</item>
+        <item quantity="other">Restaurando %1$d elementos</item>
+    </plurals>
+</resources>

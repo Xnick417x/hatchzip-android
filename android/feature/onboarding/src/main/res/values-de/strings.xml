@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Zurück</string>
+    <string name="onboarding_next">Weiter</string>
+    <string name="onboarding_skip">Überspringen</string>
+    <string name="onboarding_start">Los geht\'s</string>
+    <string name="onboarding_page_position">Seite %1$d von %2$d</string>
+    <string name="onboarding_welcome_title">Willkommen bei Hatch</string>
+    <string name="onboarding_welcome_body">Hatch ist ein Android-Dateimanager auf Basis der HatchZip-Engine. Archive werden an Ort und Stelle kleiner, während deine Dateien entpackt werden, sodass du nur Platz für das Ergebnis brauchst.</string>
+    <string name="onboarding_welcome_formats">Funktioniert mit</string>
+    <string name="onboarding_format_split">Geteilte Archive</string>
+    <string name="onboarding_engine_missing_title">Entpacken ist nicht verfügbar</string>
+    <string name="onboarding_engine_missing_body">Die Entpack-Engine konnte auf diesem Gerät nicht geladen werden. Du kannst deine Dateien weiterhin durchsuchen und verwalten. Eine Neuinstallation von Hatch aus Google Play behebt das meist.</string>
+    <string name="onboarding_how_title">So funktioniert es</string>
+    <string name="onboarding_how_body">Hatch nimmt die Dateien von hinten aus dem Archiv und gibt den Platz laufend frei. Das Archiv wird kleiner, während deine Dateien entstehen.</string>
+    <string name="onboarding_how_illustration">Der Archivbalken schrumpft, während der Balken der entpackten Dateien wächst</string>
+    <string name="onboarding_how_archive">Archiv</string>
+    <string name="onboarding_how_output">Deine Dateien</string>
+    <string name="onboarding_how_check">Hatch prüft den freien Speicher vor dem Start und beginnt erst, wenn alles hineinpasst.</string>
+    <string name="onboarding_how_margin">Auf deinem Gerät bleibt immer ein Sicherheitsabstand an freiem Speicher erhalten.</string>
+    <string name="onboarding_how_pause">Du kannst es pausieren, oder es kann jederzeit unterbrochen werden. Es macht dort weiter, wo es aufgehört hat.</string>
+    <string name="onboarding_how_keep">Möchtest du das Archiv lieber behalten? Du kannst es jederzeit behalten und ganz normal entpacken.</string>
+    <string name="onboarding_storage_title">Zugriff auf deine Dateien</string>
+    <string name="onboarding_storage_body">Zum Entpacken an Ort und Stelle ändert Hatch die Archivdatei selbst, während es entpackt. Android erlaubt das nur mit dem Zugriff auf alle Dateien.</string>
+    <string name="onboarding_storage_private">Hatch enthält keine Werbung, Analyse- oder Telemetriefunktionen. Der Netzwerkzugriff wird nur für FTP-/SFTP-Server genutzt, die du einrichtest.</string>
+    <string name="onboarding_storage_allow">Zulassen</string>
+    <string name="onboarding_storage_not_now">Nicht jetzt</string>
+    <string name="onboarding_storage_granted">Zugriff auf alle Dateien ist aktiviert</string>
+    <string name="onboarding_storage_deferred_title">Du kannst es später erlauben</string>
+    <string name="onboarding_storage_deferred_body">Bis dahin ist das Durchsuchen eingeschränkt und das Entpacken an Ort und Stelle deaktiviert. Du kannst den Zugriff jederzeit in der App erlauben.</string>
+    <string name="onboarding_notifications_title">Immer informiert</string>
+    <string name="onboarding_notifications_body">Große Archive können etwas dauern. Hatch zeigt den Fortschritt in einer Benachrichtigung und meldet, wenn ein Entpacken abgeschlossen ist, sodass du in der Zwischenzeit andere Apps nutzen kannst.</string>
+    <string name="onboarding_notifications_allow">Benachrichtigungen zulassen</string>
+    <string name="onboarding_notifications_granted">Benachrichtigungen sind aktiviert</string>
+    <string name="onboarding_notifications_blocked">Benachrichtigungen für Hatch sind deaktiviert. Du kannst sie in den Systemeinstellungen aktivieren.</string>
+    <string name="onboarding_notifications_settings">Einstellungen öffnen</string>
+    <string name="onboarding_notifications_optional">Das ist optional. Das Entpacken funktioniert auch ohne.</string>
+    <string name="onboarding_ready_title">Alles bereit</string>
+    <string name="onboarding_ready_body">Öffne ein Archiv aus deinen Dateien, um zu sehen, was darin ist, oder entpacke es an Ort und Stelle.</string>
+    <string name="onboarding_ready_storage_on">Zugriff auf alle Dateien ist aktiviert</string>
+    <string name="onboarding_ready_storage_off">Zugriff auf alle Dateien ist deaktiviert, daher ist das Entpacken an Ort und Stelle vorerst aus</string>
+    <string name="onboarding_ready_notifications_on">Benachrichtigungen sind aktiviert</string>
+    <string name="onboarding_ready_notifications_off">Benachrichtigungen sind deaktiviert</string>
+    <string name="onboarding_ready_engine_on">Entpack-Engine bereit</string>
+    <string name="onboarding_ready_engine_off">Entpack-Engine auf diesem Gerät nicht verfügbar</string>
+</resources>

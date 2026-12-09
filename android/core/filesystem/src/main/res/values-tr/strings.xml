@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Dosyaları kopyalama ve taşıma</string>
+    <string name="files_ftp_channel">Wi-Fi FTP sunucusu</string>
+    <string name="files_ftp_notif_title">FTP sunucusu çalışıyor</string>
+    <string name="files_ftp_notif_running">Dosyalar Wi-Fi üzerinden paylaşılıyor</string>
+    <string name="files_ftp_notif_stop">Durdur</string>
+    <string name="files_ftp_notif_waiting">Wi-Fi veya hotspot bekleniyor</string>
+    <string name="files_op_starting">Başlatılıyor</string>
+    <string name="files_op_waiting">Hatch\'te seçiminiz bekleniyor</string>
+    <string name="files_op_cancel">İptal</string>
+    <string name="files_op_emptying">Çöp kutusu boşaltılıyor</string>
+    <string name="files_op_compressing">%1$s dosyasına sıkıştırılıyor</string>
+    <string name="files_op_extracting">%1$s çıkarılıyor</string>
+    <string name="files_op_finished">Bitti: %1$s</string>
+    <string name="files_op_failed">Sorun var: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d görev daha çalışıyor</item>
+        <item quantity="other">%1$d görev daha çalışıyor</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d görev daha sırada</item>
+        <item quantity="other">%1$d görev daha sırada</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$d öğe kopyalanıyor</item>
+        <item quantity="other">%1$d öğe kopyalanıyor</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$d öğe taşınıyor</item>
+        <item quantity="other">%1$d öğe taşınıyor</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$d öğe siliniyor</item>
+        <item quantity="other">%1$d öğe siliniyor</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$d öğe çöp kutusuna taşınıyor</item>
+        <item quantity="other">%1$d öğe çöp kutusuna taşınıyor</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$d öğe geri yükleniyor</item>
+        <item quantity="other">%1$d öğe geri yükleniyor</item>
+    </plurals>
+</resources>

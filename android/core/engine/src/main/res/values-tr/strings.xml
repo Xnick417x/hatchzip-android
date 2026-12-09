@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Çıkarma ilerlemesi</string>
+    <string name="engine_channel_progress_description">Hatch bir arşivi çıkarırken, test ederken veya geri yüklerken gösterilir.</string>
+    <string name="engine_channel_results">Biten görevler</string>
+    <string name="engine_channel_results_description">Bir çıkarma bittiğinde, duraklatıldığında veya dikkat gerektirdiğinde bildirir.</string>
+    <string name="engine_notification_starting">Başlatılıyor</string>
+    <string name="engine_notification_extracting">%1$s çıkarılıyor</string>
+    <string name="engine_notification_testing">%1$s test ediliyor</string>
+    <string name="engine_notification_restoring">%1$s geri yükleniyor</string>
+    <string name="engine_phase_queued">Önceki görev bekleniyor</string>
+    <string name="engine_phase_checking">Disk alanı denetleniyor</string>
+    <string name="engine_phase_reading">Arşiv okunuyor, %1$d%%</string>
+    <string name="engine_phase_verifying">Çıkarmadan önce her dosya denetleniyor</string>
+    <string name="engine_phase_pausing">Geçerli dosyalardan sonra duraklatılıyor</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d görev daha çalışıyor</item>
+        <item quantity="other">%1$d görev daha çalışıyor</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d görev daha sırada</item>
+        <item quantity="other">%1$d görev daha sırada</item>
+    </plurals>
+    <string name="engine_action_pause">Duraklat</string>
+    <string name="engine_action_continue">Devam et</string>
+    <string name="engine_done_extracted">%1$s çıkarıldı</string>
+    <string name="engine_done_tested">%1$s sağlam</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d öğe denetlendi</item>
+        <item quantity="other">%1$d öğe denetlendi</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s geri yüklendi</string>
+    <string name="engine_done_no_space">%1$s için yeterli alan yok</string>
+    <string name="engine_done_no_space_text">Hiçbir şey değiştirilmedi. Biraz yer açın, sonra devam edin.</string>
+    <string name="engine_done_failed">%1$s çıkarılamadı</string>
+    <string name="engine_done_paused">%1$s duraklatıldı</string>
+    <string name="engine_done_paused_text">İlerleme kaydedildi. Yeniden başlatma sonrasında bile istediğiniz zaman devam edebilirsiniz.</string>
+    <string name="engine_prompt_title">Hatch\'in yanıtınıza ihtiyacı var</string>
+    <string name="engine_prompt_password">%1$s için parola gerekiyor.</string>
+    <string name="engine_prompt_replace">%1$s içindeki bazı dosyalar klasörde zaten var. Bunlara ne yapılacağını seçin.</string>
+    <string name="engine_system_paused">Çıkarma Android tarafından duraklatıldı</string>
+    <string name="engine_system_paused_text">Android, uygulamaların arka planda günde ne kadar çalışabileceğini sınırlar. İlerleme kaydedildi; devam etmek için Hatch\'i açın.</string>
+</resources>

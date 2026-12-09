@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">基于 HatchZip 构建</string>
+    <string name="home_action_search">搜索</string>
+    <string name="home_action_settings">设置</string>
+    <string name="home_cancel">取消</string>
+    <string name="home_open">打开</string>
+    <string name="home_not_found">未找到</string>
+    <string name="home_path_missing">%1$s 已不在原处。如果它已被移动，请将其从列表中移除。</string>
+    <string name="home_engine_title">无法解压</string>
+    <string name="home_engine_body">无法在此设备上加载 HatchZip 引擎，因此无法打开、解压或还原压缩包。浏览和管理文件仍可正常使用。通常从 Play 商店重新安装应用即可解决。</string>
+    <string name="home_engine_detail">详情：%1$s</string>
+    <string name="home_error_title">无法加载主页</string>
+    <string name="home_error_body">读取你的书签和最近项目时出了问题。</string>
+    <string name="home_retry">重试</string>
+    <string name="home_active_open">打开任务</string>
+    <string name="home_task_queued">等待开始</string>
+    <string name="home_task_checking">正在检查压缩包</string>
+    <string name="home_task_verifying">正在验证文件</string>
+    <string name="home_task_extracting">正在解压</string>
+    <string name="home_task_testing">正在测试</string>
+    <string name="home_task_restoring">正在还原压缩包</string>
+    <string name="home_task_pausing">正在暂停</string>
+    <string name="home_op_queued">等待开始</string>
+    <string name="home_op_waiting">正在等待你的回应</string>
+    <string name="home_op_running">处理中</string>
+    <string name="home_op_empty_trash">正在清空回收站</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">正在复制 %d 个项目</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">正在移动 %d 个项目</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">正在删除 %d 个项目</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">正在将 %d 个项目移到回收站</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">正在从回收站还原 %d 个项目</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">正在压缩 %d 个项目</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">另外 %d 个</item>
+    </plurals>
+    <string name="home_section_continue">继续解压</string>
+    <string name="home_continue_paused">已暂停</string>
+    <string name="home_continue_interrupted">应用关闭时已停止</string>
+    <string name="home_continue_no_space">已暂停，可用空间不足</string>
+    <string name="home_continue_failed">因错误而停止</string>
+    <string name="home_continue_output">目标：%1$s</string>
+    <string name="home_continue_progress">已解压 %1$s，共 %2$s</string>
+    <string name="home_continue_total">待解压 %1$s</string>
+    <string name="home_continue_action">继续</string>
+    <string name="home_restore_action">还原</string>
+    <string name="home_restore_title">要还原 %1$s 吗？</string>
+    <string name="home_restore_body">这会将解压了一半的压缩包变回任何工具都能打开的普通压缩包。已解压的文件会保留在原处。</string>
+    <string name="home_restore_started">正在还原 %1$s</string>
+    <string name="home_restore_not_started">无法开始还原。请在“任务”中重试。</string>
+    <string name="home_view_tasks">查看</string>
+    <string name="home_half_extracted">已解压一半，目标：%1$s</string>
+    <string name="home_section_storage">存储空间</string>
+    <string name="home_storage_free">已用 %1$s · 可用 %2$s</string>
+    <string name="home_storage_unknown">大小未知</string>
+    <string name="home_storage_read_only">只读</string>
+    <string name="home_storage_loading">正在查找存储空间</string>
+    <string name="home_volume_system">系统</string>
+    <string name="home_section_app_storage">应用存储空间</string>
+    <string name="home_app_storage_add">添加</string>
+    <string name="home_app_storage_usage">此手机上 %1$s · 存储空间共 %2$s</string>
+    <string name="home_app_storage_used_only">已用 %1$s</string>
+    <string name="home_app_storage_calculating_progress">正在计算… 目前 %1$s</string>
+    <string name="home_app_storage_calculating">正在计算大小…</string>
+    <string name="home_app_storage_empty">点按“添加”，即可授予对 Termux、模拟器或其他应用的访问权限。</string>
+    <string name="home_app_storage_remove">移除访问权限</string>
+    <string name="home_app_storage_menu">%1$s 的更多选项</string>
+    <string name="home_network_refresh_space">刷新空间</string>
+    <string name="home_network_remove">移除服务器</string>
+    <string name="home_section_quick">快速访问</string>
+    <string name="home_folder_downloads">下载</string>
+    <string name="home_folder_camera">相机</string>
+    <string name="home_folder_pictures">图片</string>
+    <string name="home_folder_documents">文档</string>
+    <string name="home_folder_music">音乐</string>
+    <string name="home_folder_movies">影片</string>
+    <string name="home_trash">回收站</string>
+    <string name="home_trash_empty">清空</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d 个项目</item>
+    </plurals>
+    <string name="home_system">系统</string>
+    <string name="home_system_read_only">只读</string>
+    <string name="home_section_bookmarks">书签</string>
+    <string name="home_bookmarks_empty_title">还没有书签</string>
+    <string name="home_bookmarks_empty_body">在文件浏览器中为文件夹添加书签，即可将其保留在这里。</string>
+    <string name="home_bookmark_menu">%1$s 的更多选项</string>
+    <string name="home_bookmark_rename">重命名</string>
+    <string name="home_bookmark_move_up">上移</string>
+    <string name="home_bookmark_move_down">下移</string>
+    <string name="home_bookmark_remove">移除</string>
+    <string name="home_bookmark_remove_named">移除书签 %1$s</string>
+    <string name="home_rename_title">重命名书签</string>
+    <string name="home_rename_label">名称</string>
+    <string name="home_rename_confirm">重命名</string>
+    <string name="home_rename_blank">请输入名称</string>
+    <string name="home_section_recent">最近</string>
+    <string name="home_recent_clear">清除</string>
+    <string name="home_recent_clear_title">要清除最近项目吗？</string>
+    <string name="home_recent_clear_body">这会清空最近的文件、压缩包和文件夹列表。文件本身会保留在原处。</string>
+    <string name="home_recent_empty_title">暂无最近项目</string>
+    <string name="home_recent_empty_body">你打开或下载的文件、新照片和屏幕截图，以及你打开或创建的压缩包，都会显示在这里。</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s 的更多选项</string>
+    <string name="home_recent_remove">从最近项目中移除</string>
+    <string name="home_go_to_location">转到位置</string>
+    <string name="home_recent_remove_named">将 %1$s 从最近项目中移除</string>
+    <string name="home_recent_show_less">收起</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">再显示 %d 项</item>
+    </plurals>
+    <string name="home_save_failed">无法保存该更改。你手机的存储空间可能已满。</string>
+    <string name="home_access_not_kept">Android 未保留对该文件夹的访问权限。请尝试重新添加。</string>
+</resources>

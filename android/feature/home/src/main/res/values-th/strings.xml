@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">สร้างบน HatchZip</string>
+    <string name="home_action_search">ค้นหา</string>
+    <string name="home_action_settings">การตั้งค่า</string>
+    <string name="home_cancel">ยกเลิก</string>
+    <string name="home_open">เปิด</string>
+    <string name="home_not_found">ไม่พบ</string>
+    <string name="home_path_missing">%1$s ไม่อยู่ที่เดิมแล้ว หากถูกย้าย ให้ลบออกจากรายการ</string>
+    <string name="home_engine_title">ไม่สามารถแตกไฟล์ได้</string>
+    <string name="home_engine_body">ไม่สามารถโหลดเอนจิน HatchZip บนอุปกรณ์นี้ได้ จึงเปิด แตกไฟล์ หรือกู้คืนไฟล์บีบอัดไม่ได้ แต่ยังเรียกดูและจัดการไฟล์ได้ตามปกติ การติดตั้งแอปใหม่จาก Play Store มักแก้ปัญหานี้ได้</string>
+    <string name="home_engine_detail">รายละเอียด: %1$s</string>
+    <string name="home_error_title">ไม่สามารถโหลดหน้าแรกได้</string>
+    <string name="home_error_body">เกิดข้อผิดพลาดขณะอ่านบุ๊กมาร์กและรายการล่าสุดของคุณ</string>
+    <string name="home_retry">ลองอีกครั้ง</string>
+    <string name="home_active_open">เปิดงาน</string>
+    <string name="home_task_queued">กำลังรอเริ่ม</string>
+    <string name="home_task_checking">กำลังตรวจสอบไฟล์บีบอัด</string>
+    <string name="home_task_verifying">กำลังตรวจสอบไฟล์</string>
+    <string name="home_task_extracting">กำลังแตกไฟล์</string>
+    <string name="home_task_testing">กำลังทดสอบ</string>
+    <string name="home_task_restoring">กำลังกู้คืนไฟล์บีบอัด</string>
+    <string name="home_task_pausing">กำลังหยุดชั่วคราว</string>
+    <string name="home_op_queued">กำลังรอเริ่ม</string>
+    <string name="home_op_waiting">กำลังรอคำตอบของคุณ</string>
+    <string name="home_op_running">กำลังทำงาน</string>
+    <string name="home_op_empty_trash">กำลังล้างถังขยะ</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">กำลังคัดลอก %d รายการ</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">กำลังย้าย %d รายการ</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">กำลังลบ %d รายการ</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">กำลังย้าย %d รายการไปยังถังขยะ</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">กำลังกู้คืน %d รายการจากถังขยะ</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">กำลังบีบอัด %d รายการ</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">อีก %d</item>
+    </plurals>
+    <string name="home_section_continue">แตกไฟล์ต่อ</string>
+    <string name="home_continue_paused">หยุดชั่วคราว</string>
+    <string name="home_continue_interrupted">หยุดเมื่อปิดแอป</string>
+    <string name="home_continue_no_space">หยุดชั่วคราว พื้นที่ว่างไม่พอ</string>
+    <string name="home_continue_failed">หยุดเพราะข้อผิดพลาด</string>
+    <string name="home_continue_output">ไปที่ %1$s</string>
+    <string name="home_continue_progress">แตกไฟล์แล้ว %1$s จาก %2$s</string>
+    <string name="home_continue_total">ต้องแตกไฟล์ %1$s</string>
+    <string name="home_continue_action">ทำต่อ</string>
+    <string name="home_restore_action">กู้คืน</string>
+    <string name="home_restore_title">กู้คืน %1$s ไหม</string>
+    <string name="home_restore_body">การดำเนินการนี้จะเปลี่ยนไฟล์บีบอัดที่แตกไฟล์ไปครึ่งหนึ่งกลับเป็นไฟล์ปกติที่เครื่องมือใดก็เปิดได้ ไฟล์ที่แตกออกมาแล้วจะอยู่ที่เดิม</string>
+    <string name="home_restore_started">กำลังกู้คืน %1$s</string>
+    <string name="home_restore_not_started">ไม่สามารถเริ่มการกู้คืนได้ ลองอีกครั้งจากงาน</string>
+    <string name="home_view_tasks">ดู</string>
+    <string name="home_half_extracted">แตกไฟล์ไปครึ่งหนึ่งที่ %1$s</string>
+    <string name="home_section_storage">พื้นที่เก็บข้อมูล</string>
+    <string name="home_storage_free">ใช้ไป %1$s · ว่าง %2$s</string>
+    <string name="home_storage_unknown">ไม่ทราบขนาด</string>
+    <string name="home_storage_read_only">อ่านอย่างเดียว</string>
+    <string name="home_storage_loading">กำลังค้นหาพื้นที่เก็บข้อมูล</string>
+    <string name="home_volume_system">ระบบ</string>
+    <string name="home_section_app_storage">ที่เก็บข้อมูลของแอป</string>
+    <string name="home_app_storage_add">เพิ่ม</string>
+    <string name="home_app_storage_usage">%1$s บนโทรศัพท์เครื่องนี้ · %2$s ของพื้นที่เก็บข้อมูล</string>
+    <string name="home_app_storage_used_only">ใช้ไป %1$s</string>
+    <string name="home_app_storage_calculating_progress">กำลังคำนวณ… ได้ %1$s แล้ว</string>
+    <string name="home_app_storage_calculating">กำลังคำนวณขนาด…</string>
+    <string name="home_app_storage_empty">แตะ เพิ่ม เพื่ออนุญาตการเข้าถึง Termux โปรแกรมจำลอง หรือแอปอื่น</string>
+    <string name="home_app_storage_remove">ลบสิทธิ์เข้าถึง</string>
+    <string name="home_app_storage_menu">ตัวเลือกเพิ่มเติมสำหรับ %1$s</string>
+    <string name="home_network_refresh_space">รีเฟรชพื้นที่</string>
+    <string name="home_network_remove">ลบเซิร์ฟเวอร์</string>
+    <string name="home_section_quick">เข้าถึงด่วน</string>
+    <string name="home_folder_downloads">ดาวน์โหลด</string>
+    <string name="home_folder_camera">กล้อง</string>
+    <string name="home_folder_pictures">รูปภาพ</string>
+    <string name="home_folder_documents">เอกสาร</string>
+    <string name="home_folder_music">เพลง</string>
+    <string name="home_folder_movies">ภาพยนตร์</string>
+    <string name="home_trash">ถังขยะ</string>
+    <string name="home_trash_empty">ล้าง</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d รายการ</item>
+    </plurals>
+    <string name="home_system">ระบบ</string>
+    <string name="home_system_read_only">อ่านอย่างเดียว</string>
+    <string name="home_section_bookmarks">บุ๊กมาร์ก</string>
+    <string name="home_bookmarks_empty_title">ยังไม่มีบุ๊กมาร์ก</string>
+    <string name="home_bookmarks_empty_body">บุ๊กมาร์กโฟลเดอร์จากตัวจัดการไฟล์เพื่อเก็บไว้ที่นี่</string>
+    <string name="home_bookmark_menu">ตัวเลือกเพิ่มเติมสำหรับ %1$s</string>
+    <string name="home_bookmark_rename">เปลี่ยนชื่อ</string>
+    <string name="home_bookmark_move_up">เลื่อนขึ้น</string>
+    <string name="home_bookmark_move_down">เลื่อนลง</string>
+    <string name="home_bookmark_remove">ลบ</string>
+    <string name="home_bookmark_remove_named">ลบบุ๊กมาร์ก %1$s</string>
+    <string name="home_rename_title">เปลี่ยนชื่อบุ๊กมาร์ก</string>
+    <string name="home_rename_label">ชื่อ</string>
+    <string name="home_rename_confirm">เปลี่ยนชื่อ</string>
+    <string name="home_rename_blank">ป้อนชื่อ</string>
+    <string name="home_section_recent">ล่าสุด</string>
+    <string name="home_recent_clear">ล้าง</string>
+    <string name="home_recent_clear_title">ล้างรายการล่าสุดไหม</string>
+    <string name="home_recent_clear_body">การดำเนินการนี้จะล้างรายการไฟล์ ไฟล์บีบอัด และโฟลเดอร์ล่าสุด ตัวไฟล์เองจะอยู่ที่เดิม</string>
+    <string name="home_recent_empty_title">ยังไม่มีรายการล่าสุด</string>
+    <string name="home_recent_empty_body">ไฟล์ที่คุณเปิดหรือดาวน์โหลด รูปภาพและภาพหน้าจอใหม่ และไฟล์บีบอัดที่คุณเปิดหรือสร้างจะแสดงที่นี่</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">ตัวเลือกเพิ่มเติมสำหรับ %1$s</string>
+    <string name="home_recent_remove">ลบออกจากรายการล่าสุด</string>
+    <string name="home_go_to_location">ไปที่ตำแหน่ง</string>
+    <string name="home_recent_remove_named">ลบ %1$s ออกจากรายการล่าสุด</string>
+    <string name="home_recent_show_less">แสดงน้อยลง</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">แสดงเพิ่มอีก %d</item>
+    </plurals>
+    <string name="home_save_failed">ไม่สามารถบันทึกการเปลี่ยนแปลงนั้นได้ พื้นที่เก็บข้อมูลของโทรศัพท์อาจเต็ม</string>
+    <string name="home_access_not_kept">Android ไม่ได้เก็บสิทธิ์เข้าถึงโฟลเดอร์นั้นไว้ ลองเพิ่มอีกครั้ง</string>
+</resources>

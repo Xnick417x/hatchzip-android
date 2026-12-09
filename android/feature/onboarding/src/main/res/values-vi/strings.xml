@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Quay lại</string>
+    <string name="onboarding_next">Tiếp</string>
+    <string name="onboarding_skip">Bỏ qua</string>
+    <string name="onboarding_start">Bắt đầu</string>
+    <string name="onboarding_page_position">Trang %1$d/%2$d</string>
+    <string name="onboarding_welcome_title">Chào mừng đến với Hatch</string>
+    <string name="onboarding_welcome_body">Hatch là trình quản lý tệp Android xây dựng trên công cụ HatchZip. Tập tin lưu trữ nhỏ dần tại chỗ khi các tệp của bạn được giải nén, nên bạn chỉ cần chỗ cho kết quả.</string>
+    <string name="onboarding_welcome_formats">Hỗ trợ</string>
+    <string name="onboarding_format_split">Tập tin lưu trữ nhiều phần</string>
+    <string name="onboarding_engine_missing_title">Giải nén không khả dụng</string>
+    <string name="onboarding_engine_missing_body">Không thể tải công cụ giải nén trên thiết bị này. Bạn vẫn có thể duyệt và quản lý tệp. Cài đặt lại Hatch từ Google Play thường khắc phục được.</string>
+    <string name="onboarding_how_title">Cách hoạt động</string>
+    <string name="onboarding_how_body">Hatch lấy các tệp ra khỏi tập tin lưu trữ từ phía cuối và trả lại dung lượng dần dần. Tập tin lưu trữ nhỏ đi trong khi các tệp của bạn xuất hiện.</string>
+    <string name="onboarding_how_illustration">Thanh tập tin lưu trữ thu nhỏ trong khi thanh các tệp đã giải nén dài ra</string>
+    <string name="onboarding_how_archive">Tập tin lưu trữ</string>
+    <string name="onboarding_how_output">Tệp của bạn</string>
+    <string name="onboarding_how_check">Hatch kiểm tra dung lượng trống trước khi bắt đầu và chỉ bắt đầu khi mọi thứ đủ chỗ.</string>
+    <string name="onboarding_how_margin">Hatch luôn chừa một khoảng dung lượng trống an toàn trên thiết bị của bạn.</string>
+    <string name="onboarding_how_pause">Bạn có thể tạm dừng, hoặc nó có thể bị gián đoạn bất cứ lúc nào. Nó tiếp tục từ chỗ đã dừng.</string>
+    <string name="onboarding_how_keep">Muốn giữ tập tin lưu trữ? Bạn luôn có thể chọn giữ lại và giải nén như thông thường.</string>
+    <string name="onboarding_storage_title">Quyền truy cập tệp của bạn</string>
+    <string name="onboarding_storage_body">Để giải nén tại chỗ, Hatch thay đổi chính tệp lưu trữ khi giải nén. Android chỉ cho phép điều đó khi có quyền truy cập mọi tệp.</string>
+    <string name="onboarding_storage_private">Hatch không có quảng cáo, phân tích hay đo từ xa. Quyền truy cập mạng chỉ dùng cho máy chủ FTP/SFTP mà bạn thiết lập.</string>
+    <string name="onboarding_storage_allow">Cho phép</string>
+    <string name="onboarding_storage_not_now">Để sau</string>
+    <string name="onboarding_storage_granted">Quyền truy cập mọi tệp đang bật</string>
+    <string name="onboarding_storage_deferred_title">Bạn có thể cho phép sau</string>
+    <string name="onboarding_storage_deferred_body">Cho đến lúc đó, việc duyệt bị hạn chế và giải nén tại chỗ bị tắt. Bạn có thể cho phép truy cập bất cứ lúc nào từ ứng dụng.</string>
+    <string name="onboarding_notifications_title">Luôn nắm thông tin</string>
+    <string name="onboarding_notifications_body">Tập tin lưu trữ lớn có thể mất một lúc. Hatch hiển thị tiến trình trong thông báo và báo khi giải nén xong, nên bạn có thể dùng ứng dụng khác trong lúc chờ.</string>
+    <string name="onboarding_notifications_allow">Cho phép thông báo</string>
+    <string name="onboarding_notifications_granted">Thông báo đang bật</string>
+    <string name="onboarding_notifications_blocked">Thông báo đã bị tắt cho Hatch. Bạn có thể bật lại trong cài đặt hệ thống.</string>
+    <string name="onboarding_notifications_settings">Mở cài đặt</string>
+    <string name="onboarding_notifications_optional">Mục này là tùy chọn. Việc giải nén vẫn chạy như vậy khi không có nó.</string>
+    <string name="onboarding_ready_title">Đã sẵn sàng</string>
+    <string name="onboarding_ready_body">Hãy mở một tập tin lưu trữ từ các tệp của bạn để xem bên trong có gì, hoặc giải nén tại chỗ.</string>
+    <string name="onboarding_ready_storage_on">Quyền truy cập mọi tệp đang bật</string>
+    <string name="onboarding_ready_storage_off">Quyền truy cập mọi tệp đang tắt nên tạm thời không giải nén tại chỗ được</string>
+    <string name="onboarding_ready_notifications_on">Thông báo đang bật</string>
+    <string name="onboarding_ready_notifications_off">Thông báo đang tắt</string>
+    <string name="onboarding_ready_engine_on">Công cụ giải nén đã sẵn sàng</string>
+    <string name="onboarding_ready_engine_off">Công cụ giải nén không khả dụng trên thiết bị này</string>
+</resources>

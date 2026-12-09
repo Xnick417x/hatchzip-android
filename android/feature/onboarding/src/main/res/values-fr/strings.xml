@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Retour</string>
+    <string name="onboarding_next">Suivant</string>
+    <string name="onboarding_skip">Passer</string>
+    <string name="onboarding_start">Commencer</string>
+    <string name="onboarding_page_position">Page %1$d sur %2$d</string>
+    <string name="onboarding_welcome_title">Bienvenue dans Hatch</string>
+    <string name="onboarding_welcome_body">Hatch est un gestionnaire de fichiers Android reposant sur le moteur HatchZip. Les archives rétrécissent sur place à mesure que vos fichiers en sortent ; il ne vous faut donc de la place que pour le résultat.</string>
+    <string name="onboarding_welcome_formats">Compatible avec</string>
+    <string name="onboarding_format_split">Archives fractionnées</string>
+    <string name="onboarding_engine_missing_title">L\'extraction n\'est pas disponible</string>
+    <string name="onboarding_engine_missing_body">Le moteur d\'extraction n\'a pas pu être chargé sur cet appareil. Vous pouvez toujours parcourir et gérer vos fichiers. Réinstaller Hatch depuis Google Play règle généralement le problème.</string>
+    <string name="onboarding_how_title">Fonctionnement</string>
+    <string name="onboarding_how_body">Hatch sort les fichiers de l\'archive en partant de la fin et libère l\'espace au fur et à mesure. L\'archive rétrécit pendant que vos fichiers apparaissent.</string>
+    <string name="onboarding_how_illustration">La barre de l\'archive rétrécit pendant que celle des fichiers extraits grandit</string>
+    <string name="onboarding_how_archive">Archive</string>
+    <string name="onboarding_how_output">Vos fichiers</string>
+    <string name="onboarding_how_check">Il vérifie l\'espace libre avant de commencer et ne démarre que si tout tient.</string>
+    <string name="onboarding_how_margin">Il conserve toujours une marge de sécurité d\'espace libre sur votre appareil.</string>
+    <string name="onboarding_how_pause">Vous pouvez le mettre en pause, ou il peut être interrompu à tout moment. Il reprend là où il s\'est arrêté.</string>
+    <string name="onboarding_how_keep">Vous préférez conserver l\'archive ? Vous pouvez toujours choisir de la conserver et d\'extraire normalement.</string>
+    <string name="onboarding_storage_title">Accès à vos fichiers</string>
+    <string name="onboarding_storage_body">Pour extraire sur place, Hatch modifie le fichier d\'archive lui-même pendant l\'extraction. Android ne l\'autorise qu\'avec l\'accès à tous les fichiers.</string>
+    <string name="onboarding_storage_private">Hatch n\'a ni publicité, ni statistiques, ni télémétrie. L\'accès réseau sert uniquement aux serveurs FTP/SFTP que vous configurez.</string>
+    <string name="onboarding_storage_allow">Autoriser</string>
+    <string name="onboarding_storage_not_now">Plus tard</string>
+    <string name="onboarding_storage_granted">L\'accès à tous les fichiers est activé</string>
+    <string name="onboarding_storage_deferred_title">Vous pourrez l\'autoriser plus tard</string>
+    <string name="onboarding_storage_deferred_body">D\'ici là, la navigation est limitée et l\'extraction sur place est désactivée. Vous pouvez autoriser l\'accès à tout moment depuis l\'appli.</string>
+    <string name="onboarding_notifications_title">Restez informé</string>
+    <string name="onboarding_notifications_body">Les grosses archives peuvent prendre du temps. Hatch affiche la progression dans une notification et vous prévient quand une extraction est terminée, pour que vous puissiez utiliser d\'autres applis entre-temps.</string>
+    <string name="onboarding_notifications_allow">Autoriser les notifications</string>
+    <string name="onboarding_notifications_granted">Les notifications sont activées</string>
+    <string name="onboarding_notifications_blocked">Les notifications sont désactivées pour Hatch. Vous pouvez les activer dans les paramètres du système.</string>
+    <string name="onboarding_notifications_settings">Ouvrir les paramètres</string>
+    <string name="onboarding_notifications_optional">C\'est facultatif. Les extractions fonctionnent de la même façon sans elles.</string>
+    <string name="onboarding_ready_title">Tout est prêt</string>
+    <string name="onboarding_ready_body">Ouvrez une archive depuis vos fichiers pour voir son contenu, ou extrayez-la sur place.</string>
+    <string name="onboarding_ready_storage_on">L\'accès à tous les fichiers est activé</string>
+    <string name="onboarding_ready_storage_off">L\'accès à tous les fichiers est désactivé ; l\'extraction sur place est donc désactivée pour le moment</string>
+    <string name="onboarding_ready_notifications_on">Les notifications sont activées</string>
+    <string name="onboarding_ready_notifications_off">Les notifications sont désactivées</string>
+    <string name="onboarding_ready_engine_on">Moteur d\'extraction prêt</string>
+    <string name="onboarding_ready_engine_off">Moteur d\'extraction indisponible sur cet appareil</string>
+</resources>

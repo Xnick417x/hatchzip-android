@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip पर आधारित</string>
+    <string name="home_action_search">खोजें</string>
+    <string name="home_action_settings">सेटिंग</string>
+    <string name="home_cancel">रद्द करें</string>
+    <string name="home_open">खोलें</string>
+    <string name="home_not_found">नहीं मिला</string>
+    <string name="home_path_missing">%1$s अब वहाँ नहीं है। अगर इसे मूव किया गया है, तो इसे सूची से हटा दें।</string>
+    <string name="home_engine_title">एक्सट्रैक्शन उपलब्ध नहीं है</string>
+    <string name="home_engine_body">HatchZip इंजन इस डिवाइस पर लोड नहीं हो सका, इसलिए आर्काइव खोले, एक्सट्रैक्ट या रिस्टोर नहीं किए जा सकते। फ़ाइलें ब्राउज़ और मैनेज करना अब भी काम करता है। Play Store से ऐप दोबारा इंस्टॉल करने से अक्सर यह ठीक हो जाता है।</string>
+    <string name="home_engine_detail">ब्योरा: %1$s</string>
+    <string name="home_error_title">होम लोड नहीं हो सका</string>
+    <string name="home_error_body">आपके बुकमार्क और हाल के आइटम पढ़ते समय कुछ गलत हो गया।</string>
+    <string name="home_retry">फिर कोशिश करें</string>
+    <string name="home_active_open">कार्य खोलें</string>
+    <string name="home_task_queued">शुरू होने का इंतज़ार</string>
+    <string name="home_task_checking">आर्काइव जाँचा जा रहा है</string>
+    <string name="home_task_verifying">फ़ाइलें जाँची जा रही हैं</string>
+    <string name="home_task_extracting">एक्सट्रैक्ट हो रहा है</string>
+    <string name="home_task_testing">टेस्ट हो रहा है</string>
+    <string name="home_task_restoring">आर्काइव रिस्टोर हो रहा है</string>
+    <string name="home_task_pausing">रुक रहा है</string>
+    <string name="home_op_queued">शुरू होने का इंतज़ार</string>
+    <string name="home_op_waiting">आपके जवाब का इंतज़ार</string>
+    <string name="home_op_running">काम चल रहा है</string>
+    <string name="home_op_empty_trash">ट्रैश खाली किया जा रहा है</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%d आइटम कॉपी हो रहा है</item>
+        <item quantity="other">%d आइटम कॉपी हो रहे हैं</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%d आइटम मूव हो रहा है</item>
+        <item quantity="other">%d आइटम मूव हो रहे हैं</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%d आइटम हटाया जा रहा है</item>
+        <item quantity="other">%d आइटम हटाए जा रहे हैं</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%d आइटम ट्रैश में भेजा जा रहा है</item>
+        <item quantity="other">%d आइटम ट्रैश में भेजे जा रहे हैं</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">%d आइटम ट्रैश से रिस्टोर हो रहा है</item>
+        <item quantity="other">%d आइटम ट्रैश से रिस्टोर हो रहे हैं</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%d आइटम कंप्रेस हो रहा है</item>
+        <item quantity="other">%d आइटम कंप्रेस हो रहे हैं</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d और</item>
+        <item quantity="other">%d और</item>
+    </plurals>
+    <string name="home_section_continue">एक्सट्रैक्ट करना जारी रखें</string>
+    <string name="home_continue_paused">रुका हुआ</string>
+    <string name="home_continue_interrupted">ऐप बंद होने पर रुक गया</string>
+    <string name="home_continue_no_space">रुका हुआ, खाली जगह पर्याप्त नहीं</string>
+    <string name="home_continue_failed">त्रुटि के कारण रुका</string>
+    <string name="home_continue_output">%1$s में</string>
+    <string name="home_continue_progress">%2$s में से %1$s एक्सट्रैक्ट हुआ</string>
+    <string name="home_continue_total">%1$s एक्सट्रैक्ट करना है</string>
+    <string name="home_continue_action">जारी रखें</string>
+    <string name="home_restore_action">रिस्टोर करें</string>
+    <string name="home_restore_title">%1$s रिस्टोर करें?</string>
+    <string name="home_restore_body">इससे आधा एक्सट्रैक्ट हुआ आर्काइव फिर से सामान्य आर्काइव बन जाता है, जिसे कोई भी टूल खोल सकता है। जो फ़ाइलें एक्सट्रैक्ट हो चुकी हैं वे वहीं रहती हैं।</string>
+    <string name="home_restore_started">%1$s रिस्टोर हो रहा है</string>
+    <string name="home_restore_not_started">रिस्टोर शुरू नहीं हो सका। कार्य से फिर कोशिश करें।</string>
+    <string name="home_view_tasks">देखें</string>
+    <string name="home_half_extracted">%1$s में आधा एक्सट्रैक्ट हुआ</string>
+    <string name="home_section_storage">स्टोरेज</string>
+    <string name="home_storage_free">%1$s उपयोग में · %2$s खाली</string>
+    <string name="home_storage_unknown">आकार अज्ञात</string>
+    <string name="home_storage_read_only">केवल पढ़ने योग्य</string>
+    <string name="home_storage_loading">स्टोरेज खोजा जा रहा है</string>
+    <string name="home_volume_system">सिस्टम</string>
+    <string name="home_section_app_storage">ऐप स्टोरेज</string>
+    <string name="home_app_storage_add">जोड़ें</string>
+    <string name="home_app_storage_usage">इस फ़ोन पर %1$s · स्टोरेज का %2$s</string>
+    <string name="home_app_storage_used_only">%1$s उपयोग में</string>
+    <string name="home_app_storage_calculating_progress">गणना हो रही है… अब तक %1$s</string>
+    <string name="home_app_storage_calculating">आकार की गणना हो रही है…</string>
+    <string name="home_app_storage_empty">Termux, एमुलेटर या दूसरे ऐप्स का ऐक्सेस देने के लिए जोड़ें पर टैप करें।</string>
+    <string name="home_app_storage_remove">ऐक्सेस हटाएँ</string>
+    <string name="home_app_storage_menu">%1$s के लिए ज़्यादा विकल्प</string>
+    <string name="home_network_refresh_space">जगह रीफ़्रेश करें</string>
+    <string name="home_network_remove">सर्वर हटाएँ</string>
+    <string name="home_section_quick">क्विक ऐक्सेस</string>
+    <string name="home_folder_downloads">डाउनलोड</string>
+    <string name="home_folder_camera">कैमरा</string>
+    <string name="home_folder_pictures">तस्वीरें</string>
+    <string name="home_folder_documents">दस्तावेज़</string>
+    <string name="home_folder_music">संगीत</string>
+    <string name="home_folder_movies">फ़िल्में</string>
+    <string name="home_trash">ट्रैश</string>
+    <string name="home_trash_empty">खाली</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d आइटम</item>
+        <item quantity="other">%d आइटम</item>
+    </plurals>
+    <string name="home_system">सिस्टम</string>
+    <string name="home_system_read_only">केवल पढ़ने योग्य</string>
+    <string name="home_section_bookmarks">बुकमार्क</string>
+    <string name="home_bookmarks_empty_title">अभी कोई बुकमार्क नहीं</string>
+    <string name="home_bookmarks_empty_body">किसी फ़ोल्डर को यहाँ रखने के लिए फ़ाइल ब्राउज़र से उसे बुकमार्क करें।</string>
+    <string name="home_bookmark_menu">%1$s के लिए ज़्यादा विकल्प</string>
+    <string name="home_bookmark_rename">नाम बदलें</string>
+    <string name="home_bookmark_move_up">ऊपर ले जाएँ</string>
+    <string name="home_bookmark_move_down">नीचे ले जाएँ</string>
+    <string name="home_bookmark_remove">हटाएँ</string>
+    <string name="home_bookmark_remove_named">बुकमार्क %1$s हटाएँ</string>
+    <string name="home_rename_title">बुकमार्क का नाम बदलें</string>
+    <string name="home_rename_label">नाम</string>
+    <string name="home_rename_confirm">नाम बदलें</string>
+    <string name="home_rename_blank">नाम डालें</string>
+    <string name="home_section_recent">हाल के</string>
+    <string name="home_recent_clear">साफ़ करें</string>
+    <string name="home_recent_clear_title">हाल के आइटम साफ़ करें?</string>
+    <string name="home_recent_clear_body">इससे हाल की फ़ाइलों, आर्काइव और फ़ोल्डर की सूची खाली हो जाती है। फ़ाइलें अपनी जगह पर ही रहती हैं।</string>
+    <string name="home_recent_empty_title">अभी कुछ भी हाल का नहीं है</string>
+    <string name="home_recent_empty_body">आपकी खोली या डाउनलोड की गई फ़ाइलें, नई तस्वीरें और स्क्रीनशॉट, और आपके खोले या बनाए आर्काइव यहाँ दिखते हैं।</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s के लिए ज़्यादा विकल्प</string>
+    <string name="home_recent_remove">हाल के से हटाएँ</string>
+    <string name="home_go_to_location">लोकेशन पर जाएँ</string>
+    <string name="home_recent_remove_named">%1$s को हाल के से हटाएँ</string>
+    <string name="home_recent_show_less">कम दिखाएँ</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">%d और दिखाएँ</item>
+        <item quantity="other">%d और दिखाएँ</item>
+    </plurals>
+    <string name="home_save_failed">यह बदलाव सेव नहीं हो सका। हो सकता है आपके फ़ोन का स्टोरेज भर गया हो।</string>
+    <string name="home_access_not_kept">Android ने उस फ़ोल्डर का ऐक्सेस नहीं रखा। उसे दोबारा जोड़कर देखें।</string>
+</resources>

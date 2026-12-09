@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">뒤로</string>
+    <string name="onboarding_next">다음</string>
+    <string name="onboarding_skip">건너뛰기</string>
+    <string name="onboarding_start">시작</string>
+    <string name="onboarding_page_position">%1$d/%2$d페이지</string>
+    <string name="onboarding_welcome_title">Hatch에 오신 것을 환영합니다</string>
+    <string name="onboarding_welcome_body">Hatch는 HatchZip 엔진 기반의 Android 파일 관리자입니다. 파일이 부화하듯 풀릴 때마다 압축 파일이 제자리에서 줄어들어 결과물을 담을 공간만 있으면 됩니다.</string>
+    <string name="onboarding_welcome_formats">지원 형식</string>
+    <string name="onboarding_format_split">분할 압축 파일</string>
+    <string name="onboarding_engine_missing_title">압축 해제를 사용할 수 없습니다</string>
+    <string name="onboarding_engine_missing_body">이 기기에서 압축 해제 엔진을 불러오지 못했습니다. 파일 탐색과 관리는 계속 사용할 수 있습니다. Google Play에서 Hatch를 다시 설치하면 대개 해결됩니다.</string>
+    <string name="onboarding_how_title">작동 방식</string>
+    <string name="onboarding_how_body">Hatch는 압축 파일의 끝에서부터 파일을 꺼내며 그만큼의 공간을 돌려줍니다. 파일이 나타나는 동안 압축 파일은 작아집니다.</string>
+    <string name="onboarding_how_illustration">압축 파일 막대는 줄어들고 풀린 파일 막대는 늘어납니다</string>
+    <string name="onboarding_how_archive">압축 파일</string>
+    <string name="onboarding_how_output">내 파일</string>
+    <string name="onboarding_how_check">시작하기 전에 여유 공간을 확인하고 모두 들어갈 때만 시작합니다.</string>
+    <string name="onboarding_how_margin">기기에는 항상 안전을 위한 여유 공간을 남겨 둡니다.</string>
+    <string name="onboarding_how_pause">일시중지할 수 있으며 언제 중단되더라도 멈춘 곳부터 이어서 진행합니다.</string>
+    <string name="onboarding_how_keep">압축 파일을 남겨 두고 싶으신가요? 언제든지 압축 파일을 유지하고 일반 방식으로 풀 수 있습니다.</string>
+    <string name="onboarding_storage_title">파일 액세스</string>
+    <string name="onboarding_storage_body">제자리에서 압축을 풀기 위해 Hatch는 압축을 푸는 동안 압축 파일 자체를 수정합니다. Android에서는 모든 파일 액세스 권한이 있어야만 가능합니다.</string>
+    <string name="onboarding_storage_private">Hatch에는 광고, 분석, 원격 분석 기능이 없습니다. 네트워크는 설정한 FTP/SFTP 서버에만 사용됩니다.</string>
+    <string name="onboarding_storage_allow">허용</string>
+    <string name="onboarding_storage_not_now">나중에</string>
+    <string name="onboarding_storage_granted">모든 파일 액세스가 켜져 있습니다</string>
+    <string name="onboarding_storage_deferred_title">나중에 허용할 수 있습니다</string>
+    <string name="onboarding_storage_deferred_body">그때까지는 탐색이 제한되고 제자리 압축 해제가 꺼집니다. 앱에서 언제든지 액세스를 허용할 수 있습니다.</string>
+    <string name="onboarding_notifications_title">진행 상황 알림 받기</string>
+    <string name="onboarding_notifications_body">큰 압축 파일은 시간이 걸릴 수 있습니다. Hatch는 알림으로 진행 상황을 표시하고 압축 해제가 끝나면 알려 주므로 그동안 다른 앱을 사용할 수 있습니다.</string>
+    <string name="onboarding_notifications_allow">알림 허용</string>
+    <string name="onboarding_notifications_granted">알림이 켜져 있습니다</string>
+    <string name="onboarding_notifications_blocked">Hatch의 알림이 꺼져 있습니다. 시스템 설정에서 켤 수 있습니다.</string>
+    <string name="onboarding_notifications_settings">설정 열기</string>
+    <string name="onboarding_notifications_optional">선택사항입니다. 알림이 없어도 압축 해제는 똑같이 실행됩니다.</string>
+    <string name="onboarding_ready_title">준비 완료</string>
+    <string name="onboarding_ready_body">파일에서 압축 파일을 열어 내용을 확인하거나 제자리에서 압축을 풀어 보세요.</string>
+    <string name="onboarding_ready_storage_on">모든 파일 액세스가 켜져 있습니다</string>
+    <string name="onboarding_ready_storage_off">모든 파일 액세스가 꺼져 있어 제자리 압축 해제는 당분간 꺼져 있습니다</string>
+    <string name="onboarding_ready_notifications_on">알림이 켜져 있습니다</string>
+    <string name="onboarding_ready_notifications_off">알림이 꺼져 있습니다</string>
+    <string name="onboarding_ready_engine_on">압축 해제 엔진 준비됨</string>
+    <string name="onboarding_ready_engine_off">이 기기에서는 압축 해제 엔진을 사용할 수 없습니다</string>
+</resources>

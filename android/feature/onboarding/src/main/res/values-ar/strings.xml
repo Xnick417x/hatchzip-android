@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">رجوع</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_skip">تخطي</string>
+    <string name="onboarding_start">ابدأ</string>
+    <string name="onboarding_page_position">الصفحة %1$d من %2$d</string>
+    <string name="onboarding_welcome_title">مرحبًا بك في Hatch</string>
+    <string name="onboarding_welcome_body">Hatch مدير ملفات لنظام Android مبني على محرك HatchZip. تتقلّص الأرشيفات في مكانها كلما خرجت ملفاتك، لذا تحتاج فقط إلى مساحة للناتج.</string>
+    <string name="onboarding_welcome_formats">يعمل مع</string>
+    <string name="onboarding_format_split">الأرشيفات المقسّمة</string>
+    <string name="onboarding_engine_missing_title">الاستخراج غير متوفر</string>
+    <string name="onboarding_engine_missing_body">تعذّر تحميل محرك الاستخراج على هذا الجهاز. لا يزال بإمكانك تصفح ملفاتك وإدارتها. عادةً ما تؤدي إعادة تثبيت Hatch من Google Play إلى حل المشكلة.</string>
+    <string name="onboarding_how_title">كيف يعمل</string>
+    <string name="onboarding_how_body">يُخرج Hatch الملفات من نهاية الأرشيف ويعيد المساحة أولاً بأول. يصغر الأرشيف بينما تظهر ملفاتك.</string>
+    <string name="onboarding_how_illustration">يتقلّص شريط الأرشيف بينما ينمو شريط الملفات المستخرجة</string>
+    <string name="onboarding_how_archive">الأرشيف</string>
+    <string name="onboarding_how_output">ملفاتك</string>
+    <string name="onboarding_how_check">يتحقق من المساحة الفارغة قبل أن يبدأ، ولا يبدأ إلا إذا كان كل شيء يتسع.</string>
+    <string name="onboarding_how_margin">يحتفظ دائمًا بهامش أمان من المساحة الفارغة على جهازك.</string>
+    <string name="onboarding_how_pause">يمكنك إيقافه مؤقتًا، أو قد يتوقف في أي وقت. ويتابع من حيث توقف.</string>
+    <string name="onboarding_how_keep">هل تفضّل الاحتفاظ بالأرشيف؟ يمكنك دائمًا اختيار الاحتفاظ به والاستخراج بالطريقة المعتادة.</string>
+    <string name="onboarding_storage_title">الوصول إلى ملفاتك</string>
+    <string name="onboarding_storage_body">للاستخراج في المكان نفسه، يعدّل Hatch ملف الأرشيف ذاته أثناء الاستخراج. لا يسمح Android بذلك إلا بإذن الوصول إلى جميع الملفات.</string>
+    <string name="onboarding_storage_private">لا يحتوي Hatch على إعلانات أو تحليلات أو قياس عن بُعد. يُستخدم الوصول إلى الشبكة فقط لخوادم FTP/SFTP التي تُعدّها.</string>
+    <string name="onboarding_storage_allow">سماح</string>
+    <string name="onboarding_storage_not_now">ليس الآن</string>
+    <string name="onboarding_storage_granted">إذن الوصول إلى جميع الملفات مفعّل</string>
+    <string name="onboarding_storage_deferred_title">يمكنك السماح لاحقًا</string>
+    <string name="onboarding_storage_deferred_body">حتى ذلك الحين، يكون التصفح محدودًا ويكون الاستخراج في المكان نفسه متوقفًا. يمكنك السماح بالوصول في أي وقت من التطبيق.</string>
+    <string name="onboarding_notifications_title">ابقَ على اطلاع</string>
+    <string name="onboarding_notifications_body">قد تستغرق الأرشيفات الكبيرة بعض الوقت. يعرض Hatch التقدّم في إشعار ويُعلمك عند انتهاء الاستخراج، لتتمكن من استخدام تطبيقات أخرى في الأثناء.</string>
+    <string name="onboarding_notifications_allow">السماح بالإشعارات</string>
+    <string name="onboarding_notifications_granted">الإشعارات مفعّلة</string>
+    <string name="onboarding_notifications_blocked">الإشعارات متوقفة لتطبيق Hatch. يمكنك تفعيلها من إعدادات النظام.</string>
+    <string name="onboarding_notifications_settings">فتح الإعدادات</string>
+    <string name="onboarding_notifications_optional">هذا اختياري. تعمل عمليات الاستخراج بالطريقة نفسها بدونه.</string>
+    <string name="onboarding_ready_title">أصبح كل شيء جاهزًا</string>
+    <string name="onboarding_ready_body">افتح أرشيفًا من ملفاتك لمعرفة محتواه، أو استخرجه في المكان نفسه.</string>
+    <string name="onboarding_ready_storage_on">إذن الوصول إلى جميع الملفات مفعّل</string>
+    <string name="onboarding_ready_storage_off">إذن الوصول إلى جميع الملفات متوقف، لذا الاستخراج في المكان نفسه متوقف حاليًا</string>
+    <string name="onboarding_ready_notifications_on">الإشعارات مفعّلة</string>
+    <string name="onboarding_ready_notifications_off">الإشعارات متوقفة</string>
+    <string name="onboarding_ready_engine_on">محرك الاستخراج جاهز</string>
+    <string name="onboarding_ready_engine_off">محرك الاستخراج غير متوفر على هذا الجهاز</string>
+</resources>

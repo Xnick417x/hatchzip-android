@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">複製與移動檔案</string>
+    <string name="files_ftp_channel">Wi-Fi FTP 伺服器</string>
+    <string name="files_ftp_notif_title">FTP 伺服器執行中</string>
+    <string name="files_ftp_notif_running">正在透過 Wi-Fi 分享檔案</string>
+    <string name="files_ftp_notif_stop">停止</string>
+    <string name="files_ftp_notif_waiting">正在等待 Wi-Fi 或無線基地台</string>
+    <string name="files_op_starting">正在開始</string>
+    <string name="files_op_waiting">正在等待你在 Hatch 中做出選擇</string>
+    <string name="files_op_cancel">取消</string>
+    <string name="files_op_emptying">正在清空垃圾桶</string>
+    <string name="files_op_compressing">正在壓縮到 %1$s</string>
+    <string name="files_op_extracting">正在解壓縮 %1$s</string>
+    <string name="files_op_finished">已完成：%1$s</string>
+    <string name="files_op_failed">發生問題：%1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="other">另有 %1$d 項正在執行</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="other">另有 %1$d 項在排隊</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="other">正在複製 %1$d 個項目</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="other">正在移動 %1$d 個項目</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="other">正在刪除 %1$d 個項目</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="other">正在將 %1$d 個項目移至垃圾桶</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="other">正在還原 %1$d 個項目</item>
+    </plurals>
+</resources>

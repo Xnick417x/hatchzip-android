@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Entpackfortschritt</string>
+    <string name="engine_channel_progress_description">Wird angezeigt, während Hatch ein Archiv entpackt, prüft oder wiederherstellt.</string>
+    <string name="engine_channel_results">Abgeschlossene Aufgaben</string>
+    <string name="engine_channel_results_description">Meldet, wenn ein Entpacken fertig ist, pausiert oder Aufmerksamkeit braucht.</string>
+    <string name="engine_notification_starting">Wird gestartet</string>
+    <string name="engine_notification_extracting">%1$s wird entpackt</string>
+    <string name="engine_notification_testing">%1$s wird geprüft</string>
+    <string name="engine_notification_restoring">%1$s wird wiederhergestellt</string>
+    <string name="engine_phase_queued">Warte auf die vorherige Aufgabe</string>
+    <string name="engine_phase_checking">Speicherplatz wird geprüft</string>
+    <string name="engine_phase_reading">Archiv wird gelesen, %1$d %%</string>
+    <string name="engine_phase_verifying">Alle Dateien werden vor dem Entpacken geprüft</string>
+    <string name="engine_phase_pausing">Pause nach den aktuellen Dateien</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d weitere läuft</item>
+        <item quantity="other">%1$d weitere laufen</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d weitere in der Warteschlange</item>
+        <item quantity="other">%1$d weitere in der Warteschlange</item>
+    </plurals>
+    <string name="engine_action_pause">Pausieren</string>
+    <string name="engine_action_continue">Fortsetzen</string>
+    <string name="engine_done_extracted">%1$s entpackt</string>
+    <string name="engine_done_tested">%1$s ist intakt</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d Eintrag geprüft</item>
+        <item quantity="other">%1$d Einträge geprüft</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s wiederhergestellt</string>
+    <string name="engine_done_no_space">Nicht genug Speicherplatz für %1$s</string>
+    <string name="engine_done_no_space_text">Es wurde nichts geändert. Gib Speicherplatz frei und setze dann fort.</string>
+    <string name="engine_done_failed">%1$s konnte nicht entpackt werden</string>
+    <string name="engine_done_paused">%1$s ist pausiert</string>
+    <string name="engine_done_paused_text">Der Fortschritt ist gespeichert. Du kannst jederzeit fortfahren, auch nach einem Neustart.</string>
+    <string name="engine_prompt_title">Hatch braucht deine Antwort</string>
+    <string name="engine_prompt_password">%1$s benötigt sein Passwort.</string>
+    <string name="engine_prompt_replace">Einige Dateien aus %1$s sind bereits im Ordner. Wähle, was damit geschehen soll.</string>
+    <string name="engine_system_paused">Entpacken von Android pausiert</string>
+    <string name="engine_system_paused_text">Android begrenzt täglich, wie lange Apps im Hintergrund arbeiten dürfen. Der Fortschritt ist gespeichert; öffne Hatch, um fortzufahren.</string>
+</resources>

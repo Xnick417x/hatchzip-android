@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">پیچھے</string>
+    <string name="onboarding_next">آگے</string>
+    <string name="onboarding_skip">چھوڑیں</string>
+    <string name="onboarding_start">شروع کریں</string>
+    <string name="onboarding_page_position">صفحہ %1$d از %2$d</string>
+    <string name="onboarding_welcome_title">Hatch میں خوش آمدید</string>
+    <string name="onboarding_welcome_body">Hatch ایک Android فائل مینیجر ہے جو HatchZip انجن پر بنا ہے۔ آپ کی فائلیں نکلنے کے ساتھ آرکائیوز اسی جگہ چھوٹے ہوتے جاتے ہیں، اس لیے آپ کو صرف آؤٹ پٹ کے لیے جگہ چاہیے۔</string>
+    <string name="onboarding_welcome_formats">ان کے ساتھ کام کرتا ہے</string>
+    <string name="onboarding_format_split">تقسیم شدہ آرکائیوز</string>
+    <string name="onboarding_engine_missing_title">ایکسٹریکشن دستیاب نہیں ہے</string>
+    <string name="onboarding_engine_missing_body">اس آلے پر ایکسٹریکشن انجن لوڈ نہیں ہو سکا۔ آپ اب بھی اپنی فائلیں براؤز اور مینیج کر سکتے ہیں۔ Google Play سے Hatch دوبارہ انسٹال کرنے سے عموماً مسئلہ حل ہو جاتا ہے۔</string>
+    <string name="onboarding_how_title">یہ کیسے کام کرتا ہے</string>
+    <string name="onboarding_how_body">Hatch آرکائیو کے آخر سے فائلیں نکالتا ہے اور ساتھ ساتھ جگہ واپس دیتا جاتا ہے۔ آپ کی فائلیں ظاہر ہوتے ہوئے آرکائیو چھوٹا ہوتا جاتا ہے۔</string>
+    <string name="onboarding_how_illustration">آرکائیو کی بار چھوٹی ہوتی ہے جبکہ ایکسٹریکٹ شدہ فائلوں کی بار بڑھتی ہے</string>
+    <string name="onboarding_how_archive">آرکائیو</string>
+    <string name="onboarding_how_output">آپ کی فائلیں</string>
+    <string name="onboarding_how_check">یہ شروع کرنے سے پہلے خالی جگہ چیک کرتا ہے، اور تبھی شروع ہوتا ہے جب سب کچھ سما جائے۔</string>
+    <string name="onboarding_how_margin">یہ آپ کے آلے پر ہمیشہ خالی جگہ کا ایک حفاظتی مارجن رکھتا ہے۔</string>
+    <string name="onboarding_how_pause">آپ اسے روک سکتے ہیں، یا یہ کسی بھی وقت منقطع ہو سکتا ہے۔ یہ وہیں سے جاری رہتا ہے جہاں رکا تھا۔</string>
+    <string name="onboarding_how_keep">آرکائیو رکھنا چاہتے ہیں؟ آپ ہمیشہ اسے برقرار رکھنے اور عام طریقے سے ایکسٹریکٹ کرنے کا انتخاب کر سکتے ہیں۔</string>
+    <string name="onboarding_storage_title">آپ کی فائلوں تک رسائی</string>
+    <string name="onboarding_storage_body">اسی جگہ ایکسٹریکٹ کرنے کے لیے Hatch ایکسٹریکشن کے دوران آرکائیو فائل ہی میں تبدیلی کرتا ہے۔ Android یہ صرف تمام فائلوں تک رسائی کے ساتھ ہی ہونے دیتا ہے۔</string>
+    <string name="onboarding_storage_private">Hatch میں کوئی اشتہار، اینالیٹکس یا ٹیلی میٹری نہیں ہے۔ نیٹ ورک تک رسائی صرف ان FTP/SFTP سرورز کے لیے استعمال ہوتی ہے جو آپ ترتیب دیتے ہیں۔</string>
+    <string name="onboarding_storage_allow">اجازت دیں</string>
+    <string name="onboarding_storage_not_now">ابھی نہیں</string>
+    <string name="onboarding_storage_granted">تمام فائلوں تک رسائی آن ہے</string>
+    <string name="onboarding_storage_deferred_title">آپ بعد میں اجازت دے سکتے ہیں</string>
+    <string name="onboarding_storage_deferred_body">تب تک براؤزنگ محدود ہے اور اسی جگہ ایکسٹریکشن بند ہے۔ آپ ایپ سے کسی بھی وقت رسائی کی اجازت دے سکتے ہیں۔</string>
+    <string name="onboarding_notifications_title">باخبر رہیں</string>
+    <string name="onboarding_notifications_body">بڑے آرکائیوز میں وقت لگ سکتا ہے۔ Hatch پیش رفت نوٹیفکیشن میں دکھاتا ہے اور ایکسٹریکشن مکمل ہونے پر بتاتا ہے، تاکہ آپ اس دوران دوسری ایپس استعمال کر سکیں۔</string>
+    <string name="onboarding_notifications_allow">نوٹیفکیشنز کی اجازت دیں</string>
+    <string name="onboarding_notifications_granted">نوٹیفکیشنز آن ہیں</string>
+    <string name="onboarding_notifications_blocked">Hatch کے لیے نوٹیفکیشنز بند ہیں۔ آپ انہیں سسٹم کی ترتیبات میں آن کر سکتے ہیں۔</string>
+    <string name="onboarding_notifications_settings">ترتیبات کھولیں</string>
+    <string name="onboarding_notifications_optional">یہ اختیاری ہے۔ اس کے بغیر بھی ایکسٹریکشنز اسی طرح چلتی ہیں۔</string>
+    <string name="onboarding_ready_title">سب تیار ہے</string>
+    <string name="onboarding_ready_body">اندر کیا ہے دیکھنے کے لیے اپنی فائلوں میں سے کوئی آرکائیو کھولیں، یا اسے اسی جگہ ایکسٹریکٹ کریں۔</string>
+    <string name="onboarding_ready_storage_on">تمام فائلوں تک رسائی آن ہے</string>
+    <string name="onboarding_ready_storage_off">تمام فائلوں تک رسائی بند ہے، اس لیے فی الحال اسی جگہ ایکسٹریکشن بند ہے</string>
+    <string name="onboarding_ready_notifications_on">نوٹیفکیشنز آن ہیں</string>
+    <string name="onboarding_ready_notifications_off">نوٹیفکیشنز بند ہیں</string>
+    <string name="onboarding_ready_engine_on">ایکسٹریکشن انجن تیار ہے</string>
+    <string name="onboarding_ready_engine_off">اس آلے پر ایکسٹریکشن انجن دستیاب نہیں ہے</string>
+</resources>

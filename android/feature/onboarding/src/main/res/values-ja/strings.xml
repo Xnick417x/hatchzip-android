@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">戻る</string>
+    <string name="onboarding_next">次へ</string>
+    <string name="onboarding_skip">スキップ</string>
+    <string name="onboarding_start">開始</string>
+    <string name="onboarding_page_position">%2$d ページ中 %1$d ページ</string>
+    <string name="onboarding_welcome_title">Hatch へようこそ</string>
+    <string name="onboarding_welcome_body">Hatch は HatchZip エンジンをベースにした Android 用ファイル マネージャーです。ファイルが「孵化」するにつれてアーカイブがその場で縮小するため、出力分の空き容量だけで済みます。</string>
+    <string name="onboarding_welcome_formats">対応形式</string>
+    <string name="onboarding_format_split">分割アーカイブ</string>
+    <string name="onboarding_engine_missing_title">展開は利用できません</string>
+    <string name="onboarding_engine_missing_body">このデバイスでは展開エンジンを読み込めませんでした。ファイルの閲覧と管理は引き続き使えます。Google Play から Hatch を再インストールすると解決することが多いです。</string>
+    <string name="onboarding_how_title">しくみ</string>
+    <string name="onboarding_how_body">Hatch はアーカイブの末尾からファイルを取り出し、取り出すたびに容量を返します。ファイルが現れるにつれて、アーカイブは小さくなります。</string>
+    <string name="onboarding_how_illustration">アーカイブのバーが縮み、展開したファイルのバーが伸びていきます</string>
+    <string name="onboarding_how_archive">アーカイブ</string>
+    <string name="onboarding_how_output">あなたのファイル</string>
+    <string name="onboarding_how_check">開始前に空き容量を確認し、すべて収まる場合にのみ開始します。</string>
+    <string name="onboarding_how_margin">デバイスには常に安全のための空き容量の余裕を残します。</string>
+    <string name="onboarding_how_pause">一時停止できます。また、いつ中断されても、止まったところから続行します。</string>
+    <string name="onboarding_how_keep">アーカイブを残したい場合は、いつでも残して通常どおり展開することを選べます。</string>
+    <string name="onboarding_storage_title">ファイルへのアクセス</string>
+    <string name="onboarding_storage_body">その場で展開するため、Hatch は展開中にアーカイブ ファイル自体を変更します。Android では「すべてのファイルへのアクセス」がある場合にのみ可能です。</string>
+    <string name="onboarding_storage_private">Hatch には広告、分析、テレメトリがありません。ネットワークは、設定した FTP/SFTP サーバーにのみ使用されます。</string>
+    <string name="onboarding_storage_allow">許可</string>
+    <string name="onboarding_storage_not_now">今はしない</string>
+    <string name="onboarding_storage_granted">「すべてのファイルへのアクセス」はオンです</string>
+    <string name="onboarding_storage_deferred_title">あとで許可できます</string>
+    <string name="onboarding_storage_deferred_body">それまでは閲覧が制限され、その場での展開はオフになります。アクセスはアプリからいつでも許可できます。</string>
+    <string name="onboarding_notifications_title">最新の状況をお知らせ</string>
+    <string name="onboarding_notifications_body">大きなアーカイブは時間がかかることがあります。Hatch は通知で進行状況を表示し、展開が完了したらお知らせするので、その間に他のアプリを使えます。</string>
+    <string name="onboarding_notifications_allow">通知を許可</string>
+    <string name="onboarding_notifications_granted">通知はオンです</string>
+    <string name="onboarding_notifications_blocked">Hatch の通知はオフになっています。システムの設定でオンにできます。</string>
+    <string name="onboarding_notifications_settings">設定を開く</string>
+    <string name="onboarding_notifications_optional">これは任意です。なくても展開は同じように実行されます。</string>
+    <string name="onboarding_ready_title">準備完了です</string>
+    <string name="onboarding_ready_body">ファイルからアーカイブを開いて中身を確認するか、その場で展開しましょう。</string>
+    <string name="onboarding_ready_storage_on">「すべてのファイルへのアクセス」はオンです</string>
+    <string name="onboarding_ready_storage_off">「すべてのファイルへのアクセス」がオフのため、その場での展開は今のところ無効です</string>
+    <string name="onboarding_ready_notifications_on">通知はオンです</string>
+    <string name="onboarding_ready_notifications_off">通知はオフです</string>
+    <string name="onboarding_ready_engine_on">展開エンジンの準備ができました</string>
+    <string name="onboarding_ready_engine_off">このデバイスでは展開エンジンを利用できません</string>
+</resources>

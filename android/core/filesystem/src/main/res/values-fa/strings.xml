@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">کپی و انتقال فایل‌ها</string>
+    <string name="files_ftp_channel">سرور FTP روی Wi-Fi</string>
+    <string name="files_ftp_notif_title">سرور FTP در حال اجراست</string>
+    <string name="files_ftp_notif_running">هم‌رسانی فایل‌ها از طریق Wi-Fi</string>
+    <string name="files_ftp_notif_stop">توقف</string>
+    <string name="files_ftp_notif_waiting">در انتظار Wi-Fi یا نقطهٔ اتصال</string>
+    <string name="files_op_starting">در حال شروع</string>
+    <string name="files_op_waiting">در انتظار انتخاب شما در Hatch</string>
+    <string name="files_op_cancel">لغو</string>
+    <string name="files_op_emptying">در حال خالی کردن سطل زباله</string>
+    <string name="files_op_compressing">در حال فشرده‌سازی در %1$s</string>
+    <string name="files_op_extracting">در حال استخراج %1$s</string>
+    <string name="files_op_finished">پایان یافت: %1$s</string>
+    <string name="files_op_failed">مشکل در: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d مورد دیگر در حال اجرا</item>
+        <item quantity="other">%1$d مورد دیگر در حال اجرا</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d مورد دیگر در صف</item>
+        <item quantity="other">%1$d مورد دیگر در صف</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">در حال کپی %1$d مورد</item>
+        <item quantity="other">در حال کپی %1$d مورد</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">در حال انتقال %1$d مورد</item>
+        <item quantity="other">در حال انتقال %1$d مورد</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">در حال حذف %1$d مورد</item>
+        <item quantity="other">در حال حذف %1$d مورد</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">در حال انتقال %1$d مورد به سطل زباله</item>
+        <item quantity="other">در حال انتقال %1$d مورد به سطل زباله</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">در حال بازیابی %1$d مورد</item>
+        <item quantity="other">در حال بازیابی %1$d مورد</item>
+    </plurals>
+</resources>

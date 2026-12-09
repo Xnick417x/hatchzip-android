@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Sao chép và di chuyển tệp</string>
+    <string name="files_ftp_channel">Máy chủ FTP qua Wi-Fi</string>
+    <string name="files_ftp_notif_title">Máy chủ FTP đang chạy</string>
+    <string name="files_ftp_notif_running">Đang chia sẻ tệp qua Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Dừng</string>
+    <string name="files_ftp_notif_waiting">Đang chờ Wi-Fi hoặc điểm phát sóng</string>
+    <string name="files_op_starting">Đang bắt đầu</string>
+    <string name="files_op_waiting">Đang chờ lựa chọn của bạn trong Hatch</string>
+    <string name="files_op_cancel">Hủy</string>
+    <string name="files_op_emptying">Đang dọn sạch thùng rác</string>
+    <string name="files_op_compressing">Đang nén vào %1$s</string>
+    <string name="files_op_extracting">Đang giải nén %1$s</string>
+    <string name="files_op_finished">Đã xong: %1$s</string>
+    <string name="files_op_failed">Có sự cố với: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="other">%1$d tác vụ nữa đang chạy</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="other">%1$d tác vụ nữa đang chờ</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="other">Đang sao chép %1$d mục</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="other">Đang di chuyển %1$d mục</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="other">Đang xóa %1$d mục</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="other">Đang chuyển %1$d mục vào thùng rác</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="other">Đang khôi phục %1$d mục</item>
+    </plurals>
+</resources>

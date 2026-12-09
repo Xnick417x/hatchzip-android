@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">ساخته‌شده بر پایهٔ HatchZip</string>
+    <string name="home_action_search">جستجو</string>
+    <string name="home_action_settings">تنظیمات</string>
+    <string name="home_cancel">لغو</string>
+    <string name="home_open">باز کردن</string>
+    <string name="home_not_found">پیدا نشد</string>
+    <string name="home_path_missing">%1$s دیگر آنجا نیست. اگر جابه‌جا شده، آن را از فهرست حذف کنید.</string>
+    <string name="home_engine_title">استخراج در دسترس نیست</string>
+    <string name="home_engine_body">موتور HatchZip در این دستگاه بارگیری نشد، بنابراین بایگانی‌ها باز، استخراج یا بازیابی نمی‌شوند. مرور و مدیریت فایل‌ها همچنان کار می‌کند. نصب مجدد برنامه از Play Store معمولاً این مشکل را برطرف می‌کند.</string>
+    <string name="home_engine_detail">جزئیات: %1$s</string>
+    <string name="home_error_title">صفحهٔ اصلی بارگیری نشد</string>
+    <string name="home_error_body">هنگام خواندن نشانک‌ها و موارد اخیر مشکلی پیش آمد.</string>
+    <string name="home_retry">تلاش مجدد</string>
+    <string name="home_active_open">باز کردن کارها</string>
+    <string name="home_task_queued">در انتظار شروع</string>
+    <string name="home_task_checking">در حال بررسی بایگانی</string>
+    <string name="home_task_verifying">در حال راستی‌آزمایی فایل‌ها</string>
+    <string name="home_task_extracting">در حال استخراج</string>
+    <string name="home_task_testing">در حال آزمایش</string>
+    <string name="home_task_restoring">در حال بازیابی بایگانی</string>
+    <string name="home_task_pausing">در حال توقف موقت</string>
+    <string name="home_op_queued">در انتظار شروع</string>
+    <string name="home_op_waiting">در انتظار پاسخ شما</string>
+    <string name="home_op_running">در حال کار</string>
+    <string name="home_op_empty_trash">در حال خالی کردن سطل زباله</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">در حال کپی %d مورد</item>
+        <item quantity="other">در حال کپی %d مورد</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">در حال انتقال %d مورد</item>
+        <item quantity="other">در حال انتقال %d مورد</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">در حال حذف %d مورد</item>
+        <item quantity="other">در حال حذف %d مورد</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">در حال انتقال %d مورد به سطل زباله</item>
+        <item quantity="other">در حال انتقال %d مورد به سطل زباله</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">در حال بازیابی %d مورد از سطل زباله</item>
+        <item quantity="other">در حال بازیابی %d مورد از سطل زباله</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">در حال فشرده‌سازی %d مورد</item>
+        <item quantity="other">در حال فشرده‌سازی %d مورد</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d مورد دیگر</item>
+        <item quantity="other">%d مورد دیگر</item>
+    </plurals>
+    <string name="home_section_continue">ادامهٔ استخراج</string>
+    <string name="home_continue_paused">متوقف شده</string>
+    <string name="home_continue_interrupted">با بسته شدن برنامه متوقف شد</string>
+    <string name="home_continue_no_space">متوقف شده، فضای خالی کافی نیست</string>
+    <string name="home_continue_failed">به دلیل خطا متوقف شد</string>
+    <string name="home_continue_output">در %1$s</string>
+    <string name="home_continue_progress">%1$s از %2$s استخراج شد</string>
+    <string name="home_continue_total">%1$s برای استخراج</string>
+    <string name="home_continue_action">ادامه</string>
+    <string name="home_restore_action">بازیابی</string>
+    <string name="home_restore_title">%1$s بازیابی شود؟</string>
+    <string name="home_restore_body">این کار بایگانی نیمه‌استخراج‌شده را دوباره به بایگانی معمولی تبدیل می‌کند که هر ابزاری می‌تواند باز کند. فایل‌هایی که پیش‌تر استخراج شده‌اند همان‌جا می‌مانند.</string>
+    <string name="home_restore_started">در حال بازیابی %1$s</string>
+    <string name="home_restore_not_started">بازیابی شروع نشد. دوباره از کارها تلاش کنید.</string>
+    <string name="home_view_tasks">مشاهده</string>
+    <string name="home_half_extracted">نیمه‌استخراج‌شده در %1$s</string>
+    <string name="home_section_storage">حافظه</string>
+    <string name="home_storage_free">%1$s استفاده‌شده · %2$s آزاد</string>
+    <string name="home_storage_unknown">اندازه نامشخص</string>
+    <string name="home_storage_read_only">فقط‌خواندنی</string>
+    <string name="home_storage_loading">در حال جستجوی حافظه</string>
+    <string name="home_volume_system">سیستم</string>
+    <string name="home_section_app_storage">حافظهٔ برنامه‌ها</string>
+    <string name="home_app_storage_add">افزودن</string>
+    <string name="home_app_storage_usage">%1$s در این تلفن · %2$s حافظه</string>
+    <string name="home_app_storage_used_only">%1$s استفاده‌شده</string>
+    <string name="home_app_storage_calculating_progress">در حال محاسبه… تاکنون %1$s</string>
+    <string name="home_app_storage_calculating">در حال محاسبهٔ اندازه…</string>
+    <string name="home_app_storage_empty">برای دادن دسترسی به Termux، شبیه‌سازها یا برنامه‌های دیگر روی «افزودن» بزنید.</string>
+    <string name="home_app_storage_remove">حذف دسترسی</string>
+    <string name="home_app_storage_menu">گزینه‌های بیشتر برای %1$s</string>
+    <string name="home_network_refresh_space">تازه‌سازی فضا</string>
+    <string name="home_network_remove">حذف سرور</string>
+    <string name="home_section_quick">دسترسی سریع</string>
+    <string name="home_folder_downloads">بارگیری‌ها</string>
+    <string name="home_folder_camera">دوربین</string>
+    <string name="home_folder_pictures">تصاویر</string>
+    <string name="home_folder_documents">اسناد</string>
+    <string name="home_folder_music">موسیقی</string>
+    <string name="home_folder_movies">فیلم‌ها</string>
+    <string name="home_trash">سطل زباله</string>
+    <string name="home_trash_empty">خالی</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d مورد</item>
+        <item quantity="other">%d مورد</item>
+    </plurals>
+    <string name="home_system">سیستم</string>
+    <string name="home_system_read_only">فقط‌خواندنی</string>
+    <string name="home_section_bookmarks">نشانک‌ها</string>
+    <string name="home_bookmarks_empty_title">هنوز نشانکی نیست</string>
+    <string name="home_bookmarks_empty_body">برای نگه داشتن پوشه در اینجا، آن را از مرورگر فایل نشانک‌گذاری کنید.</string>
+    <string name="home_bookmark_menu">گزینه‌های بیشتر برای %1$s</string>
+    <string name="home_bookmark_rename">تغییر نام</string>
+    <string name="home_bookmark_move_up">انتقال به بالا</string>
+    <string name="home_bookmark_move_down">انتقال به پایین</string>
+    <string name="home_bookmark_remove">حذف</string>
+    <string name="home_bookmark_remove_named">حذف نشانک %1$s</string>
+    <string name="home_rename_title">تغییر نام نشانک</string>
+    <string name="home_rename_label">نام</string>
+    <string name="home_rename_confirm">تغییر نام</string>
+    <string name="home_rename_blank">یک نام وارد کنید</string>
+    <string name="home_section_recent">اخیر</string>
+    <string name="home_recent_clear">پاک کردن</string>
+    <string name="home_recent_clear_title">موارد اخیر پاک شوند؟</string>
+    <string name="home_recent_clear_body">این کار فهرست فایل‌ها، بایگانی‌ها و پوشه‌های اخیر را خالی می‌کند. خود فایل‌ها همان‌جا می‌مانند.</string>
+    <string name="home_recent_empty_title">هنوز مورد اخیری نیست</string>
+    <string name="home_recent_empty_body">فایل‌هایی که باز یا بارگیری می‌کنید، عکس‌ها و نماگرفت‌های جدید و بایگانی‌هایی که باز یا ایجاد می‌کنید اینجا نمایش داده می‌شوند.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">گزینه‌های بیشتر برای %1$s</string>
+    <string name="home_recent_remove">حذف از موارد اخیر</string>
+    <string name="home_go_to_location">رفتن به مکان</string>
+    <string name="home_recent_remove_named">حذف %1$s از موارد اخیر</string>
+    <string name="home_recent_show_less">نمایش کمتر</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">نمایش %d مورد دیگر</item>
+        <item quantity="other">نمایش %d مورد دیگر</item>
+    </plurals>
+    <string name="home_save_failed">آن تغییر ذخیره نشد. ممکن است حافظهٔ تلفن شما پر باشد.</string>
+    <string name="home_access_not_kept">Android دسترسی به آن پوشه را نگه نداشت. دوباره آن را اضافه کنید.</string>
+</resources>

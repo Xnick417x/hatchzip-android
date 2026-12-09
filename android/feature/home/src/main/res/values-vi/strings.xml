@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">Xây dựng trên HatchZip</string>
+    <string name="home_action_search">Tìm kiếm</string>
+    <string name="home_action_settings">Cài đặt</string>
+    <string name="home_cancel">Hủy</string>
+    <string name="home_open">Mở</string>
+    <string name="home_not_found">Không tìm thấy</string>
+    <string name="home_path_missing">%1$s không còn ở đó. Nếu nó đã được di chuyển, hãy xóa nó khỏi danh sách.</string>
+    <string name="home_engine_title">Giải nén không khả dụng</string>
+    <string name="home_engine_body">Không thể tải công cụ HatchZip trên thiết bị này nên không thể mở, giải nén hoặc khôi phục tập tin lưu trữ. Việc duyệt và quản lý tệp vẫn hoạt động. Cài đặt lại ứng dụng từ Play Store thường khắc phục được.</string>
+    <string name="home_engine_detail">Chi tiết: %1$s</string>
+    <string name="home_error_title">Không thể tải Trang chủ</string>
+    <string name="home_error_body">Đã xảy ra lỗi khi đọc dấu trang và các mục gần đây của bạn.</string>
+    <string name="home_retry">Thử lại</string>
+    <string name="home_active_open">Mở tác vụ</string>
+    <string name="home_task_queued">Đang chờ bắt đầu</string>
+    <string name="home_task_checking">Đang kiểm tra tập tin lưu trữ</string>
+    <string name="home_task_verifying">Đang xác minh tệp</string>
+    <string name="home_task_extracting">Đang giải nén</string>
+    <string name="home_task_testing">Đang kiểm tra</string>
+    <string name="home_task_restoring">Đang khôi phục tập tin lưu trữ</string>
+    <string name="home_task_pausing">Đang tạm dừng</string>
+    <string name="home_op_queued">Đang chờ bắt đầu</string>
+    <string name="home_op_waiting">Đang chờ câu trả lời của bạn</string>
+    <string name="home_op_running">Đang xử lý</string>
+    <string name="home_op_empty_trash">Đang dọn sạch thùng rác</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">Đang sao chép %d mục</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">Đang di chuyển %d mục</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">Đang xóa %d mục</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">Đang chuyển %d mục vào thùng rác</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">Đang khôi phục %d mục từ thùng rác</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">Đang nén %d mục</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">%d mục nữa</item>
+    </plurals>
+    <string name="home_section_continue">Tiếp tục giải nén</string>
+    <string name="home_continue_paused">Đã tạm dừng</string>
+    <string name="home_continue_interrupted">Dừng khi ứng dụng bị đóng</string>
+    <string name="home_continue_no_space">Đã tạm dừng, không đủ dung lượng trống</string>
+    <string name="home_continue_failed">Dừng do lỗi</string>
+    <string name="home_continue_output">Vào %1$s</string>
+    <string name="home_continue_progress">Đã giải nén %1$s/%2$s</string>
+    <string name="home_continue_total">Còn %1$s cần giải nén</string>
+    <string name="home_continue_action">Tiếp tục</string>
+    <string name="home_restore_action">Khôi phục</string>
+    <string name="home_restore_title">Khôi phục %1$s?</string>
+    <string name="home_restore_body">Thao tác này biến tập tin lưu trữ giải nén dở thành tập tin lưu trữ bình thường mà công cụ nào cũng mở được. Các tệp đã giải nén vẫn ở nguyên chỗ.</string>
+    <string name="home_restore_started">Đang khôi phục %1$s</string>
+    <string name="home_restore_not_started">Không thể bắt đầu khôi phục. Hãy thử lại từ Tác vụ.</string>
+    <string name="home_view_tasks">Xem</string>
+    <string name="home_half_extracted">Giải nén dở dang vào %1$s</string>
+    <string name="home_section_storage">Bộ nhớ</string>
+    <string name="home_storage_free">Đã dùng %1$s · trống %2$s</string>
+    <string name="home_storage_unknown">Không rõ kích thước</string>
+    <string name="home_storage_read_only">Chỉ đọc</string>
+    <string name="home_storage_loading">Đang tìm bộ nhớ</string>
+    <string name="home_volume_system">Hệ thống</string>
+    <string name="home_section_app_storage">Bộ nhớ ứng dụng</string>
+    <string name="home_app_storage_add">Thêm</string>
+    <string name="home_app_storage_usage">%1$s trên điện thoại này · %2$s bộ nhớ</string>
+    <string name="home_app_storage_used_only">Đã dùng %1$s</string>
+    <string name="home_app_storage_calculating_progress">Đang tính… đến nay là %1$s</string>
+    <string name="home_app_storage_calculating">Đang tính kích thước…</string>
+    <string name="home_app_storage_empty">Nhấn Thêm để cấp quyền truy cập cho Termux, trình giả lập hoặc các ứng dụng khác.</string>
+    <string name="home_app_storage_remove">Gỡ quyền truy cập</string>
+    <string name="home_app_storage_menu">Tùy chọn khác cho %1$s</string>
+    <string name="home_network_refresh_space">Làm mới dung lượng</string>
+    <string name="home_network_remove">Gỡ máy chủ</string>
+    <string name="home_section_quick">Truy cập nhanh</string>
+    <string name="home_folder_downloads">Tải xuống</string>
+    <string name="home_folder_camera">Máy ảnh</string>
+    <string name="home_folder_pictures">Ảnh</string>
+    <string name="home_folder_documents">Tài liệu</string>
+    <string name="home_folder_music">Nhạc</string>
+    <string name="home_folder_movies">Phim</string>
+    <string name="home_trash">Thùng rác</string>
+    <string name="home_trash_empty">Trống</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">%d mục</item>
+    </plurals>
+    <string name="home_system">Hệ thống</string>
+    <string name="home_system_read_only">Chỉ đọc</string>
+    <string name="home_section_bookmarks">Dấu trang</string>
+    <string name="home_bookmarks_empty_title">Chưa có dấu trang</string>
+    <string name="home_bookmarks_empty_body">Đánh dấu một thư mục từ trình duyệt tệp để giữ nó ở đây.</string>
+    <string name="home_bookmark_menu">Tùy chọn khác cho %1$s</string>
+    <string name="home_bookmark_rename">Đổi tên</string>
+    <string name="home_bookmark_move_up">Chuyển lên</string>
+    <string name="home_bookmark_move_down">Chuyển xuống</string>
+    <string name="home_bookmark_remove">Xóa</string>
+    <string name="home_bookmark_remove_named">Xóa dấu trang %1$s</string>
+    <string name="home_rename_title">Đổi tên dấu trang</string>
+    <string name="home_rename_label">Tên</string>
+    <string name="home_rename_confirm">Đổi tên</string>
+    <string name="home_rename_blank">Hãy nhập tên</string>
+    <string name="home_section_recent">Gần đây</string>
+    <string name="home_recent_clear">Xóa</string>
+    <string name="home_recent_clear_title">Xóa các mục gần đây?</string>
+    <string name="home_recent_clear_body">Thao tác này xóa danh sách tệp, tập tin lưu trữ và thư mục gần đây. Bản thân các tệp vẫn ở nguyên chỗ.</string>
+    <string name="home_recent_empty_title">Chưa có mục gần đây</string>
+    <string name="home_recent_empty_body">Các tệp bạn mở hoặc tải xuống, ảnh và ảnh chụp màn hình mới, cùng tập tin lưu trữ bạn mở hoặc tạo sẽ hiện ở đây.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">Tùy chọn khác cho %1$s</string>
+    <string name="home_recent_remove">Xóa khỏi mục gần đây</string>
+    <string name="home_go_to_location">Đi đến vị trí</string>
+    <string name="home_recent_remove_named">Xóa %1$s khỏi mục gần đây</string>
+    <string name="home_recent_show_less">Thu gọn</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">Hiện thêm %d mục</item>
+    </plurals>
+    <string name="home_save_failed">Không thể lưu thay đổi đó. Bộ nhớ điện thoại của bạn có thể đã đầy.</string>
+    <string name="home_access_not_kept">Android không giữ quyền truy cập vào thư mục đó. Hãy thử thêm lại.</string>
+</resources>

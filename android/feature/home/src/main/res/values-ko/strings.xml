@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip 기반</string>
+    <string name="home_action_search">검색</string>
+    <string name="home_action_settings">설정</string>
+    <string name="home_cancel">취소</string>
+    <string name="home_open">열기</string>
+    <string name="home_not_found">찾을 수 없음</string>
+    <string name="home_path_missing">%1$s이(가) 더 이상 없습니다. 이동했다면 목록에서 삭제하세요.</string>
+    <string name="home_engine_title">압축 해제를 사용할 수 없습니다</string>
+    <string name="home_engine_body">이 기기에서 HatchZip 엔진을 불러오지 못해 압축 파일을 열거나 풀거나 복원할 수 없습니다. 파일 탐색과 관리는 계속 사용할 수 있습니다. Play 스토어에서 앱을 다시 설치하면 대개 해결됩니다.</string>
+    <string name="home_engine_detail">세부정보: %1$s</string>
+    <string name="home_error_title">홈을 불러올 수 없습니다</string>
+    <string name="home_error_body">북마크와 최근 항목을 읽는 중 문제가 발생했습니다.</string>
+    <string name="home_retry">다시 시도</string>
+    <string name="home_active_open">작업 열기</string>
+    <string name="home_task_queued">시작 대기 중</string>
+    <string name="home_task_checking">압축 파일 확인 중</string>
+    <string name="home_task_verifying">파일 검증 중</string>
+    <string name="home_task_extracting">압축 푸는 중</string>
+    <string name="home_task_testing">테스트하는 중</string>
+    <string name="home_task_restoring">압축 파일 복원하는 중</string>
+    <string name="home_task_pausing">일시중지하는 중</string>
+    <string name="home_op_queued">시작 대기 중</string>
+    <string name="home_op_waiting">답변을 기다리는 중</string>
+    <string name="home_op_running">작업 중</string>
+    <string name="home_op_empty_trash">휴지통 비우는 중</string>
+    <plurals name="home_op_copy">
+        <item quantity="other">항목 %d개 복사 중</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="other">항목 %d개 이동 중</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="other">항목 %d개 삭제 중</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="other">항목 %d개를 휴지통으로 이동 중</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="other">휴지통에서 항목 %d개 복원 중</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="other">항목 %d개 압축 중</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="other">%d개 더 있음</item>
+    </plurals>
+    <string name="home_section_continue">압축 풀기 계속</string>
+    <string name="home_continue_paused">일시중지됨</string>
+    <string name="home_continue_interrupted">앱이 종료되어 중지됨</string>
+    <string name="home_continue_no_space">일시중지됨, 여유 공간 부족</string>
+    <string name="home_continue_failed">오류로 중지됨</string>
+    <string name="home_continue_output">대상: %1$s</string>
+    <string name="home_continue_progress">%2$s 중 %1$s 압축 풀림</string>
+    <string name="home_continue_total">%1$s 압축 풀 예정</string>
+    <string name="home_continue_action">계속</string>
+    <string name="home_restore_action">복원</string>
+    <string name="home_restore_title">%1$s을(를) 복원할까요?</string>
+    <string name="home_restore_body">일부만 풀린 압축 파일을 어떤 도구로든 열 수 있는 일반 압축 파일로 되돌립니다. 이미 푼 파일은 그대로 남습니다.</string>
+    <string name="home_restore_started">%1$s 복원하는 중</string>
+    <string name="home_restore_not_started">복원을 시작할 수 없습니다. 작업에서 다시 시도하세요.</string>
+    <string name="home_view_tasks">보기</string>
+    <string name="home_half_extracted">%1$s에 일부만 풀림</string>
+    <string name="home_section_storage">저장소</string>
+    <string name="home_storage_free">%1$s 사용 · %2$s 사용 가능</string>
+    <string name="home_storage_unknown">크기를 알 수 없음</string>
+    <string name="home_storage_read_only">읽기 전용</string>
+    <string name="home_storage_loading">저장소 찾는 중</string>
+    <string name="home_volume_system">시스템</string>
+    <string name="home_section_app_storage">앱 저장소</string>
+    <string name="home_app_storage_add">추가</string>
+    <string name="home_app_storage_usage">이 휴대전화에서 %1$s · 저장소 %2$s</string>
+    <string name="home_app_storage_used_only">%1$s 사용</string>
+    <string name="home_app_storage_calculating_progress">계산 중… 현재까지 %1$s</string>
+    <string name="home_app_storage_calculating">크기 계산 중…</string>
+    <string name="home_app_storage_empty">추가를 탭하여 Termux, 에뮬레이터 또는 다른 앱에 대한 액세스를 허용하세요.</string>
+    <string name="home_app_storage_remove">액세스 삭제</string>
+    <string name="home_app_storage_menu">%1$s 옵션 더보기</string>
+    <string name="home_network_refresh_space">공간 새로고침</string>
+    <string name="home_network_remove">서버 삭제</string>
+    <string name="home_section_quick">빠른 액세스</string>
+    <string name="home_folder_downloads">다운로드</string>
+    <string name="home_folder_camera">카메라</string>
+    <string name="home_folder_pictures">사진</string>
+    <string name="home_folder_documents">문서</string>
+    <string name="home_folder_music">음악</string>
+    <string name="home_folder_movies">동영상</string>
+    <string name="home_trash">휴지통</string>
+    <string name="home_trash_empty">비우기</string>
+    <plurals name="home_trash_count">
+        <item quantity="other">항목 %d개</item>
+    </plurals>
+    <string name="home_system">시스템</string>
+    <string name="home_system_read_only">읽기 전용</string>
+    <string name="home_section_bookmarks">북마크</string>
+    <string name="home_bookmarks_empty_title">북마크가 아직 없습니다</string>
+    <string name="home_bookmarks_empty_body">파일 탐색기에서 폴더를 북마크하면 여기에 보관됩니다.</string>
+    <string name="home_bookmark_menu">%1$s 옵션 더보기</string>
+    <string name="home_bookmark_rename">이름 바꾸기</string>
+    <string name="home_bookmark_move_up">위로 이동</string>
+    <string name="home_bookmark_move_down">아래로 이동</string>
+    <string name="home_bookmark_remove">삭제</string>
+    <string name="home_bookmark_remove_named">북마크 %1$s 삭제</string>
+    <string name="home_rename_title">북마크 이름 바꾸기</string>
+    <string name="home_rename_label">이름</string>
+    <string name="home_rename_confirm">이름 바꾸기</string>
+    <string name="home_rename_blank">이름을 입력하세요</string>
+    <string name="home_section_recent">최근</string>
+    <string name="home_recent_clear">지우기</string>
+    <string name="home_recent_clear_title">최근 항목을 지울까요?</string>
+    <string name="home_recent_clear_body">최근 파일, 압축 파일, 폴더 목록을 비웁니다. 파일 자체는 그대로 남습니다.</string>
+    <string name="home_recent_empty_title">최근 항목이 없습니다</string>
+    <string name="home_recent_empty_body">열거나 다운로드한 파일, 새 사진과 스크린샷, 열거나 만든 압축 파일이 여기에 표시됩니다.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s 옵션 더보기</string>
+    <string name="home_recent_remove">최근 항목에서 삭제</string>
+    <string name="home_go_to_location">위치로 이동</string>
+    <string name="home_recent_remove_named">최근 항목에서 %1$s 삭제</string>
+    <string name="home_recent_show_less">간단히 보기</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="other">%d개 더 보기</item>
+    </plurals>
+    <string name="home_save_failed">변경사항을 저장할 수 없습니다. 휴대전화 저장 공간이 가득 찼을 수 있습니다.</string>
+    <string name="home_access_not_kept">Android가 해당 폴더에 대한 액세스를 유지하지 않았습니다. 다시 추가해 보세요.</string>
+</resources>

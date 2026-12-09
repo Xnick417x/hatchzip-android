@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">نسخ الملفات ونقلها</string>
+    <string name="files_ftp_channel">خادم FTP عبر Wi-Fi</string>
+    <string name="files_ftp_notif_title">خادم FTP قيد التشغيل</string>
+    <string name="files_ftp_notif_running">جارٍ مشاركة الملفات عبر Wi-Fi</string>
+    <string name="files_ftp_notif_stop">إيقاف</string>
+    <string name="files_ftp_notif_waiting">في انتظار Wi-Fi أو نقطة الاتصال</string>
+    <string name="files_op_starting">جارٍ البدء</string>
+    <string name="files_op_waiting">في انتظار اختيارك في Hatch</string>
+    <string name="files_op_cancel">إلغاء</string>
+    <string name="files_op_emptying">جارٍ إفراغ سلة المهملات</string>
+    <string name="files_op_compressing">جارٍ الضغط إلى %1$s</string>
+    <string name="files_op_extracting">جارٍ استخراج %1$s</string>
+    <string name="files_op_finished">تم الانتهاء: %1$s</string>
+    <string name="files_op_failed">حدثت مشكلة في: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="zero">%1$d قيد التشغيل أيضًا</item>
+        <item quantity="one">%1$d آخر قيد التشغيل</item>
+        <item quantity="two">%1$d آخران قيد التشغيل</item>
+        <item quantity="few">%1$d أخرى قيد التشغيل</item>
+        <item quantity="many">%1$d آخر قيد التشغيل</item>
+        <item quantity="other">%1$d آخر قيد التشغيل</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="zero">%1$d في قائمة الانتظار أيضًا</item>
+        <item quantity="one">%1$d آخر في قائمة الانتظار</item>
+        <item quantity="two">%1$d آخران في قائمة الانتظار</item>
+        <item quantity="few">%1$d أخرى في قائمة الانتظار</item>
+        <item quantity="many">%1$d آخر في قائمة الانتظار</item>
+        <item quantity="other">%1$d آخر في قائمة الانتظار</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="zero">جارٍ نسخ %1$d عنصر</item>
+        <item quantity="one">جارٍ نسخ عنصر واحد (%1$d)</item>
+        <item quantity="two">جارٍ نسخ %1$d عنصرين</item>
+        <item quantity="few">جارٍ نسخ %1$d عناصر</item>
+        <item quantity="many">جارٍ نسخ %1$d عنصرًا</item>
+        <item quantity="other">جارٍ نسخ %1$d عنصر</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="zero">جارٍ نقل %1$d عنصر</item>
+        <item quantity="one">جارٍ نقل عنصر واحد (%1$d)</item>
+        <item quantity="two">جارٍ نقل %1$d عنصرين</item>
+        <item quantity="few">جارٍ نقل %1$d عناصر</item>
+        <item quantity="many">جارٍ نقل %1$d عنصرًا</item>
+        <item quantity="other">جارٍ نقل %1$d عنصر</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="zero">جارٍ حذف %1$d عنصر</item>
+        <item quantity="one">جارٍ حذف عنصر واحد (%1$d)</item>
+        <item quantity="two">جارٍ حذف %1$d عنصرين</item>
+        <item quantity="few">جارٍ حذف %1$d عناصر</item>
+        <item quantity="many">جارٍ حذف %1$d عنصرًا</item>
+        <item quantity="other">جارٍ حذف %1$d عنصر</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="zero">جارٍ نقل %1$d عنصر إلى سلة المهملات</item>
+        <item quantity="one">جارٍ نقل عنصر واحد (%1$d) إلى سلة المهملات</item>
+        <item quantity="two">جارٍ نقل %1$d عنصرين إلى سلة المهملات</item>
+        <item quantity="few">جارٍ نقل %1$d عناصر إلى سلة المهملات</item>
+        <item quantity="many">جارٍ نقل %1$d عنصرًا إلى سلة المهملات</item>
+        <item quantity="other">جارٍ نقل %1$d عنصر إلى سلة المهملات</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="zero">جارٍ استعادة %1$d عنصر</item>
+        <item quantity="one">جارٍ استعادة عنصر واحد (%1$d)</item>
+        <item quantity="two">جارٍ استعادة %1$d عنصرين</item>
+        <item quantity="few">جارٍ استعادة %1$d عناصر</item>
+        <item quantity="many">جارٍ استعادة %1$d عنصرًا</item>
+        <item quantity="other">جارٍ استعادة %1$d عنصر</item>
+    </plurals>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">تقدّم الاستخراج</string>
+    <string name="engine_channel_progress_description">يظهر أثناء قيام Hatch باستخراج أرشيف أو اختباره أو استعادته.</string>
+    <string name="engine_channel_results">المهام المنتهية</string>
+    <string name="engine_channel_results_description">يُعلمك عند انتهاء الاستخراج أو إيقافه مؤقتًا أو حاجته إلى انتباهك.</string>
+    <string name="engine_notification_starting">جارٍ البدء</string>
+    <string name="engine_notification_extracting">جارٍ استخراج %1$s</string>
+    <string name="engine_notification_testing">جارٍ اختبار %1$s</string>
+    <string name="engine_notification_restoring">جارٍ استعادة %1$s</string>
+    <string name="engine_phase_queued">في انتظار المهمة السابقة</string>
+    <string name="engine_phase_checking">جارٍ التحقق من مساحة القرص</string>
+    <string name="engine_phase_reading">جارٍ قراءة الأرشيف، %1$d%%</string>
+    <string name="engine_phase_verifying">جارٍ فحص كل ملف قبل الاستخراج</string>
+    <string name="engine_phase_pausing">سيتم الإيقاف المؤقت بعد الملفات الحالية</string>
+    <plurals name="engine_running_more">
+        <item quantity="zero">%1$d قيد التشغيل أيضًا</item>
+        <item quantity="one">%1$d آخر قيد التشغيل</item>
+        <item quantity="two">%1$d آخران قيد التشغيل</item>
+        <item quantity="few">%1$d أخرى قيد التشغيل</item>
+        <item quantity="many">%1$d آخر قيد التشغيل</item>
+        <item quantity="other">%1$d آخر قيد التشغيل</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="zero">%1$d في قائمة الانتظار أيضًا</item>
+        <item quantity="one">%1$d آخر في قائمة الانتظار</item>
+        <item quantity="two">%1$d آخران في قائمة الانتظار</item>
+        <item quantity="few">%1$d أخرى في قائمة الانتظار</item>
+        <item quantity="many">%1$d آخر في قائمة الانتظار</item>
+        <item quantity="other">%1$d آخر في قائمة الانتظار</item>
+    </plurals>
+    <string name="engine_action_pause">إيقاف مؤقت</string>
+    <string name="engine_action_continue">متابعة</string>
+    <string name="engine_done_extracted">تم استخراج %1$s</string>
+    <string name="engine_done_tested">%1$s سليم</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="zero">تم فحص %1$d عنصر</item>
+        <item quantity="one">تم فحص %1$d عنصر</item>
+        <item quantity="two">تم فحص %1$d عنصرين</item>
+        <item quantity="few">تم فحص %1$d عناصر</item>
+        <item quantity="many">تم فحص %1$d عنصرًا</item>
+        <item quantity="other">تم فحص %1$d عنصر</item>
+    </plurals>
+    <string name="engine_done_restored">تمت استعادة %1$s</string>
+    <string name="engine_done_no_space">لا توجد مساحة كافية لـ %1$s</string>
+    <string name="engine_done_no_space_text">لم يتم تغيير أي شيء. أخلِ بعض المساحة ثم تابع.</string>
+    <string name="engine_done_failed">تعذّر استخراج %1$s</string>
+    <string name="engine_done_paused">تم إيقاف %1$s مؤقتًا</string>
+    <string name="engine_done_paused_text">تم حفظ التقدّم. يمكنك المتابعة في أي وقت، حتى بعد إعادة التشغيل.</string>
+    <string name="engine_prompt_title">يحتاج Hatch إلى ردّك</string>
+    <string name="engine_prompt_password">يحتاج %1$s إلى كلمة مروره.</string>
+    <string name="engine_prompt_replace">بعض الملفات من %1$s موجودة بالفعل في المجلد. اختر ما تريد فعله بها.</string>
+    <string name="engine_system_paused">أوقف Android الاستخراج مؤقتًا</string>
+    <string name="engine_system_paused_text">يحدّ Android من المدة التي يمكن للتطبيقات العمل فيها في الخلفية كل يوم. تم حفظ التقدّم؛ افتح Hatch للمتابعة.</string>
+</resources>

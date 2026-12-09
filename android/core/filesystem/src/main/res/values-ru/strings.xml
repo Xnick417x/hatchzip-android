@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Копирование и перемещение файлов</string>
+    <string name="files_ftp_channel">FTP-сервер по Wi-Fi</string>
+    <string name="files_ftp_notif_title">FTP-сервер запущен</string>
+    <string name="files_ftp_notif_running">Файлы доступны по Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Остановить</string>
+    <string name="files_ftp_notif_waiting">Ожидание Wi-Fi или точки доступа</string>
+    <string name="files_op_starting">Запуск</string>
+    <string name="files_op_waiting">Ожидание вашего выбора в Hatch</string>
+    <string name="files_op_cancel">Отмена</string>
+    <string name="files_op_emptying">Очистка корзины</string>
+    <string name="files_op_compressing">Сжатие в %1$s</string>
+    <string name="files_op_extracting">Распаковка: %1$s</string>
+    <string name="files_op_finished">Готово: %1$s</string>
+    <string name="files_op_failed">Проблема: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">Выполняется ещё %1$d</item>
+        <item quantity="few">Выполняются ещё %1$d</item>
+        <item quantity="many">Выполняется ещё %1$d</item>
+        <item quantity="other">Выполняется ещё %1$d</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">В очереди ещё %1$d</item>
+        <item quantity="few">В очереди ещё %1$d</item>
+        <item quantity="many">В очереди ещё %1$d</item>
+        <item quantity="other">В очереди ещё %1$d</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Копируется %1$d объект</item>
+        <item quantity="few">Копируется %1$d объекта</item>
+        <item quantity="many">Копируется %1$d объектов</item>
+        <item quantity="other">Копируется %1$d объектов</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Перемещается %1$d объект</item>
+        <item quantity="few">Перемещается %1$d объекта</item>
+        <item quantity="many">Перемещается %1$d объектов</item>
+        <item quantity="other">Перемещается %1$d объектов</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Удаляется %1$d объект</item>
+        <item quantity="few">Удаляется %1$d объекта</item>
+        <item quantity="many">Удаляется %1$d объектов</item>
+        <item quantity="other">Удаляется %1$d объектов</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">В корзину перемещается %1$d объект</item>
+        <item quantity="few">В корзину перемещается %1$d объекта</item>
+        <item quantity="many">В корзину перемещается %1$d объектов</item>
+        <item quantity="other">В корзину перемещается %1$d объектов</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Восстанавливается %1$d объект</item>
+        <item quantity="few">Восстанавливается %1$d объекта</item>
+        <item quantity="many">Восстанавливается %1$d объектов</item>
+        <item quantity="other">Восстанавливается %1$d объектов</item>
+    </plurals>
+</resources>

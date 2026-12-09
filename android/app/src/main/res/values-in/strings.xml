@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Beranda</string>
+    <string name="app_nav_files">File</string>
+    <string name="app_nav_network">Jaringan</string>
+    <string name="app_nav_tasks">Tugas</string>
+    <string name="app_shortcut_downloads">Unduhan</string>
+    <string name="app_shortcut_tasks">Tugas</string>
+    <string name="app_open_failed">File ini tidak dapat dibuka.</string>
+    <string name="app_open_copying">Menyalin arsip ke Unduhan, karena arsip dibagikan tanpa path yang dapat diekstrak langsung oleh Hatch.</string>
+    <string name="app_open_copied">Salinan disimpan di %1$s.</string>
+    <string name="app_open_folder_failed">Folder itu tidak dapat dibuka.</string>
+    <string name="app_default_hint_title">Selalu buka dengan Hatch</string>
+    <string name="app_default_hint_body">Lain kali Android menanyakan aplikasi untuk membuka arsip atau folder, pilih Hatch lalu ketuk Selalu.\n\nJika aplikasi lain membukanya tanpa bertanya, buka info aplikasi tersebut di Setelan, buka Buka secara default, lalu hapus setelan default-nya.</string>
+    <string name="app_default_hint_ok">Mengerti</string>
+    <string name="app_engine_missing">Mesin ekstraksi tidak dapat dimuat: %1$s</string>
+    <string name="pdf_viewer_label">Penampil PDF Hatch</string>
+    <string name="pdf_page_of">Halaman %1$d dari %2$d</string>
+    <string name="pdf_go_to_page">Buka halaman</string>
+    <string name="pdf_page_range">Halaman (1 sampai %1$d)</string>
+    <string name="pdf_go">Buka</string>
+    <string name="pdf_cancel">Batal</string>
+    <string name="pdf_night">Mode malam</string>
+    <string name="pdf_day">Mode siang</string>
+    <string name="pdf_share">Bagikan</string>
+    <string name="pdf_close">Tutup</string>
+    <string name="pdf_cannot_open">PDF ini tidak dapat dibuka.</string>
+    <string name="pdf_protected">PDF ini dilindungi kata sandi. Buka di aplikasi PDF lain.</string>
+    <string name="pdf_damaged">PDF ini tampaknya rusak dan tidak dapat ditampilkan.</string>
+    <string name="pdf_print">Cetak</string>
+    <string name="pdf_password_needed">PDF ini dikunci dengan kata sandi.</string>
+    <string name="pdf_password">Kata sandi</string>
+    <string name="pdf_password_wrong">Kata sandi itu tidak bisa membukanya.</string>
+    <string name="pdf_open">Buka</string>
+    <string name="media_viewer_label">Penampil Foto &amp; Video Hatch</string>
+    <string name="text_viewer_label">Penampil Teks Hatch</string>
+    <string name="audio_player_label">Pemutar Audio Hatch</string>
+    <string name="quick_extract_label">Ekstrak ke ./&lt;Nama arsip&gt;/</string>
+    <string name="quick_extract_started">Mengekstrak ke %1$s. Progres ada di notifikasi.</string>
+    <string name="quick_extract_engine_missing">Mesin ekstraksi Hatch tidak tersedia di perangkat ini.</string>
+    <string name="quick_extract_needs_access">Hatch memerlukan akses ke semua file untuk mengekstrak. Membuka Hatch untuk menyiapkannya.</string>
+</resources>

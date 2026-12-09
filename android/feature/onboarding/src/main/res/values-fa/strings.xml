@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">بازگشت</string>
+    <string name="onboarding_next">بعدی</string>
+    <string name="onboarding_skip">رد شدن</string>
+    <string name="onboarding_start">شروع</string>
+    <string name="onboarding_page_position">صفحهٔ %1$d از %2$d</string>
+    <string name="onboarding_welcome_title">به Hatch خوش آمدید</string>
+    <string name="onboarding_welcome_body">Hatch یک مدیر فایل Android است که بر پایهٔ موتور HatchZip ساخته شده است. با بیرون آمدن فایل‌ها، بایگانی‌ها در همان‌جا کوچک می‌شوند، پس فقط برای خروجی به فضا نیاز دارید.</string>
+    <string name="onboarding_welcome_formats">سازگار با</string>
+    <string name="onboarding_format_split">بایگانی‌های چندبخشی</string>
+    <string name="onboarding_engine_missing_title">استخراج در دسترس نیست</string>
+    <string name="onboarding_engine_missing_body">موتور استخراج در این دستگاه بارگیری نشد. همچنان می‌توانید فایل‌هایتان را مرور و مدیریت کنید. نصب مجدد Hatch از Google Play معمولاً این مشکل را برطرف می‌کند.</string>
+    <string name="onboarding_how_title">چگونه کار می‌کند</string>
+    <string name="onboarding_how_body">Hatch فایل‌ها را از انتهای بایگانی بیرون می‌آورد و هم‌زمان فضا را پس می‌دهد. با ظاهر شدن فایل‌هایتان، بایگانی کوچک‌تر می‌شود.</string>
+    <string name="onboarding_how_illustration">نوار بایگانی کوچک می‌شود و نوار فایل‌های استخراج‌شده بزرگ می‌شود</string>
+    <string name="onboarding_how_archive">بایگانی</string>
+    <string name="onboarding_how_output">فایل‌های شما</string>
+    <string name="onboarding_how_check">پیش از شروع فضای خالی را بررسی می‌کند و فقط وقتی همه‌چیز جا شود شروع می‌کند.</string>
+    <string name="onboarding_how_margin">همیشه مقداری فضای خالی را به‌عنوان حاشیهٔ ایمنی در دستگاهتان نگه می‌دارد.</string>
+    <string name="onboarding_how_pause">می‌توانید آن را متوقف کنید یا ممکن است هر زمان قطع شود. از همان‌جا که ایستاده ادامه می‌دهد.</string>
+    <string name="onboarding_how_keep">ترجیح می‌دهید بایگانی را نگه دارید؟ همیشه می‌توانید نگه داشتن آن و استخراج معمولی را انتخاب کنید.</string>
+    <string name="onboarding_storage_title">دسترسی به فایل‌های شما</string>
+    <string name="onboarding_storage_body">برای استخراج در همان‌جا، Hatch هنگام استخراج خود فایل بایگانی را تغییر می‌دهد. Android فقط با دسترسی به همهٔ فایل‌ها این را مجاز می‌داند.</string>
+    <string name="onboarding_storage_private">Hatch تبلیغات، تحلیل‌گر یا داده‌سنجی از راه دور ندارد. دسترسی به شبکه فقط برای سرورهای FTP/SFTP که پیکربندی می‌کنید استفاده می‌شود.</string>
+    <string name="onboarding_storage_allow">اجازه دادن</string>
+    <string name="onboarding_storage_not_now">حالا نه</string>
+    <string name="onboarding_storage_granted">دسترسی به همهٔ فایل‌ها روشن است</string>
+    <string name="onboarding_storage_deferred_title">بعداً هم می‌توانید اجازه دهید</string>
+    <string name="onboarding_storage_deferred_body">تا آن زمان مرور محدود است و استخراج در همان‌جا خاموش است. هر زمان می‌توانید از داخل برنامه دسترسی را مجاز کنید.</string>
+    <string name="onboarding_notifications_title">در جریان باشید</string>
+    <string name="onboarding_notifications_body">بایگانی‌های بزرگ ممکن است کمی طول بکشند. Hatch پیشرفت را در اعلان نشان می‌دهد و پایان استخراج را اطلاع می‌دهد، پس در این مدت می‌توانید از برنامه‌های دیگر استفاده کنید.</string>
+    <string name="onboarding_notifications_allow">اجازهٔ اعلان‌ها</string>
+    <string name="onboarding_notifications_granted">اعلان‌ها روشن است</string>
+    <string name="onboarding_notifications_blocked">اعلان‌ها برای Hatch خاموش است. می‌توانید آن‌ها را در تنظیمات سیستم روشن کنید.</string>
+    <string name="onboarding_notifications_settings">باز کردن تنظیمات</string>
+    <string name="onboarding_notifications_optional">این مورد اختیاری است. استخراج‌ها بدون آن هم به همین شکل اجرا می‌شوند.</string>
+    <string name="onboarding_ready_title">همه‌چیز آماده است</string>
+    <string name="onboarding_ready_body">برای دیدن محتوای یک بایگانی، آن را از فایل‌هایتان باز کنید یا در همان‌جا استخراج کنید.</string>
+    <string name="onboarding_ready_storage_on">دسترسی به همهٔ فایل‌ها روشن است</string>
+    <string name="onboarding_ready_storage_off">دسترسی به همهٔ فایل‌ها خاموش است، بنابراین استخراج در همان‌جا فعلاً خاموش است</string>
+    <string name="onboarding_ready_notifications_on">اعلان‌ها روشن است</string>
+    <string name="onboarding_ready_notifications_off">اعلان‌ها خاموش است</string>
+    <string name="onboarding_ready_engine_on">موتور استخراج آماده است</string>
+    <string name="onboarding_ready_engine_off">موتور استخراج در این دستگاه در دسترس نیست</string>
+</resources>

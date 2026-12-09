@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip üzerine kuruludur</string>
+    <string name="home_action_search">Ara</string>
+    <string name="home_action_settings">Ayarlar</string>
+    <string name="home_cancel">İptal</string>
+    <string name="home_open">Aç</string>
+    <string name="home_not_found">Bulunamadı</string>
+    <string name="home_path_missing">%1$s artık orada değil. Taşındıysa listeden kaldırın.</string>
+    <string name="home_engine_title">Çıkarma kullanılamıyor</string>
+    <string name="home_engine_body">HatchZip motoru bu cihazda yüklenemedi, bu yüzden arşivler açılamıyor, çıkarılamıyor veya geri yüklenemiyor. Dosyalara göz atma ve yönetme yine çalışır. Uygulamayı Play Store\'dan yeniden yüklemek genellikle sorunu çözer.</string>
+    <string name="home_engine_detail">Ayrıntılar: %1$s</string>
+    <string name="home_error_title">Ana sayfa yüklenemedi</string>
+    <string name="home_error_body">Yer imleriniz ve son öğeleriniz okunurken bir sorun oluştu.</string>
+    <string name="home_retry">Tekrar dene</string>
+    <string name="home_active_open">Görevleri aç</string>
+    <string name="home_task_queued">Başlamayı bekliyor</string>
+    <string name="home_task_checking">Arşiv denetleniyor</string>
+    <string name="home_task_verifying">Dosyalar doğrulanıyor</string>
+    <string name="home_task_extracting">Çıkarılıyor</string>
+    <string name="home_task_testing">Test ediliyor</string>
+    <string name="home_task_restoring">Arşiv geri yükleniyor</string>
+    <string name="home_task_pausing">Duraklatılıyor</string>
+    <string name="home_op_queued">Başlamayı bekliyor</string>
+    <string name="home_op_waiting">Yanıtınız bekleniyor</string>
+    <string name="home_op_running">Çalışıyor</string>
+    <string name="home_op_empty_trash">Çöp kutusu boşaltılıyor</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%d öğe kopyalanıyor</item>
+        <item quantity="other">%d öğe kopyalanıyor</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%d öğe taşınıyor</item>
+        <item quantity="other">%d öğe taşınıyor</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%d öğe siliniyor</item>
+        <item quantity="other">%d öğe siliniyor</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%d öğe çöp kutusuna taşınıyor</item>
+        <item quantity="other">%d öğe çöp kutusuna taşınıyor</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">%d öğe çöp kutusundan geri yükleniyor</item>
+        <item quantity="other">%d öğe çöp kutusundan geri yükleniyor</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%d öğe sıkıştırılıyor</item>
+        <item quantity="other">%d öğe sıkıştırılıyor</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">%d tane daha</item>
+        <item quantity="other">%d tane daha</item>
+    </plurals>
+    <string name="home_section_continue">Çıkarmaya devam et</string>
+    <string name="home_continue_paused">Duraklatıldı</string>
+    <string name="home_continue_interrupted">Uygulama kapatılınca durdu</string>
+    <string name="home_continue_no_space">Duraklatıldı, yeterli boş alan yok</string>
+    <string name="home_continue_failed">Bir hata nedeniyle durdu</string>
+    <string name="home_continue_output">Hedef: %1$s</string>
+    <string name="home_continue_progress">%2$s içinden %1$s çıkarıldı</string>
+    <string name="home_continue_total">%1$s çıkarılacak</string>
+    <string name="home_continue_action">Devam et</string>
+    <string name="home_restore_action">Geri yükle</string>
+    <string name="home_restore_title">%1$s geri yüklensin mi?</string>
+    <string name="home_restore_body">Bu, yarıda çıkarılmış arşivi her aracın açabileceği normal bir arşive çevirir. Çıkarılmış dosyalar olduğu yerde kalır.</string>
+    <string name="home_restore_started">%1$s geri yükleniyor</string>
+    <string name="home_restore_not_started">Geri yükleme başlatılamadı. Görevler\'den tekrar deneyin.</string>
+    <string name="home_view_tasks">Görüntüle</string>
+    <string name="home_half_extracted">%1$s konumuna yarıda çıkarıldı</string>
+    <string name="home_section_storage">Depolama</string>
+    <string name="home_storage_free">%1$s kullanıldı · %2$s boş</string>
+    <string name="home_storage_unknown">Boyut bilinmiyor</string>
+    <string name="home_storage_read_only">Salt okunur</string>
+    <string name="home_storage_loading">Depolama aranıyor</string>
+    <string name="home_volume_system">Sistem</string>
+    <string name="home_section_app_storage">Uygulama depolaması</string>
+    <string name="home_app_storage_add">Ekle</string>
+    <string name="home_app_storage_usage">Bu telefonda %1$s · depolamanın %2$s</string>
+    <string name="home_app_storage_used_only">%1$s kullanıldı</string>
+    <string name="home_app_storage_calculating_progress">Hesaplanıyor… şimdilik %1$s</string>
+    <string name="home_app_storage_calculating">Boyut hesaplanıyor…</string>
+    <string name="home_app_storage_empty">Termux, emülatörler veya diğer uygulamalara erişim vermek için Ekle\'ye dokunun.</string>
+    <string name="home_app_storage_remove">Erişimi kaldır</string>
+    <string name="home_app_storage_menu">%1$s için diğer seçenekler</string>
+    <string name="home_network_refresh_space">Alanı yenile</string>
+    <string name="home_network_remove">Sunucuyu kaldır</string>
+    <string name="home_section_quick">Hızlı erişim</string>
+    <string name="home_folder_downloads">İndirilenler</string>
+    <string name="home_folder_camera">Kamera</string>
+    <string name="home_folder_pictures">Resimler</string>
+    <string name="home_folder_documents">Belgeler</string>
+    <string name="home_folder_music">Müzik</string>
+    <string name="home_folder_movies">Filmler</string>
+    <string name="home_trash">Çöp kutusu</string>
+    <string name="home_trash_empty">Boş</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d öğe</item>
+        <item quantity="other">%d öğe</item>
+    </plurals>
+    <string name="home_system">Sistem</string>
+    <string name="home_system_read_only">Salt okunur</string>
+    <string name="home_section_bookmarks">Yer imleri</string>
+    <string name="home_bookmarks_empty_title">Henüz yer imi yok</string>
+    <string name="home_bookmarks_empty_body">Burada tutmak için dosya gezgininden bir klasörü yer imlerine ekleyin.</string>
+    <string name="home_bookmark_menu">%1$s için diğer seçenekler</string>
+    <string name="home_bookmark_rename">Yeniden adlandır</string>
+    <string name="home_bookmark_move_up">Yukarı taşı</string>
+    <string name="home_bookmark_move_down">Aşağı taşı</string>
+    <string name="home_bookmark_remove">Kaldır</string>
+    <string name="home_bookmark_remove_named">%1$s yer imini kaldır</string>
+    <string name="home_rename_title">Yer imini yeniden adlandır</string>
+    <string name="home_rename_label">Ad</string>
+    <string name="home_rename_confirm">Yeniden adlandır</string>
+    <string name="home_rename_blank">Bir ad girin</string>
+    <string name="home_section_recent">Son kullanılanlar</string>
+    <string name="home_recent_clear">Temizle</string>
+    <string name="home_recent_clear_title">Son öğeler temizlensin mi?</string>
+    <string name="home_recent_clear_body">Bu, son dosya, arşiv ve klasörler listesini boşaltır. Dosyaların kendisi olduğu yerde kalır.</string>
+    <string name="home_recent_empty_title">Henüz son öğe yok</string>
+    <string name="home_recent_empty_body">Açtığınız veya indirdiğiniz dosyalar, yeni fotoğraflar ve ekran görüntüleri, açtığınız veya oluşturduğunuz arşivler burada görünür.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s için diğer seçenekler</string>
+    <string name="home_recent_remove">Son kullanılanlardan kaldır</string>
+    <string name="home_go_to_location">Konuma git</string>
+    <string name="home_recent_remove_named">%1$s öğesini son kullanılanlardan kaldır</string>
+    <string name="home_recent_show_less">Daha az göster</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">%d tane daha göster</item>
+        <item quantity="other">%d tane daha göster</item>
+    </plurals>
+    <string name="home_save_failed">Bu değişiklik kaydedilemedi. Telefonunuzun depolaması dolu olabilir.</string>
+    <string name="home_access_not_kept">Android o klasöre erişimi korumadı. Yeniden eklemeyi deneyin.</string>
+</resources>

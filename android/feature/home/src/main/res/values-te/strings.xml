@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">HatchZip ఆధారంగా రూపొందించబడింది</string>
+    <string name="home_action_search">శోధించండి</string>
+    <string name="home_action_settings">సెట్టింగ్‌లు</string>
+    <string name="home_cancel">రద్దు చేయండి</string>
+    <string name="home_open">తెరవండి</string>
+    <string name="home_not_found">కనుగొనబడలేదు</string>
+    <string name="home_path_missing">%1$s ఇక అక్కడ లేదు. దాన్ని తరలించి ఉంటే, జాబితా నుండి తీసివేయండి.</string>
+    <string name="home_engine_title">ఎక్స్‌ట్రాక్షన్ అందుబాటులో లేదు</string>
+    <string name="home_engine_body">HatchZip ఇంజిన్‌ను ఈ పరికరంలో లోడ్ చేయలేకపోయింది, కాబట్టి ఆర్కైవ్‌లను తెరవడం, ఎక్స్‌ట్రాక్ట్ చేయడం లేదా రీస్టోర్ చేయడం సాధ్యం కాదు. ఫైళ్లను బ్రౌజ్ చేయడం మరియు నిర్వహించడం ఇంకా పనిచేస్తాయి. Play Store నుండి యాప్‌ను మళ్లీ ఇన్‌స్టాల్ చేస్తే సాధారణంగా ఇది సరవుతుంది.</string>
+    <string name="home_engine_detail">వివరాలు: %1$s</string>
+    <string name="home_error_title">హోమ్‌ను లోడ్ చేయడం సాధ్యం కాలేదు</string>
+    <string name="home_error_body">మీ బుక్‌మార్క్‌లు మరియు ఇటీవలి అంశాలను చదువుతున్నప్పుడు ఏదో తప్పు జరిగింది.</string>
+    <string name="home_retry">మళ్లీ ప్రయత్నించండి</string>
+    <string name="home_active_open">టాస్క్‌లను తెరవండి</string>
+    <string name="home_task_queued">ప్రారంభం కోసం వేచి ఉంది</string>
+    <string name="home_task_checking">ఆర్కైవ్‌ను తనిఖీ చేస్తోంది</string>
+    <string name="home_task_verifying">ఫైళ్లను ధృవీకరిస్తోంది</string>
+    <string name="home_task_extracting">ఎక్స్‌ట్రాక్ట్ అవుతోంది</string>
+    <string name="home_task_testing">పరీక్షిస్తోంది</string>
+    <string name="home_task_restoring">ఆర్కైవ్‌ను రీస్టోర్ చేస్తోంది</string>
+    <string name="home_task_pausing">ఆగుతోంది</string>
+    <string name="home_op_queued">ప్రారంభం కోసం వేచి ఉంది</string>
+    <string name="home_op_waiting">మీ సమాధానం కోసం వేచి ఉంది</string>
+    <string name="home_op_running">పని జరుగుతోంది</string>
+    <string name="home_op_empty_trash">ట్రాష్‌ను ఖాళీ చేస్తోంది</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">%d అంశాన్ని కాపీ చేస్తోంది</item>
+        <item quantity="other">%d అంశాలను కాపీ చేస్తోంది</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">%d అంశాన్ని తరలిస్తోంది</item>
+        <item quantity="other">%d అంశాలను తరలిస్తోంది</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">%d అంశాన్ని తొలగిస్తోంది</item>
+        <item quantity="other">%d అంశాలను తొలగిస్తోంది</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">%d అంశాన్ని ట్రాష్‌కు తరలిస్తోంది</item>
+        <item quantity="other">%d అంశాలను ట్రాష్‌కు తరలిస్తోంది</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">ట్రాష్ నుండి %d అంశాన్ని రీస్టోర్ చేస్తోంది</item>
+        <item quantity="other">ట్రాష్ నుండి %d అంశాలను రీస్టోర్ చేస్తోంది</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">%d అంశాన్ని కంప్రెస్ చేస్తోంది</item>
+        <item quantity="other">%d అంశాలను కంప్రెస్ చేస్తోంది</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">మరో %d</item>
+        <item quantity="other">మరో %d</item>
+    </plurals>
+    <string name="home_section_continue">ఎక్స్‌ట్రాక్ట్ చేయడం కొనసాగించండి</string>
+    <string name="home_continue_paused">పాజ్ చేయబడింది</string>
+    <string name="home_continue_interrupted">యాప్ మూసివేసినప్పుడు ఆగిపోయింది</string>
+    <string name="home_continue_no_space">పాజ్ చేయబడింది, తగినంత ఖాళీ స్థలం లేదు</string>
+    <string name="home_continue_failed">లోపం కారణంగా ఆగిపోయింది</string>
+    <string name="home_continue_output">%1$sకు</string>
+    <string name="home_continue_progress">%2$sలో %1$s ఎక్స్‌ట్రాక్ట్ అయింది</string>
+    <string name="home_continue_total">%1$s ఎక్స్‌ట్రాక్ట్ చేయాలి</string>
+    <string name="home_continue_action">కొనసాగించండి</string>
+    <string name="home_restore_action">రీస్టోర్ చేయండి</string>
+    <string name="home_restore_title">%1$sను రీస్టోర్ చేయాలా?</string>
+    <string name="home_restore_body">ఇది సగం ఎక్స్‌ట్రాక్ట్ అయిన ఆర్కైవ్‌ను మళ్లీ ఏ టూల్ అయినా తెరవగల సాధారణ ఆర్కైవ్‌గా మారుస్తుంది. ఇప్పటికే ఎక్స్‌ట్రాక్ట్ చేసిన ఫైళ్లు ఉన్నచోటే ఉంటాయి.</string>
+    <string name="home_restore_started">%1$s రీస్టోర్ అవుతోంది</string>
+    <string name="home_restore_not_started">రీస్టోర్ ప్రారంభం కాలేదు. టాస్క్‌ల నుండి మళ్లీ ప్రయత్నించండి.</string>
+    <string name="home_view_tasks">చూడండి</string>
+    <string name="home_half_extracted">%1$sకు సగం ఎక్స్‌ట్రాక్ట్ అయింది</string>
+    <string name="home_section_storage">స్టోరేజ్</string>
+    <string name="home_storage_free">%1$s వాడారు · %2$s ఖాళీ</string>
+    <string name="home_storage_unknown">పరిమాణం తెలియదు</string>
+    <string name="home_storage_read_only">చదవడానికి మాత్రమే</string>
+    <string name="home_storage_loading">స్టోరేజ్ కోసం చూస్తోంది</string>
+    <string name="home_volume_system">సిస్టమ్</string>
+    <string name="home_section_app_storage">యాప్ స్టోరేజ్</string>
+    <string name="home_app_storage_add">జోడించండి</string>
+    <string name="home_app_storage_usage">ఈ ఫోన్‌లో %1$s · స్టోరేజ్‌లో %2$s</string>
+    <string name="home_app_storage_used_only">%1$s వాడారు</string>
+    <string name="home_app_storage_calculating_progress">లెక్కిస్తోంది… ఇప్పటివరకు %1$s</string>
+    <string name="home_app_storage_calculating">పరిమాణాన్ని లెక్కిస్తోంది…</string>
+    <string name="home_app_storage_empty">Termux, ఎమ్యులేటర్‌లు లేదా ఇతర యాప్‌లకు యాక్సెస్ ఇవ్వడానికి జోడించండి నొక్కండి.</string>
+    <string name="home_app_storage_remove">యాక్సెస్‌ను తీసివేయండి</string>
+    <string name="home_app_storage_menu">%1$s కోసం మరిన్ని ఎంపికలు</string>
+    <string name="home_network_refresh_space">స్థలాన్ని రిఫ్రెష్ చేయండి</string>
+    <string name="home_network_remove">సర్వర్‌ను తీసివేయండి</string>
+    <string name="home_section_quick">త్వరిత యాక్సెస్</string>
+    <string name="home_folder_downloads">డౌన్‌లోడ్‌లు</string>
+    <string name="home_folder_camera">కెమెరా</string>
+    <string name="home_folder_pictures">చిత్రాలు</string>
+    <string name="home_folder_documents">పత్రాలు</string>
+    <string name="home_folder_music">సంగీతం</string>
+    <string name="home_folder_movies">సినిమాలు</string>
+    <string name="home_trash">ట్రాష్</string>
+    <string name="home_trash_empty">ఖాళీ</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">%d అంశం</item>
+        <item quantity="other">%d అంశాలు</item>
+    </plurals>
+    <string name="home_system">సిస్టమ్</string>
+    <string name="home_system_read_only">చదవడానికి మాత్రమే</string>
+    <string name="home_section_bookmarks">బుక్‌మార్క్‌లు</string>
+    <string name="home_bookmarks_empty_title">ఇంకా బుక్‌మార్క్‌లు లేవు</string>
+    <string name="home_bookmarks_empty_body">ఫోల్డర్‌ను ఇక్కడ ఉంచడానికి ఫైల్ బ్రౌజర్ నుండి దాన్ని బుక్‌మార్క్ చేయండి.</string>
+    <string name="home_bookmark_menu">%1$s కోసం మరిన్ని ఎంపికలు</string>
+    <string name="home_bookmark_rename">పేరు మార్చండి</string>
+    <string name="home_bookmark_move_up">పైకి తరలించండి</string>
+    <string name="home_bookmark_move_down">కిందికి తరలించండి</string>
+    <string name="home_bookmark_remove">తీసివేయండి</string>
+    <string name="home_bookmark_remove_named">బుక్‌మార్క్ %1$sను తీసివేయండి</string>
+    <string name="home_rename_title">బుక్‌మార్క్ పేరు మార్చండి</string>
+    <string name="home_rename_label">పేరు</string>
+    <string name="home_rename_confirm">పేరు మార్చండి</string>
+    <string name="home_rename_blank">పేరును నమోదు చేయండి</string>
+    <string name="home_section_recent">ఇటీవలివి</string>
+    <string name="home_recent_clear">క్లియర్ చేయండి</string>
+    <string name="home_recent_clear_title">ఇటీవలి అంశాలను క్లియర్ చేయాలా?</string>
+    <string name="home_recent_clear_body">ఇది ఇటీవలి ఫైళ్లు, ఆర్కైవ్‌లు మరియు ఫోల్డర్‌ల జాబితాను ఖాళీ చేస్తుంది. ఫైళ్లు ఉన్నచోటే ఉంటాయి.</string>
+    <string name="home_recent_empty_title">ఇంకా ఇటీవలివి ఏవీ లేవు</string>
+    <string name="home_recent_empty_body">మీరు తెరిచిన లేదా డౌన్‌లోడ్ చేసిన ఫైళ్లు, కొత్త ఫోటోలు మరియు స్క్రీన్‌షాట్‌లు, మీరు తెరిచిన లేదా తయారుచేసిన ఆర్కైవ్‌లు ఇక్కడ కనిపిస్తాయి.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">%1$s కోసం మరిన్ని ఎంపికలు</string>
+    <string name="home_recent_remove">ఇటీవలివాటి నుండి తీసివేయండి</string>
+    <string name="home_go_to_location">లొకేషన్‌కు వెళ్లండి</string>
+    <string name="home_recent_remove_named">ఇటీవలివాటి నుండి %1$sను తీసివేయండి</string>
+    <string name="home_recent_show_less">తక్కువ చూపించు</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">మరో %d చూపించు</item>
+        <item quantity="other">మరో %d చూపించు</item>
+    </plurals>
+    <string name="home_save_failed">ఆ మార్పును సేవ్ చేయడం సాధ్యం కాలేదు. మీ ఫోన్ స్టోరేజ్ నిండి ఉండవచ్చు.</string>
+    <string name="home_access_not_kept">ఆ ఫోల్డర్‌కు యాక్సెస్‌ను Android ఉంచుకోలేదు. దాన్ని మళ్లీ జోడించి చూడండి.</string>
+</resources>

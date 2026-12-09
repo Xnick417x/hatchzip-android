@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_subtitle">Imejengwa juu ya HatchZip</string>
+    <string name="home_action_search">Tafuta</string>
+    <string name="home_action_settings">Mipangilio</string>
+    <string name="home_cancel">Ghairi</string>
+    <string name="home_open">Fungua</string>
+    <string name="home_not_found">Haikupatikana</string>
+    <string name="home_path_missing">%1$s haipo tena hapo. Ikiwa ilihamishwa, iondoe kwenye orodha.</string>
+    <string name="home_engine_title">Kutoa faili hakupatikani</string>
+    <string name="home_engine_body">Injini ya HatchZip haikuweza kupakiwa kwenye kifaa hiki, kwa hivyo kumbukumbu haziwezi kufunguliwa, kutolewa wala kurejeshwa. Kuvinjari na kudhibiti faili bado kunafanya kazi. Kusakinisha upya programu kutoka Play Store kwa kawaida hurekebisha hili.</string>
+    <string name="home_engine_detail">Maelezo: %1$s</string>
+    <string name="home_error_title">Mwanzo haukuweza kupakiwa</string>
+    <string name="home_error_body">Hitilafu imetokea wakati wa kusoma alamisho zako na vipengee vya hivi karibuni.</string>
+    <string name="home_retry">Jaribu tena</string>
+    <string name="home_active_open">Fungua kazi</string>
+    <string name="home_task_queued">Inasubiri kuanza</string>
+    <string name="home_task_checking">Inakagua kumbukumbu</string>
+    <string name="home_task_verifying">Inathibitisha faili</string>
+    <string name="home_task_extracting">Inatoa</string>
+    <string name="home_task_testing">Inajaribu</string>
+    <string name="home_task_restoring">Inarejesha kumbukumbu</string>
+    <string name="home_task_pausing">Inasitisha</string>
+    <string name="home_op_queued">Inasubiri kuanza</string>
+    <string name="home_op_waiting">Inasubiri jibu lako</string>
+    <string name="home_op_running">Inafanya kazi</string>
+    <string name="home_op_empty_trash">Inamwaga tupio</string>
+    <plurals name="home_op_copy">
+        <item quantity="one">Inanakili kipengee %d</item>
+        <item quantity="other">Inanakili vipengee %d</item>
+    </plurals>
+    <plurals name="home_op_move">
+        <item quantity="one">Inahamisha kipengee %d</item>
+        <item quantity="other">Inahamisha vipengee %d</item>
+    </plurals>
+    <plurals name="home_op_delete">
+        <item quantity="one">Inafuta kipengee %d</item>
+        <item quantity="other">Inafuta vipengee %d</item>
+    </plurals>
+    <plurals name="home_op_trash">
+        <item quantity="one">Inahamishia tupioni kipengee %d</item>
+        <item quantity="other">Inahamishia tupioni vipengee %d</item>
+    </plurals>
+    <plurals name="home_op_restore">
+        <item quantity="one">Inarejesha kipengee %d kutoka tupioni</item>
+        <item quantity="other">Inarejesha vipengee %d kutoka tupioni</item>
+    </plurals>
+    <plurals name="home_op_compress">
+        <item quantity="one">Inabana kipengee %d</item>
+        <item quantity="other">Inabana vipengee %d</item>
+    </plurals>
+    <plurals name="home_active_more">
+        <item quantity="one">Nyingine %d</item>
+        <item quantity="other">Nyingine %d</item>
+    </plurals>
+    <string name="home_section_continue">Endelea kutoa</string>
+    <string name="home_continue_paused">Imesitishwa</string>
+    <string name="home_continue_interrupted">Ilisimama programu ilipofungwa</string>
+    <string name="home_continue_no_space">Imesitishwa, nafasi haitoshi</string>
+    <string name="home_continue_failed">Ilisimamishwa na hitilafu</string>
+    <string name="home_continue_output">Hadi %1$s</string>
+    <string name="home_continue_progress">%1$s kati ya %2$s zimetolewa</string>
+    <string name="home_continue_total">%1$s za kutoa</string>
+    <string name="home_continue_action">Endelea</string>
+    <string name="home_restore_action">Rejesha</string>
+    <string name="home_restore_title">Kurejesha %1$s?</string>
+    <string name="home_restore_body">Hii inageuza kumbukumbu iliyotolewa nusu kuwa ya kawaida tena ambayo zana yoyote inaweza kuifungua. Faili zilizokwisha kutolewa zinabaki mahali zilipo.</string>
+    <string name="home_restore_started">Inarejesha %1$s</string>
+    <string name="home_restore_not_started">Urejeshaji haukuweza kuanza. Jaribu tena kutoka Kazi.</string>
+    <string name="home_view_tasks">Tazama</string>
+    <string name="home_half_extracted">Imetolewa nusu hadi %1$s</string>
+    <string name="home_section_storage">Hifadhi</string>
+    <string name="home_storage_free">%1$s zimetumika · %2$s zipo</string>
+    <string name="home_storage_unknown">Ukubwa haujulikani</string>
+    <string name="home_storage_read_only">Kusoma tu</string>
+    <string name="home_storage_loading">Inatafuta hifadhi</string>
+    <string name="home_volume_system">Mfumo</string>
+    <string name="home_section_app_storage">Hifadhi ya programu</string>
+    <string name="home_app_storage_add">Ongeza</string>
+    <string name="home_app_storage_usage">%1$s kwenye simu hii · %2$s za hifadhi</string>
+    <string name="home_app_storage_used_only">%1$s zimetumika</string>
+    <string name="home_app_storage_calculating_progress">Inakokotoa… %1$s hadi sasa</string>
+    <string name="home_app_storage_calculating">Inakokotoa ukubwa…</string>
+    <string name="home_app_storage_empty">Gusa Ongeza ili kutoa ufikiaji kwa Termux, vigeuzi au programu nyingine.</string>
+    <string name="home_app_storage_remove">Ondoa ufikiaji</string>
+    <string name="home_app_storage_menu">Chaguo zaidi za %1$s</string>
+    <string name="home_network_refresh_space">Onyesha upya nafasi</string>
+    <string name="home_network_remove">Ondoa seva</string>
+    <string name="home_section_quick">Ufikiaji wa haraka</string>
+    <string name="home_folder_downloads">Vipakuliwa</string>
+    <string name="home_folder_camera">Kamera</string>
+    <string name="home_folder_pictures">Picha</string>
+    <string name="home_folder_documents">Hati</string>
+    <string name="home_folder_music">Muziki</string>
+    <string name="home_folder_movies">Filamu</string>
+    <string name="home_trash">Tupio</string>
+    <string name="home_trash_empty">Tupu</string>
+    <plurals name="home_trash_count">
+        <item quantity="one">Kipengee %d</item>
+        <item quantity="other">Vipengee %d</item>
+    </plurals>
+    <string name="home_system">Mfumo</string>
+    <string name="home_system_read_only">Kusoma tu</string>
+    <string name="home_section_bookmarks">Alamisho</string>
+    <string name="home_bookmarks_empty_title">Hakuna alamisho bado</string>
+    <string name="home_bookmarks_empty_body">Alamisha folda kutoka kwenye kivinjari cha faili ili kuiweka hapa.</string>
+    <string name="home_bookmark_menu">Chaguo zaidi za %1$s</string>
+    <string name="home_bookmark_rename">Badilisha jina</string>
+    <string name="home_bookmark_move_up">Sogeza juu</string>
+    <string name="home_bookmark_move_down">Sogeza chini</string>
+    <string name="home_bookmark_remove">Ondoa</string>
+    <string name="home_bookmark_remove_named">Ondoa alamisho %1$s</string>
+    <string name="home_rename_title">Badilisha jina la alamisho</string>
+    <string name="home_rename_label">Jina</string>
+    <string name="home_rename_confirm">Badilisha jina</string>
+    <string name="home_rename_blank">Weka jina</string>
+    <string name="home_section_recent">Za hivi karibuni</string>
+    <string name="home_recent_clear">Futa</string>
+    <string name="home_recent_clear_title">Kufuta vipengee vya hivi karibuni?</string>
+    <string name="home_recent_clear_body">Hii inamwaga orodha ya faili, kumbukumbu na folda za hivi karibuni. Faili zenyewe zinabaki mahali zilipo.</string>
+    <string name="home_recent_empty_title">Hakuna cha hivi karibuni bado</string>
+    <string name="home_recent_empty_body">Faili unazofungua au kupakua, picha mpya na picha za skrini, na kumbukumbu unazofungua au kuunda huonekana hapa.</string>
+    <string name="home_recent_subtitle">%1$s · %2$s</string>
+    <string name="home_recent_menu">Chaguo zaidi za %1$s</string>
+    <string name="home_recent_remove">Ondoa kwenye za hivi karibuni</string>
+    <string name="home_go_to_location">Nenda mahali</string>
+    <string name="home_recent_remove_named">Ondoa %1$s kwenye za hivi karibuni</string>
+    <string name="home_recent_show_less">Onyesha chache</string>
+    <plurals name="home_recent_show_more">
+        <item quantity="one">Onyesha %d zaidi</item>
+        <item quantity="other">Onyesha %d zaidi</item>
+    </plurals>
+    <string name="home_save_failed">Mabadiliko hayo hayakuweza kuhifadhiwa. Huenda hifadhi ya simu yako imejaa.</string>
+    <string name="home_access_not_kept">Android haikuhifadhi ufikiaji wa folda hiyo. Jaribu kuiongeza tena.</string>
+</resources>

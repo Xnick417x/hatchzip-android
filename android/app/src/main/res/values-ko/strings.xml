@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">홈</string>
+    <string name="app_nav_files">파일</string>
+    <string name="app_nav_network">네트워크</string>
+    <string name="app_nav_tasks">작업</string>
+    <string name="app_shortcut_downloads">다운로드</string>
+    <string name="app_shortcut_tasks">작업</string>
+    <string name="app_open_failed">이 파일을 열 수 없습니다.</string>
+    <string name="app_open_copying">Hatch가 제자리에서 압축을 풀 수 있는 경로 없이 공유되어 압축 파일을 다운로드 폴더로 복사하는 중입니다.</string>
+    <string name="app_open_copied">사본을 %1$s에 저장했습니다.</string>
+    <string name="app_open_folder_failed">해당 폴더를 열 수 없습니다.</string>
+    <string name="app_default_hint_title">항상 Hatch로 열기</string>
+    <string name="app_default_hint_body">다음에 Android에서 압축 파일이나 폴더를 열 앱을 물으면 Hatch를 선택하고 \'항상\'을 탭하세요.\n\n다른 앱이 묻지 않고 바로 여는 경우 설정에서 해당 앱의 정보를 열고 \'기본으로 열기\'에서 기본 설정을 삭제하세요.</string>
+    <string name="app_default_hint_ok">확인</string>
+    <string name="app_engine_missing">압축 해제 엔진을 불러올 수 없습니다: %1$s</string>
+    <string name="pdf_viewer_label">Hatch PDF 뷰어</string>
+    <string name="pdf_page_of">%1$d/%2$d페이지</string>
+    <string name="pdf_go_to_page">페이지로 이동</string>
+    <string name="pdf_page_range">페이지(1~%1$d)</string>
+    <string name="pdf_go">이동</string>
+    <string name="pdf_cancel">취소</string>
+    <string name="pdf_night">야간 모드</string>
+    <string name="pdf_day">주간 모드</string>
+    <string name="pdf_share">공유</string>
+    <string name="pdf_close">닫기</string>
+    <string name="pdf_cannot_open">이 PDF를 열 수 없습니다.</string>
+    <string name="pdf_protected">이 PDF는 비밀번호로 보호되어 있습니다. 다른 PDF 앱에서 여세요.</string>
+    <string name="pdf_damaged">이 PDF가 손상된 것 같아 표시할 수 없습니다.</string>
+    <string name="pdf_print">인쇄</string>
+    <string name="pdf_password_needed">이 PDF는 비밀번호로 잠겨 있습니다.</string>
+    <string name="pdf_password">비밀번호</string>
+    <string name="pdf_password_wrong">비밀번호가 맞지 않아 열 수 없습니다.</string>
+    <string name="pdf_open">열기</string>
+    <string name="media_viewer_label">Hatch 사진 및 동영상 뷰어</string>
+    <string name="text_viewer_label">Hatch 텍스트 뷰어</string>
+    <string name="audio_player_label">Hatch 오디오 플레이어</string>
+    <string name="quick_extract_label">./&lt;압축 파일 이름&gt;/에 압축 풀기</string>
+    <string name="quick_extract_started">%1$s에 압축을 푸는 중입니다. 진행 상황은 알림에 표시됩니다.</string>
+    <string name="quick_extract_engine_missing">이 기기에서는 Hatch의 압축 해제 엔진을 사용할 수 없습니다.</string>
+    <string name="quick_extract_needs_access">압축을 풀려면 Hatch에 모든 파일 액세스 권한이 필요합니다. 설정을 위해 Hatch를 여는 중입니다.</string>
+</resources>

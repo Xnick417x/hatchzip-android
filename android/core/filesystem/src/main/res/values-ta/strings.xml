@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">கோப்புகளை நகலெடுத்தல் மற்றும் நகர்த்துதல்</string>
+    <string name="files_ftp_channel">Wi-Fi FTP சேவையகம்</string>
+    <string name="files_ftp_notif_title">FTP சேவையகம் இயங்குகிறது</string>
+    <string name="files_ftp_notif_running">Wi-Fi வழியாகக் கோப்புகளைப் பகிர்கிறது</string>
+    <string name="files_ftp_notif_stop">நிறுத்து</string>
+    <string name="files_ftp_notif_waiting">Wi-Fi அல்லது ஹாட்ஸ்பாட்டுக்காகக் காத்திருக்கிறது</string>
+    <string name="files_op_starting">தொடங்குகிறது</string>
+    <string name="files_op_waiting">Hatch இல் உங்கள் தேர்வுக்காகக் காத்திருக்கிறது</string>
+    <string name="files_op_cancel">ரத்துசெய்</string>
+    <string name="files_op_emptying">குப்பையைக் காலி செய்கிறது</string>
+    <string name="files_op_compressing">%1$s க்குச் சுருக்குகிறது</string>
+    <string name="files_op_extracting">%1$s ஐப் பிரித்தெடுக்கிறது</string>
+    <string name="files_op_finished">முடிந்தது: %1$s</string>
+    <string name="files_op_failed">சிக்கல்: %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">மேலும் %1$d இயங்குகிறது</item>
+        <item quantity="other">மேலும் %1$d இயங்குகின்றன</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">மேலும் %1$d வரிசையில் உள்ளது</item>
+        <item quantity="other">மேலும் %1$d வரிசையில் உள்ளன</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">%1$d உருப்படியை நகலெடுக்கிறது</item>
+        <item quantity="other">%1$d உருப்படிகளை நகலெடுக்கிறது</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">%1$d உருப்படியை நகர்த்துகிறது</item>
+        <item quantity="other">%1$d உருப்படிகளை நகர்த்துகிறது</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">%1$d உருப்படியை நீக்குகிறது</item>
+        <item quantity="other">%1$d உருப்படிகளை நீக்குகிறது</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">%1$d உருப்படியைக் குப்பைக்கு நகர்த்துகிறது</item>
+        <item quantity="other">%1$d உருப்படிகளைக் குப்பைக்கு நகர்த்துகிறது</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">%1$d உருப்படியை மீட்டெடுக்கிறது</item>
+        <item quantity="other">%1$d உருப்படிகளை மீட்டெடுக்கிறது</item>
+    </plurals>
+</resources>

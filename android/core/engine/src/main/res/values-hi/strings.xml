@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">एक्सट्रैक्शन की प्रगति</string>
+    <string name="engine_channel_progress_description">जब Hatch कोई आर्काइव एक्सट्रैक्ट, टेस्ट या रिस्टोर करता है, तब यह दिखता है।</string>
+    <string name="engine_channel_results">पूरे हुए कार्य</string>
+    <string name="engine_channel_results_description">बताता है कि एक्सट्रैक्शन कब पूरा हुआ, रुका या उस पर ध्यान देना है।</string>
+    <string name="engine_notification_starting">शुरू हो रहा है</string>
+    <string name="engine_notification_extracting">%1$s एक्सट्रैक्ट हो रहा है</string>
+    <string name="engine_notification_testing">%1$s टेस्ट हो रहा है</string>
+    <string name="engine_notification_restoring">%1$s रिस्टोर हो रहा है</string>
+    <string name="engine_phase_queued">इससे पहले वाले कार्य का इंतज़ार</string>
+    <string name="engine_phase_checking">डिस्क स्पेस जाँचा जा रहा है</string>
+    <string name="engine_phase_reading">आर्काइव पढ़ा जा रहा है, %1$d%%</string>
+    <string name="engine_phase_verifying">एक्सट्रैक्ट करने से पहले हर फ़ाइल जाँची जा रही है</string>
+    <string name="engine_phase_pausing">मौजूदा फ़ाइलों के बाद रुक रहा है</string>
+    <plurals name="engine_running_more">
+        <item quantity="one">%1$d और चल रहा है</item>
+        <item quantity="other">%1$d और चल रहे हैं</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="one">%1$d और कतार में है</item>
+        <item quantity="other">%1$d और कतार में हैं</item>
+    </plurals>
+    <string name="engine_action_pause">रोकें</string>
+    <string name="engine_action_continue">जारी रखें</string>
+    <string name="engine_done_extracted">%1$s एक्सट्रैक्ट हो गया</string>
+    <string name="engine_done_tested">%1$s सही-सलामत है</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="one">%1$d एंट्री जाँची गई</item>
+        <item quantity="other">%1$d एंट्री जाँची गईं</item>
+    </plurals>
+    <string name="engine_done_restored">%1$s रिस्टोर हो गया</string>
+    <string name="engine_done_no_space">%1$s के लिए पर्याप्त जगह नहीं है</string>
+    <string name="engine_done_no_space_text">कुछ भी नहीं बदला गया। थोड़ी जगह खाली करें, फिर जारी रखें।</string>
+    <string name="engine_done_failed">%1$s एक्सट्रैक्ट नहीं हो सका</string>
+    <string name="engine_done_paused">%1$s रुका हुआ है</string>
+    <string name="engine_done_paused_text">प्रगति सेव है। रीस्टार्ट के बाद भी आप कभी भी जारी रख सकते हैं।</string>
+    <string name="engine_prompt_title">Hatch को आपके जवाब की ज़रूरत है</string>
+    <string name="engine_prompt_password">%1$s को पासवर्ड चाहिए।</string>
+    <string name="engine_prompt_replace">%1$s की कुछ फ़ाइलें पहले से फ़ोल्डर में मौजूद हैं। चुनें कि उनका क्या करना है।</string>
+    <string name="engine_system_paused">Android ने एक्सट्रैक्शन रोक दिया</string>
+    <string name="engine_system_paused_text">Android हर दिन यह सीमित करता है कि ऐप्स बैकग्राउंड में कितनी देर काम कर सकते हैं। प्रगति सेव है; जारी रखने के लिए Hatch खोलें।</string>
+</resources>

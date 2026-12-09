@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_back">Rudi</string>
+    <string name="onboarding_next">Endelea</string>
+    <string name="onboarding_skip">Ruka</string>
+    <string name="onboarding_start">Anza</string>
+    <string name="onboarding_page_position">Ukurasa %1$d kati ya %2$d</string>
+    <string name="onboarding_welcome_title">Karibu kwenye Hatch</string>
+    <string name="onboarding_welcome_body">Hatch ni kidhibiti cha faili cha Android kilichojengwa juu ya injini ya HatchZip. Kumbukumbu hupungua ukubwa faili zako zinapotoka, kwa hivyo unahitaji nafasi ya matokeo pekee.</string>
+    <string name="onboarding_welcome_formats">Inafanya kazi na</string>
+    <string name="onboarding_format_split">Kumbukumbu zilizogawanywa</string>
+    <string name="onboarding_engine_missing_title">Kutoa faili hakupatikani</string>
+    <string name="onboarding_engine_missing_body">Injini ya kutoa faili haikuweza kupakiwa kwenye kifaa hiki. Bado unaweza kuvinjari na kudhibiti faili zako. Kusakinisha upya Hatch kutoka Google Play kwa kawaida hurekebisha hili.</string>
+    <string name="onboarding_how_title">Inavyofanya kazi</string>
+    <string name="onboarding_how_body">Hatch hutoa faili kutoka mwisho wa kumbukumbu na kurudisha nafasi inapoendelea. Kumbukumbu inakuwa ndogo huku faili zako zikitokea.</string>
+    <string name="onboarding_how_illustration">Upau wa kumbukumbu unapungua huku upau wa faili zilizotolewa ukikua</string>
+    <string name="onboarding_how_archive">Kumbukumbu</string>
+    <string name="onboarding_how_output">Faili zako</string>
+    <string name="onboarding_how_check">Hukagua nafasi iliyopo kabla ya kuanza, na huanza tu kila kitu kikitosha.</string>
+    <string name="onboarding_how_margin">Daima huweka nafasi ya akiba iliyo wazi kwenye kifaa chako.</string>
+    <string name="onboarding_how_pause">Unaweza kuisitisha, au inaweza kukatizwa wakati wowote. Huendelea ilipoishia.</string>
+    <string name="onboarding_how_keep">Unapendelea kuhifadhi kumbukumbu? Unaweza kuchagua kuihifadhi na kutoa kwa njia ya kawaida wakati wowote.</string>
+    <string name="onboarding_storage_title">Ufikiaji wa faili zako</string>
+    <string name="onboarding_storage_body">Ili kutoa ndani ya kumbukumbu, Hatch hubadilisha faili ya kumbukumbu yenyewe inapotoa. Android huruhusu hilo kwa ufikiaji wa faili zote pekee.</string>
+    <string name="onboarding_storage_private">Hatch haina matangazo, uchanganuzi wala ufuatiliaji wa data. Ufikiaji wa mtandao hutumika tu kwa seva za FTP/SFTP unazosanidi.</string>
+    <string name="onboarding_storage_allow">Ruhusu</string>
+    <string name="onboarding_storage_not_now">Si sasa</string>
+    <string name="onboarding_storage_granted">Ufikiaji wa faili zote umewashwa</string>
+    <string name="onboarding_storage_deferred_title">Unaweza kuruhusu baadaye</string>
+    <string name="onboarding_storage_deferred_body">Hadi wakati huo, kuvinjari kuna kikomo na kutoa ndani ya kumbukumbu kumezimwa. Unaweza kuruhusu ufikiaji wakati wowote kutoka kwenye programu.</string>
+    <string name="onboarding_notifications_title">Endelea kupata habari</string>
+    <string name="onboarding_notifications_body">Kumbukumbu kubwa zinaweza kuchukua muda. Hatch huonyesha maendeleo kwenye arifa na kukujulisha utoaji unapokamilika, ili uweze kutumia programu nyingine wakati huo.</string>
+    <string name="onboarding_notifications_allow">Ruhusu arifa</string>
+    <string name="onboarding_notifications_granted">Arifa zimewashwa</string>
+    <string name="onboarding_notifications_blocked">Arifa zimezimwa kwa Hatch. Unaweza kuziwasha katika mipangilio ya mfumo.</string>
+    <string name="onboarding_notifications_settings">Fungua mipangilio</string>
+    <string name="onboarding_notifications_optional">Hii ni hiari. Utoaji hufanya kazi vivyo hivyo bila hii.</string>
+    <string name="onboarding_ready_title">Kila kitu kiko tayari</string>
+    <string name="onboarding_ready_body">Fungua kumbukumbu kutoka kwenye faili zako ili kuona kilichomo, au kuitoa ndani yake.</string>
+    <string name="onboarding_ready_storage_on">Ufikiaji wa faili zote umewashwa</string>
+    <string name="onboarding_ready_storage_off">Ufikiaji wa faili zote umezimwa, kwa hivyo kutoa ndani ya kumbukumbu kumezimwa kwa sasa</string>
+    <string name="onboarding_ready_notifications_on">Arifa zimewashwa</string>
+    <string name="onboarding_ready_notifications_off">Arifa zimezimwa</string>
+    <string name="onboarding_ready_engine_on">Injini ya kutoa faili iko tayari</string>
+    <string name="onboarding_ready_engine_off">Injini ya kutoa faili haipatikani kwenye kifaa hiki</string>
+</resources>

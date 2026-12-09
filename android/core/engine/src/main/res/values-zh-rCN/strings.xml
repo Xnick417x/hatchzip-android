@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">解压进度</string>
+    <string name="engine_channel_progress_description">在 Hatch 解压、测试或还原压缩包时显示。</string>
+    <string name="engine_channel_results">已完成的任务</string>
+    <string name="engine_channel_results_description">在解压完成、暂停或需要处理时提醒。</string>
+    <string name="engine_notification_starting">正在开始</string>
+    <string name="engine_notification_extracting">正在解压 %1$s</string>
+    <string name="engine_notification_testing">正在测试 %1$s</string>
+    <string name="engine_notification_restoring">正在还原 %1$s</string>
+    <string name="engine_phase_queued">正在等待前一个任务</string>
+    <string name="engine_phase_checking">正在检查磁盘空间</string>
+    <string name="engine_phase_reading">正在读取压缩包，%1$d%%</string>
+    <string name="engine_phase_verifying">解压前正在检查每个文件</string>
+    <string name="engine_phase_pausing">处理完当前文件后暂停</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">另有 %1$d 个正在运行</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">另有 %1$d 个在排队</item>
+    </plurals>
+    <string name="engine_action_pause">暂停</string>
+    <string name="engine_action_continue">继续</string>
+    <string name="engine_done_extracted">已解压 %1$s</string>
+    <string name="engine_done_tested">%1$s 完好无损</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">已检查 %1$d 个条目</item>
+    </plurals>
+    <string name="engine_done_restored">已还原 %1$s</string>
+    <string name="engine_done_no_space">%1$s 的空间不足</string>
+    <string name="engine_done_no_space_text">未做任何更改。请释放一些空间，然后继续。</string>
+    <string name="engine_done_failed">无法解压 %1$s</string>
+    <string name="engine_done_paused">%1$s 已暂停</string>
+    <string name="engine_done_paused_text">进度已保存。随时可以继续，即使重启之后也可以。</string>
+    <string name="engine_prompt_title">Hatch 需要你的回应</string>
+    <string name="engine_prompt_password">%1$s 需要密码。</string>
+    <string name="engine_prompt_replace">%1$s 中的部分文件已存在于该文件夹中。请选择如何处理。</string>
+    <string name="engine_system_paused">解压已被 Android 暂停</string>
+    <string name="engine_system_paused_text">Android 限制应用每天在后台运行的时长。进度已保存；请打开 Hatch 继续。</string>
+</resources>

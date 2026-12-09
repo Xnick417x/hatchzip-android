@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">หน้าแรก</string>
+    <string name="app_nav_files">ไฟล์</string>
+    <string name="app_nav_network">เครือข่าย</string>
+    <string name="app_nav_tasks">งาน</string>
+    <string name="app_shortcut_downloads">ดาวน์โหลด</string>
+    <string name="app_shortcut_tasks">งาน</string>
+    <string name="app_open_failed">ไม่สามารถเปิดไฟล์นี้ได้</string>
+    <string name="app_open_copying">กำลังคัดลอกไฟล์บีบอัดไปยังดาวน์โหลด เนื่องจากถูกแชร์มาโดยไม่มีพาธที่ Hatch จะแตกไฟล์ในที่เดิมได้</string>
+    <string name="app_open_copied">บันทึกสำเนาไว้ใน %1$s แล้ว</string>
+    <string name="app_open_folder_failed">ไม่สามารถเปิดโฟลเดอร์นั้นได้</string>
+    <string name="app_default_hint_title">เปิดด้วย Hatch ทุกครั้ง</string>
+    <string name="app_default_hint_body">ครั้งหน้าเมื่อ Android ถามว่าจะใช้แอปใดเปิดไฟล์บีบอัดหรือโฟลเดอร์ ให้เลือก Hatch แล้วแตะ ทุกครั้ง\n\nหากแอปอื่นเปิดไฟล์เหล่านี้โดยไม่ถาม ให้เปิดข้อมูลแอปนั้นในการตั้งค่า ไปที่ เปิดโดยค่าเริ่มต้น แล้วล้างค่าเริ่มต้นของแอปนั้น</string>
+    <string name="app_default_hint_ok">เข้าใจแล้ว</string>
+    <string name="app_engine_missing">ไม่สามารถโหลดเอนจินแตกไฟล์ได้: %1$s</string>
+    <string name="pdf_viewer_label">โปรแกรมดู PDF ของ Hatch</string>
+    <string name="pdf_page_of">หน้า %1$d จาก %2$d</string>
+    <string name="pdf_go_to_page">ไปที่หน้า</string>
+    <string name="pdf_page_range">หน้า (1 ถึง %1$d)</string>
+    <string name="pdf_go">ไป</string>
+    <string name="pdf_cancel">ยกเลิก</string>
+    <string name="pdf_night">โหมดกลางคืน</string>
+    <string name="pdf_day">โหมดกลางวัน</string>
+    <string name="pdf_share">แชร์</string>
+    <string name="pdf_close">ปิด</string>
+    <string name="pdf_cannot_open">ไม่สามารถเปิด PDF นี้ได้</string>
+    <string name="pdf_protected">PDF นี้มีรหัสผ่านป้องกัน โปรดเปิดด้วยแอป PDF อื่น</string>
+    <string name="pdf_damaged">PDF นี้ดูเหมือนจะเสียหายและไม่สามารถแสดงได้</string>
+    <string name="pdf_print">พิมพ์</string>
+    <string name="pdf_password_needed">PDF นี้ถูกล็อกด้วยรหัสผ่าน</string>
+    <string name="pdf_password">รหัสผ่าน</string>
+    <string name="pdf_password_wrong">รหัสผ่านนั้นไม่สามารถเปิดไฟล์ได้</string>
+    <string name="pdf_open">เปิด</string>
+    <string name="media_viewer_label">โปรแกรมดูรูปภาพและวิดีโอของ Hatch</string>
+    <string name="text_viewer_label">โปรแกรมดูข้อความของ Hatch</string>
+    <string name="audio_player_label">เครื่องเล่นเสียงของ Hatch</string>
+    <string name="quick_extract_label">แตกไฟล์ไปที่ ./&lt;ชื่อไฟล์บีบอัด&gt;/</string>
+    <string name="quick_extract_started">กำลังแตกไฟล์ไปที่ %1$s ดูความคืบหน้าได้ในการแจ้งเตือน</string>
+    <string name="quick_extract_engine_missing">เอนจินแตกไฟล์ของ Hatch ไม่พร้อมใช้งานบนอุปกรณ์นี้</string>
+    <string name="quick_extract_needs_access">Hatch ต้องมีสิทธิ์เข้าถึงไฟล์ทั้งหมดเพื่อแตกไฟล์ กำลังเปิด Hatch เพื่อตั้งค่า</string>
+</resources>

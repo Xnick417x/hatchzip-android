@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="engine_channel_progress">Tiến trình giải nén</string>
+    <string name="engine_channel_progress_description">Hiển thị khi Hatch giải nén, kiểm tra hoặc khôi phục tập tin lưu trữ.</string>
+    <string name="engine_channel_results">Tác vụ đã xong</string>
+    <string name="engine_channel_results_description">Cho biết khi quá trình giải nén hoàn tất, tạm dừng hoặc cần chú ý.</string>
+    <string name="engine_notification_starting">Đang bắt đầu</string>
+    <string name="engine_notification_extracting">Đang giải nén %1$s</string>
+    <string name="engine_notification_testing">Đang kiểm tra %1$s</string>
+    <string name="engine_notification_restoring">Đang khôi phục %1$s</string>
+    <string name="engine_phase_queued">Đang chờ tác vụ trước đó</string>
+    <string name="engine_phase_checking">Đang kiểm tra dung lượng đĩa</string>
+    <string name="engine_phase_reading">Đang đọc tập tin lưu trữ, %1$d%%</string>
+    <string name="engine_phase_verifying">Đang kiểm tra từng tệp trước khi giải nén</string>
+    <string name="engine_phase_pausing">Sẽ tạm dừng sau các tệp hiện tại</string>
+    <plurals name="engine_running_more">
+        <item quantity="other">%1$d tác vụ nữa đang chạy</item>
+    </plurals>
+    <plurals name="engine_queued_more">
+        <item quantity="other">%1$d tác vụ nữa đang chờ</item>
+    </plurals>
+    <string name="engine_action_pause">Tạm dừng</string>
+    <string name="engine_action_continue">Tiếp tục</string>
+    <string name="engine_done_extracted">Đã giải nén %1$s</string>
+    <string name="engine_done_tested">%1$s còn nguyên vẹn</string>
+    <plurals name="engine_entries_ok">
+        <item quantity="other">Đã kiểm tra %1$d mục</item>
+    </plurals>
+    <string name="engine_done_restored">Đã khôi phục %1$s</string>
+    <string name="engine_done_no_space">Không đủ dung lượng cho %1$s</string>
+    <string name="engine_done_no_space_text">Không có gì bị thay đổi. Hãy giải phóng dung lượng rồi tiếp tục.</string>
+    <string name="engine_done_failed">Không thể giải nén %1$s</string>
+    <string name="engine_done_paused">%1$s đã tạm dừng</string>
+    <string name="engine_done_paused_text">Tiến trình đã được lưu. Có thể tiếp tục bất cứ lúc nào, kể cả sau khi khởi động lại.</string>
+    <string name="engine_prompt_title">Hatch cần câu trả lời của bạn</string>
+    <string name="engine_prompt_password">%1$s cần mật khẩu.</string>
+    <string name="engine_prompt_replace">Một số tệp từ %1$s đã có trong thư mục. Hãy chọn cách xử lý chúng.</string>
+    <string name="engine_system_paused">Android đã tạm dừng quá trình giải nén</string>
+    <string name="engine_system_paused_text">Android giới hạn thời gian ứng dụng được chạy nền mỗi ngày. Tiến trình đã được lưu; hãy mở Hatch để tiếp tục.</string>
+</resources>

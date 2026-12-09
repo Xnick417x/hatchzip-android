@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_channel">Copie et déplacement de fichiers</string>
+    <string name="files_ftp_channel">Serveur FTP Wi-Fi</string>
+    <string name="files_ftp_notif_title">Serveur FTP en cours d\'exécution</string>
+    <string name="files_ftp_notif_running">Partage de fichiers via Wi-Fi</string>
+    <string name="files_ftp_notif_stop">Arrêter</string>
+    <string name="files_ftp_notif_waiting">En attente du Wi-Fi ou du point d\'accès</string>
+    <string name="files_op_starting">Démarrage</string>
+    <string name="files_op_waiting">En attente de votre choix dans Hatch</string>
+    <string name="files_op_cancel">Annuler</string>
+    <string name="files_op_emptying">Vidage de la corbeille</string>
+    <string name="files_op_compressing">Compression vers %1$s</string>
+    <string name="files_op_extracting">Extraction de %1$s</string>
+    <string name="files_op_finished">Terminé : %1$s</string>
+    <string name="files_op_failed">Problème avec : %1$s</string>
+    <plurals name="files_op_running_more">
+        <item quantity="one">%1$d autre en cours</item>
+        <item quantity="many">%1$d autres en cours</item>
+        <item quantity="other">%1$d autres en cours</item>
+    </plurals>
+    <plurals name="files_op_queued_more">
+        <item quantity="one">%1$d autre en attente</item>
+        <item quantity="many">%1$d autres en attente</item>
+        <item quantity="other">%1$d autres en attente</item>
+    </plurals>
+    <plurals name="files_op_copying">
+        <item quantity="one">Copie de %1$d élément</item>
+        <item quantity="many">Copie de %1$d éléments</item>
+        <item quantity="other">Copie de %1$d éléments</item>
+    </plurals>
+    <plurals name="files_op_moving">
+        <item quantity="one">Déplacement de %1$d élément</item>
+        <item quantity="many">Déplacement de %1$d éléments</item>
+        <item quantity="other">Déplacement de %1$d éléments</item>
+    </plurals>
+    <plurals name="files_op_deleting">
+        <item quantity="one">Suppression de %1$d élément</item>
+        <item quantity="many">Suppression de %1$d éléments</item>
+        <item quantity="other">Suppression de %1$d éléments</item>
+    </plurals>
+    <plurals name="files_op_trashing">
+        <item quantity="one">Déplacement de %1$d élément vers la corbeille</item>
+        <item quantity="many">Déplacement de %1$d éléments vers la corbeille</item>
+        <item quantity="other">Déplacement de %1$d éléments vers la corbeille</item>
+    </plurals>
+    <plurals name="files_op_restoring">
+        <item quantity="one">Restauration de %1$d élément</item>
+        <item quantity="many">Restauration de %1$d éléments</item>
+        <item quantity="other">Restauration de %1$d éléments</item>
+    </plurals>
+</resources>

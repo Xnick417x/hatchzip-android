@@ -101,6 +101,11 @@ android {
         buildConfig = true
     }
 
+    // Lists the app's languages for Android's per-app language setting.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = true

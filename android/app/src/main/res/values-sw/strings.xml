@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hatch</string>
+    <string name="app_nav_home">Mwanzo</string>
+    <string name="app_nav_files">Faili</string>
+    <string name="app_nav_network">Mtandao</string>
+    <string name="app_nav_tasks">Kazi</string>
+    <string name="app_shortcut_downloads">Vipakuliwa</string>
+    <string name="app_shortcut_tasks">Kazi</string>
+    <string name="app_open_failed">Faili hii haikuweza kufunguliwa.</string>
+    <string name="app_open_copying">Inanakili kumbukumbu kwenye Vipakuliwa, kwa kuwa ilishirikiwa bila njia ambayo Hatch inaweza kutoa faili ndani yake moja kwa moja.</string>
+    <string name="app_open_copied">Nakala imehifadhiwa katika %1$s.</string>
+    <string name="app_open_folder_failed">Folda hiyo haikuweza kufunguliwa.</string>
+    <string name="app_default_hint_title">Fungua kwa Hatch kila wakati</string>
+    <string name="app_default_hint_body">Wakati ujao Android itakapokuuliza ni programu ipi ya kufungulia kumbukumbu au folda, chagua Hatch kisha ugonge Kila wakati.\n\nIkiwa programu nyingine inazifungua bila kuuliza, fungua maelezo ya programu hiyo katika Mipangilio, nenda kwenye Fungua kwa chaguomsingi, kisha ufute chaguomsingi zake.</string>
+    <string name="app_default_hint_ok">Nimeelewa</string>
+    <string name="app_engine_missing">Injini ya kutoa faili haikuweza kupakiwa: %1$s</string>
+    <string name="pdf_viewer_label">Kitazamaji cha PDF cha Hatch</string>
+    <string name="pdf_page_of">Ukurasa %1$d kati ya %2$d</string>
+    <string name="pdf_go_to_page">Nenda kwenye ukurasa</string>
+    <string name="pdf_page_range">Ukurasa (1 hadi %1$d)</string>
+    <string name="pdf_go">Nenda</string>
+    <string name="pdf_cancel">Ghairi</string>
+    <string name="pdf_night">Hali ya usiku</string>
+    <string name="pdf_day">Hali ya mchana</string>
+    <string name="pdf_share">Shiriki</string>
+    <string name="pdf_close">Funga</string>
+    <string name="pdf_cannot_open">PDF hii haiwezi kufunguliwa.</string>
+    <string name="pdf_protected">PDF hii imelindwa kwa nenosiri. Ifungue kwenye programu nyingine ya PDF.</string>
+    <string name="pdf_damaged">PDF hii inaonekana kuharibika na haiwezi kuonyeshwa.</string>
+    <string name="pdf_print">Chapisha</string>
+    <string name="pdf_password_needed">PDF hii imefungwa kwa nenosiri.</string>
+    <string name="pdf_password">Nenosiri</string>
+    <string name="pdf_password_wrong">Nenosiri hilo halikuifungua.</string>
+    <string name="pdf_open">Fungua</string>
+    <string name="media_viewer_label">Kitazamaji cha Picha na Video cha Hatch</string>
+    <string name="text_viewer_label">Kitazamaji cha Maandishi cha Hatch</string>
+    <string name="audio_player_label">Kicheza Sauti cha Hatch</string>
+    <string name="quick_extract_label">Toa hadi ./&lt;Jina la kumbukumbu&gt;/</string>
+    <string name="quick_extract_started">Inatoa hadi %1$s. Maendeleo yako kwenye arifa.</string>
+    <string name="quick_extract_engine_missing">Injini ya kutoa faili ya Hatch haipatikani kwenye kifaa hiki.</string>
+    <string name="quick_extract_needs_access">Hatch inahitaji ufikiaji wa faili zote ili kutoa. Inafungua Hatch ili kuusanidi.</string>
+</resources>
