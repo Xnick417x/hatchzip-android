@@ -18,17 +18,22 @@ Unofficial Hatchzip for Android</h1>
   <a href="#downloads">Downloads</a> ·
   <a href="#features">Features</a> ·
   <a href="#flavors">Full vs FOSS</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#building-from-source">Build from Source</a> ·
   <a href="#license-and-attribution">Licenses &amp; Upstream</a>
 </p>
 
 <p align="center">
-  <img src="docs/media/hatchzip.gif" width="720" alt="Hatch extracts the end of an archive and shrinks the archive file as it goes, so storage never holds both the full archive and all extracted files at once" />
+  <img src="docs/media/hatch-extraction.webp" width="720" alt="Hatch Mode: extract, verify, reclaim. The archive shrinks as each part is extracted and verified, so storage never holds both the full archive and all extracted files at once" />
 </p>
 
 > [!NOTE]
 > **Unofficial Android port — Built on [HatchZip](https://github.com/xevrion/hatchzip)** ([hatchzip.dev](https://hatchzip.dev)).
 > Hatch is an independent, community-maintained Android app embedding the upstream Rust extraction engine (`hatchzip-core`) via JNI so large archives shrink as they unpack — letting you extract massive downloads when your phone does not have room for both the archive and the extracted files at the same time. Please report Android app issues here rather than on the upstream HatchZip repository.
+
+<p align="center">
+  <img src="docs/media/hatch-info.webp" width="720" alt="Two ways to extract. Standard Mode keeps the original archive and needs extra storage for the extracted files. Hatch Mode shrinks the archive from its tail as files are extracted and verified" />
+</p>
 
 ## Features
 
@@ -54,6 +59,16 @@ Download signed release APKs with verified `SHA256SUMS.txt` checksums directly f
 | **FOSS** | `Hatch-android-vX.Y.Z-foss.apk` | Excluded (100% FOSS) | F-Droid & GitHub Releases |
 
 Every release includes `SHA256SUMS.txt` so you can verify downloads before installing.
+
+## Screenshots
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="160" alt="Hatch home screen" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="160" alt="File browser listing folders and files with type icons" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="160" alt="About section of Settings with version, RAR support and privacy" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="160" alt="Appearance and extraction settings" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="160" alt="Network tab with the Wi-Fi FTP server and remote servers" />
+</p>
 
 ## Building from Source
 
