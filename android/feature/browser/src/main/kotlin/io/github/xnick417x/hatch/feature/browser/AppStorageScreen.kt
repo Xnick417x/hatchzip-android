@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +107,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.xnick417x.hatch.data.Bookmark
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.data.SafCrumb
@@ -228,11 +231,16 @@ internal fun AppStoragePane(
     LaunchedEffect(treeUri, stack) { BrowseMemory.safStacks[treeUri] = stack }
     var items by remember { mutableStateOf<List<SafItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    // Pulled down to refresh: the list stays up while it is reread.
+    var refreshing by remember { mutableStateOf(false) }
+    // The same without the spinner, after coming back to the app.
+    var rereading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // A new folder counts as loading until its own listing lands.
     var listedFor by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var listing by remember { mutableIntStateOf(0) }
     var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     var showNewFolder by remember { mutableStateOf(false) }
@@ -380,20 +388,29 @@ internal fun AppStoragePane(
 
     LaunchedEffect(treeUri, current?.first, showHidden, reloadKey) {
         val docId = current?.first
-        selection = emptySet()
+        val keepList = refreshing || rereading
+        if (!keepList) selection = emptySet()
         if (docId == null) {
             loading = false
+            refreshing = false
+            rereading = false
             error = "Invalid app storage URI."
             listedFor = null
             return@LaunchedEffect
         }
-        loading = true
-        error = null
+        if (!keepList) {
+            loading = true
+            error = null
+        }
         repo.list(treeUri, docId, showHidden).fold(
             onSuccess = { listed ->
+                error = null
                 items = listed.sortedWith(sortComparator)
+                val ids = listed.mapTo(HashSet()) { it.documentId }
+                selection = selection.filterTo(HashSet()) { it in ids }
+                // Counts stay up until they are counted again.
+                if (listedFor != docId) folderCounts = emptyMap()
                 listedFor = docId
-                folderCounts = emptyMap()
                 val cached = HashMap<String, Long>()
                 for (item in listed) {
                     if (item.isDirectory) {
@@ -401,14 +418,30 @@ internal fun AppStoragePane(
                     }
                 }
                 folderSizes = cached
+                listing++
                 loading = false
+                refreshing = false
+                rereading = false
             },
             onFailure = {
                 error = it.message ?: "Could not list app storage."
                 listedFor = docId
                 loading = false
+                refreshing = false
+                rereading = false
             },
         )
+    }
+
+    // The first resume is the screen opening, which already lists the folder.
+    // Folder sizes stay cached, since measuring an app's storage again is slow.
+    val resumed = remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (resumed.value) {
+            rereading = true
+            reloadKey++
+        }
+        resumed.value = true
     }
 
     // A bookmarked file's folder is empty or failed: drop the cover.
@@ -421,16 +454,16 @@ internal fun AppStoragePane(
         }
     }
 
-    // Keyed on the folders listed, so re-sorting doesn't re-measure.
-    val measureKey = remember(items) { items.filter { it.isDirectory }.map { it.documentId }.toSet() }
     // Fills folder counts and sizes off main, in batched updates.
-    LaunchedEffect(treeUri, measureKey, showHidden) {
+    // Keyed on the listing, so re-sorting doesn't re-measure but a refresh does.
+    LaunchedEffect(treeUri, listing) {
         val dirs = items.filter { it.isDirectory }.take(200)
         if (dirs.isEmpty()) return@LaunchedEffect
+        val initialCounts = folderCounts
         val initialSizes = folderSizes
         delay(100)
         withContext(Dispatchers.IO) {
-            val counts = HashMap<String, Int>(dirs.size)
+            val counts = HashMap<String, Int>(initialCounts)
             var lastPublish = System.nanoTime()
             var dirtyCounts = false
             for (dir in dirs) {
@@ -1053,257 +1086,274 @@ internal fun AppStoragePane(
             val rowIconSize = if (compactPane) (metrics.iconSize * 0.85f).coerceAtLeast(28.dp) else metrics.iconSize
             val scrollMemory = remember(treeUri) { BrowseMemory.safScroll.getOrPut(treeUri) { HashMap() } }
             val view = SafFolderView(current?.first, stack.size, items, loading || listedFor != current?.first, error, folderCounts, folderSizes)
-            FolderTransitionHost(view, keyOf = { it.docId }, depthOf = { it.depth }, loadingOf = { it.loading }, modifier = body) { folder ->
-                // Each folder starts where it was left.
-                val saved = scrollMemory[folder.docId.orEmpty()] ?: ScrollPosition()
-                val listState = remember { LazyListState(saved.index, saved.offset) }
-                val gridState = remember { LazyGridState(saved.index, saved.offset) }
-                val usesGrid = effectiveViewMode != ViewMode.LIST
-                DisposableEffect(usesGrid) {
-                    val key = folder.docId.orEmpty()
-                    onDispose {
-                        scrollMemory[key] = if (usesGrid) {
-                            ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
-                        } else {
-                            ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-                        }
-                    }
-                }
-                when {
-                    folder.loading -> DelayedLoadingPane(text = stringResource(R.string.browser_loading))
-                    folder.error != null -> EmptyState(
-                        icon = Icons.Outlined.ErrorOutline,
-                        title = stringResource(R.string.browser_error_title),
-                        body = folder.error.orEmpty(),
-                        modifier = Modifier.fillMaxSize(),
-                        action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
-                    )
-                    folder.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
-                        if (showParentRow) {
-                            ParentFolderRow(
-                                minHeight = metrics.minHeight,
-                                verticalPadding = metrics.verticalPadding,
-                                iconSize = rowIconSize,
-                                horizontalPadding = rowHorizontalPadding,
-                                iconGap = rowIconGap,
-                                onClick = { stack = stack.dropLast(1) },
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            )
-                        }
-                        EmptyState(
-                            icon = Icons.Outlined.FolderOpen,
-                            title = stringResource(R.string.browser_empty_title),
-                            body = stringResource(R.string.browser_app_storage_empty_hint),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
-                    else -> Box(Modifier.fillMaxSize()) {
-                        val titleStyle = when {
-                            compactPane -> MaterialTheme.typography.bodyMedium
-                            metrics.compactTitle -> MaterialTheme.typography.bodyMedium
-                            metrics.largeTitle -> MaterialTheme.typography.titleMedium
-                            else -> MaterialTheme.typography.bodyLarge
-                        }
-                        val openItem: (SafItem) -> Unit = { item ->
-                            if (selecting) {
-                                toggleSelect(item.documentId)
-                            } else if (item.isDirectory) {
-                                stack = stack + (item.documentId to item.name)
-                            } else if (isHtmlFile(item.name) || isEditableTextFile(item.name)) {
-                                FileViewers.openDocumentText(context, item.uri.toUri(), isHtmlFile(item.name))
-                                BookmarkReturn.fileClosed()
-                            } else if (item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO) {
-                                // The folder's media swipes in the viewer via document links.
-                                val kinds = if (item.kind == FileKind.AUDIO) setOf(FileKind.AUDIO) else setOf(FileKind.IMAGE, FileKind.VIDEO)
-                                val folderMedia = items.filter { !it.isDirectory && it.kind in kinds }
-                                MediaViewerLauncher.open(
-                                    context,
-                                    folderMedia.map { MediaEntry(it.uri, it.name, it.kind, it.size, it.lastModified) },
-                                    folderMedia.indexOfFirst { it.documentId == item.documentId }.coerceAtLeast(0),
-                                    canDelete = false,
-                                )
-                                BookmarkReturn.fileClosed()
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    refreshing = true
+                    repo.invalidateFolderSizes(treeUri)
+                    reloadKey++
+                },
+                modifier = body,
+            ) {
+                FolderTransitionHost(view, keyOf = { it.docId }, depthOf = { it.depth }, loadingOf = { it.loading }, modifier = Modifier.fillMaxSize()) { folder ->
+                    // Each folder starts where it was left.
+                    val saved = scrollMemory[folder.docId.orEmpty()] ?: ScrollPosition()
+                    val listState = remember { LazyListState(saved.index, saved.offset) }
+                    val gridState = remember { LazyGridState(saved.index, saved.offset) }
+                    val usesGrid = effectiveViewMode != ViewMode.LIST
+                    DisposableEffect(usesGrid) {
+                        val key = folder.docId.orEmpty()
+                        onDispose {
+                            scrollMemory[key] = if (usesGrid) {
+                                ScrollPosition(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
                             } else {
-                                runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                    .onSuccess { BookmarkReturn.fileClosed() }
-                                    .onFailure {
-                                        BookmarkReturn.disarm()
-                                        scope.launch { snackbar.showFastSnackbar(msgNoApp) }
-                                    }
+                                ScrollPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
                             }
                         }
-                        // A bookmarked file: once its folder has listed, open it as a tap would.
-                        LaunchedEffect(current?.first, items, loading) {
-                            val (folderId, fileId) = BrowseMemory.safFilesToOpen[treeUri] ?: return@LaunchedEffect
-                            if (current?.first != folderId || loading) return@LaunchedEffect
-                            BrowseMemory.safFilesToOpen.remove(treeUri)
-                            val hit = items.firstOrNull { it.documentId == fileId }
-                            BookmarkReturn.arm()
-                            if (hit != null) openItem(hit) else BookmarkReturn.disarm()
+                    }
+                    when {
+                        folder.loading -> DelayedLoadingPane(text = stringResource(R.string.browser_loading))
+                        // Scrollable, so these can be pulled down too.
+                        folder.error != null -> ScrollableCentered {
+                            Box(Modifier.heightIn(min = 240.dp)) {
+                                EmptyState(
+                                    icon = Icons.Outlined.ErrorOutline,
+                                    title = stringResource(R.string.browser_error_title),
+                                    body = folder.error.orEmpty(),
+                                    action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
+                                )
+                            }
                         }
-                        when (effectiveViewMode) {
-                            ViewMode.GRID -> {
-                                val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
-                                val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
-                                LazyVerticalGrid(
-                                    columns = GridCells.Adaptive(cell),
-                                    state = gridState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up") {
-                                            ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { stack = stack.dropLast(1) })
+                        folder.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
+                            if (showParentRow) {
+                                ParentFolderRow(
+                                    minHeight = metrics.minHeight,
+                                    verticalPadding = metrics.verticalPadding,
+                                    iconSize = rowIconSize,
+                                    horizontalPadding = rowHorizontalPadding,
+                                    iconGap = rowIconGap,
+                                    onClick = { stack = stack.dropLast(1) },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                )
+                            }
+                            ScrollableCentered(Modifier.weight(1f).fillMaxWidth()) {
+                                Box(Modifier.heightIn(min = 240.dp)) {
+                                    EmptyState(
+                                        icon = Icons.Outlined.FolderOpen,
+                                        title = stringResource(R.string.browser_empty_title),
+                                        body = stringResource(R.string.browser_app_storage_empty_hint),
+                                    )
+                                }
+                            }
+                        }
+                        else -> Box(Modifier.fillMaxSize()) {
+                            val titleStyle = when {
+                                compactPane -> MaterialTheme.typography.bodyMedium
+                                metrics.compactTitle -> MaterialTheme.typography.bodyMedium
+                                metrics.largeTitle -> MaterialTheme.typography.titleMedium
+                                else -> MaterialTheme.typography.bodyLarge
+                            }
+                            val openItem: (SafItem) -> Unit = { item ->
+                                if (selecting) {
+                                    toggleSelect(item.documentId)
+                                } else if (item.isDirectory) {
+                                    stack = stack + (item.documentId to item.name)
+                                } else if (isHtmlFile(item.name) || isEditableTextFile(item.name)) {
+                                    FileViewers.openDocumentText(context, item.uri.toUri(), isHtmlFile(item.name))
+                                    BookmarkReturn.fileClosed()
+                                } else if (item.kind == FileKind.IMAGE || item.kind == FileKind.VIDEO || item.kind == FileKind.AUDIO) {
+                                    // The folder's media swipes in the viewer via document links.
+                                    val kinds = if (item.kind == FileKind.AUDIO) setOf(FileKind.AUDIO) else setOf(FileKind.IMAGE, FileKind.VIDEO)
+                                    val folderMedia = items.filter { !it.isDirectory && it.kind in kinds }
+                                    MediaViewerLauncher.open(
+                                        context,
+                                        folderMedia.map { MediaEntry(it.uri, it.name, it.kind, it.size, it.lastModified) },
+                                        folderMedia.indexOfFirst { it.documentId == item.documentId }.coerceAtLeast(0),
+                                        canDelete = false,
+                                    )
+                                    BookmarkReturn.fileClosed()
+                                } else {
+                                    runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                        .onSuccess { BookmarkReturn.fileClosed() }
+                                        .onFailure {
+                                            BookmarkReturn.disarm()
+                                            scope.launch { snackbar.showFastSnackbar(msgNoApp) }
+                                        }
+                                }
+                            }
+                            // A bookmarked file: once its folder has listed, open it as a tap would.
+                            LaunchedEffect(current?.first, items, loading) {
+                                val (folderId, fileId) = BrowseMemory.safFilesToOpen[treeUri] ?: return@LaunchedEffect
+                                if (current?.first != folderId || loading) return@LaunchedEffect
+                                BrowseMemory.safFilesToOpen.remove(treeUri)
+                                val hit = items.firstOrNull { it.documentId == fileId }
+                                BookmarkReturn.arm()
+                                if (hit != null) openItem(hit) else BookmarkReturn.disarm()
+                            }
+                            when (effectiveViewMode) {
+                                ViewMode.GRID -> {
+                                    val cell = gridCellSize(effectiveGridSize, embeddedDualPane)
+                                    val compact = if (embeddedDualPane) effectiveGridSize <= 1 else effectiveGridSize == 0
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Adaptive(cell),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 88.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up") {
+                                                ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { stack = stack.dropLast(1) })
+                                            }
+                                        }
+                                        items(folder.items, key = { it.documentId }) { item ->
+                                            val isSelected = item.documentId in selection
+                                            val subtitle = if (compact) "" else safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
+                                            FileGridCell(
+                                                title = item.name,
+                                                subtitle = subtitle,
+                                                selected = isSelected,
+                                                compact = compact,
+                                                onClick = { openItem(item) },
+                                                onLongClick = { toggleSelect(item.documentId) },
+                                                thumbnail = { SafThumb(item, cell * 0.58f, isSelected, appSettings.showThumbnails) },
+                                            )
                                         }
                                     }
-                                    items(folder.items, key = { it.documentId }) { item ->
-                                        val isSelected = item.documentId in selection
-                                        val subtitle = if (compact) "" else safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
-                                        FileGridCell(
-                                            title = item.name,
-                                            subtitle = subtitle,
-                                            selected = isSelected,
-                                            compact = compact,
-                                            onClick = { openItem(item) },
-                                            onLongClick = { toggleSelect(item.documentId) },
-                                            thumbnail = { SafThumb(item, cell * 0.58f, isSelected, appSettings.showThumbnails) },
-                                        )
-                                    }
+                                    LazyGridFastScrollbar(
+                                        state = gridState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
                                 }
-                                LazyGridFastScrollbar(
-                                    state = gridState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
-                            }
-                            ViewMode.DUAL_LIST -> {
-                                val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(2),
-                                    state = gridState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
-                                            ParentFolderRow(
+                                ViewMode.DUAL_LIST -> {
+                                    val dualIconSize = (metrics.iconSize * 0.85f).coerceAtLeast(28.dp)
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(2),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 88.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up", span = { GridItemSpan(maxLineSpan) }) {
+                                                ParentFolderRow(
+                                                    minHeight = metrics.minHeight,
+                                                    verticalPadding = metrics.verticalPadding,
+                                                    iconSize = dualIconSize,
+                                                    horizontalPadding = 8.dp,
+                                                    iconGap = 10.dp,
+                                                    onClick = { stack = stack.dropLast(1) },
+                                                )
+                                            }
+                                        }
+                                        items(folder.items, key = { it.documentId }) { item ->
+                                            val isSelected = item.documentId in selection
+                                            val subtitle = safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
+                                            FileRow(
+                                                title = item.name,
+                                                subtitle = subtitle,
+                                                selected = isSelected,
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
-                                                iconSize = dualIconSize,
                                                 horizontalPadding = 8.dp,
                                                 iconGap = 10.dp,
-                                                onClick = { stack = stack.dropLast(1) },
+                                                titleStyle = MaterialTheme.typography.bodyMedium,
+                                                onClick = { openItem(item) },
+                                                onLongClick = { toggleSelect(item.documentId) },
+                                                leading = { SafThumb(item, dualIconSize, isSelected, appSettings.showThumbnails) },
+                                                trailing = if (selecting) null else ({
+                                                    SafRowMenu(
+                                                        item = item,
+                                                        directDualPane = directDualPane,
+                                                        onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
+                                                        onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
+                                                        onOpenWith = {
+                                                            runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                                                .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                                                        },
+                                                        onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
+                                                        onCopy = { handleCopyAction(listOf(item)) },
+                                                        onCut = { handleCutAction(listOf(item)) },
+                                                        onCopyTo = { transferTargets = listOf(item) to false },
+                                                        onMoveTo = { transferTargets = listOf(item) to true },
+                                                        onProperties = { propertiesTargets = listOf(item) },
+                                                        onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
+                                                        onRename = { renameTarget = item },
+                                                        onDelete = { deleteTargets = listOf(item) },
+                                                    )
+                                                }),
                                             )
                                         }
                                     }
-                                    items(folder.items, key = { it.documentId }) { item ->
-                                        val isSelected = item.documentId in selection
-                                        val subtitle = safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
-                                        FileRow(
-                                            title = item.name,
-                                            subtitle = subtitle,
-                                            selected = isSelected,
-                                            minHeight = metrics.minHeight,
-                                            verticalPadding = metrics.verticalPadding,
-                                            horizontalPadding = 8.dp,
-                                            iconGap = 10.dp,
-                                            titleStyle = MaterialTheme.typography.bodyMedium,
-                                            onClick = { openItem(item) },
-                                            onLongClick = { toggleSelect(item.documentId) },
-                                            leading = { SafThumb(item, dualIconSize, isSelected, appSettings.showThumbnails) },
-                                            trailing = if (selecting) null else ({
-                                                SafRowMenu(
-                                                    item = item,
-                                                    directDualPane = directDualPane,
-                                                    onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
-                                                    onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
-                                                    onOpenWith = {
-                                                        runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                                            .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
-                                                    },
-                                                    onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
-                                                    onCopy = { handleCopyAction(listOf(item)) },
-                                                    onCut = { handleCutAction(listOf(item)) },
-                                                    onCopyTo = { transferTargets = listOf(item) to false },
-                                                    onMoveTo = { transferTargets = listOf(item) to true },
-                                                    onProperties = { propertiesTargets = listOf(item) },
-                                                    onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
-                                                    onRename = { renameTarget = item },
-                                                    onDelete = { deleteTargets = listOf(item) },
-                                                )
-                                            }),
-                                        )
-                                    }
+                                    LazyGridFastScrollbar(
+                                        state = gridState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
                                 }
-                                LazyGridFastScrollbar(
-                                    state = gridState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
-                            }
-                            ViewMode.LIST -> {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                                ) {
-                                    if (showParentRow) {
-                                        item(key = "parent-up") {
-                                            ParentFolderRow(
+                                ViewMode.LIST -> {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                                    ) {
+                                        if (showParentRow) {
+                                            item(key = "parent-up") {
+                                                ParentFolderRow(
+                                                    minHeight = metrics.minHeight,
+                                                    verticalPadding = metrics.verticalPadding,
+                                                    iconSize = rowIconSize,
+                                                    horizontalPadding = rowHorizontalPadding,
+                                                    iconGap = rowIconGap,
+                                                    onClick = { stack = stack.dropLast(1) },
+                                                )
+                                            }
+                                        }
+                                        items(folder.items, key = { it.documentId }) { item ->
+                                            val isSelected = item.documentId in selection
+                                            val subtitle = safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
+                                            FileRow(
+                                                title = item.name,
+                                                subtitle = subtitle,
+                                                selected = isSelected,
                                                 minHeight = metrics.minHeight,
                                                 verticalPadding = metrics.verticalPadding,
-                                                iconSize = rowIconSize,
                                                 horizontalPadding = rowHorizontalPadding,
                                                 iconGap = rowIconGap,
-                                                onClick = { stack = stack.dropLast(1) },
+                                                titleStyle = titleStyle,
+                                                onClick = { openItem(item) },
+                                                onLongClick = { toggleSelect(item.documentId) },
+                                                leading = { SafThumb(item, rowIconSize, isSelected, appSettings.showThumbnails) },
+                                                trailing = if (selecting) null else ({
+                                                    SafRowMenu(
+                                                        item = item,
+                                                        directDualPane = directDualPane,
+                                                        onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
+                                                        onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
+                                                        onOpenWith = {
+                                                            runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
+                                                                .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
+                                                        },
+                                                        onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
+                                                        onCopy = { handleCopyAction(listOf(item)) },
+                                                        onCut = { handleCutAction(listOf(item)) },
+                                                        onCopyTo = { transferTargets = listOf(item) to false },
+                                                        onMoveTo = { transferTargets = listOf(item) to true },
+                                                        onProperties = { propertiesTargets = listOf(item) },
+                                                        onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
+                                                        onRename = { renameTarget = item },
+                                                        onDelete = { deleteTargets = listOf(item) },
+                                                    )
+                                                }),
                                             )
                                         }
                                     }
-                                    items(folder.items, key = { it.documentId }) { item ->
-                                        val isSelected = item.documentId in selection
-                                        val subtitle = safSubtitle(item, folder.counts[item.documentId], folder.sizes[item.documentId], formats)
-                                        FileRow(
-                                            title = item.name,
-                                            subtitle = subtitle,
-                                            selected = isSelected,
-                                            minHeight = metrics.minHeight,
-                                            verticalPadding = metrics.verticalPadding,
-                                            horizontalPadding = rowHorizontalPadding,
-                                            iconGap = rowIconGap,
-                                            titleStyle = titleStyle,
-                                            onClick = { openItem(item) },
-                                            onLongClick = { toggleSelect(item.documentId) },
-                                            leading = { SafThumb(item, rowIconSize, isSelected, appSettings.showThumbnails) },
-                                            trailing = if (selecting) null else ({
-                                                SafRowMenu(
-                                                    item = item,
-                                                    directDualPane = directDualPane,
-                                                    onViewHtml = { FileViewers.openDocumentText(context, item.uri.toUri(), html = true) },
-                                                    onEditText = { FileViewers.openDocumentText(context, item.uri.toUri(), html = false) },
-                                                    onOpenWith = {
-                                                        runCatching { context.startActivity(repo.openIntent(item.uri, item.mimeType)) }
-                                                            .onFailure { scope.launch { snackbar.showFastSnackbar(msgNoApp) } }
-                                                    },
-                                                    onShare = { runCatching { context.startActivity(repo.shareIntent(item.uri, item.mimeType)) } },
-                                                    onCopy = { handleCopyAction(listOf(item)) },
-                                                    onCut = { handleCutAction(listOf(item)) },
-                                                    onCopyTo = { transferTargets = listOf(item) to false },
-                                                    onMoveTo = { transferTargets = listOf(item) to true },
-                                                    onProperties = { propertiesTargets = listOf(item) },
-                                                    onBookmark = { bookmarkSaf(stack + (item.documentId to item.name), !item.isDirectory) },
-                                                    onRename = { renameTarget = item },
-                                                    onDelete = { deleteTargets = listOf(item) },
-                                                )
-                                            }),
-                                        )
-                                    }
+                                    LazyListFastScrollbar(
+                                        state = listState,
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                    )
                                 }
-                                LazyListFastScrollbar(
-                                    state = listState,
-                                    modifier = Modifier.align(Alignment.CenterEnd),
-                                )
                             }
                         }
                     }
