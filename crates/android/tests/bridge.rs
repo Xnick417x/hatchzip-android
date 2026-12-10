@@ -312,6 +312,18 @@ fn a_stopped_run_resumes_from_its_journal() {
     )));
     assert_eq!(Path::new(progress["output"].as_str().unwrap()), out);
     assert_eq!(progress["keep"], false);
+    // Stopped before its first save; a journal cut back further has progress.
+    assert_eq!(progress["saved"], false);
+    let journal = dir.path().join("game.zip.hatchzip");
+    let before = std::fs::read(&journal).unwrap();
+    let mut cut: Value = serde_json::from_slice(&before).unwrap();
+    cut["committed_len"] = (cut["committed_len"].as_u64().unwrap() - 1).into();
+    std::fs::write(&journal, cut.to_string()).unwrap();
+    let progress = ok(bridge::reply(bridge::progress_of(
+        archive.to_str().unwrap(),
+    )));
+    assert_eq!(progress["saved"], true);
+    std::fs::write(&journal, before).unwrap();
     let opened = ok(bridge::reply(bridge::open(
         archive.to_str().unwrap(),
         None,

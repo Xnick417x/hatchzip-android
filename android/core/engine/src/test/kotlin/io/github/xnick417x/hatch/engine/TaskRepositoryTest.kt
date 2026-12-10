@@ -197,7 +197,13 @@ class TaskRepositoryTest {
         val restored = withTimeout(5_000) { again.tasks.first { it.isNotEmpty() } }.single()
         assertEquals(TaskPhase.PAUSED, restored.phase)
         assertTrue(restored.interrupted)
+        assertFalse(restored.nothingSaved)
         assertEquals("/out", restored.output)
+
+        // Stopped before the engine saved anything.
+        backend.journals["/a.zip"] = JournalRecord("/out", false, 100, "zip", saved = false)
+        val fresh = EngineTaskRepository(backend, stateFile = state)
+        assertTrue(withTimeout(5_000) { fresh.tasks.first { it.isNotEmpty() } }.single().nothingSaved)
         dir.deleteRecursively()
     }
 

@@ -634,10 +634,14 @@ pub fn progress_of(path: &str) -> Result<Value> {
         return Ok(Value::Null);
     }
     let (journal, _) = Journal::load(&paths)?;
+    // A new journal starts at the archive's full length.
+    let full: u64 = journal.parts.iter().map(|(_, len)| len).sum();
+    let saved = journal.done || journal.resume.is_some() || journal.committed_len < full;
     Ok(json!({
         "output": text(&journal.output),
         "keep": journal.keep,
         "totalSize": journal.total_size,
         "format": journal.format,
+        "saved": saved,
     }))
 }

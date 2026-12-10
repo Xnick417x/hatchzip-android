@@ -215,7 +215,7 @@ private fun TaskDetails(card: TaskCard, formats: Formats) {
         Text(text, style = small, color = muted)
     }
     val savedText = when {
-        task.bytesDone == 0L -> R.string.tasks_paused_nothing_saved
+        task.nothingSaved -> R.string.tasks_paused_nothing_saved
         hasBigSolidBlock(task) -> R.string.tasks_paused_solid
         else -> null
     }

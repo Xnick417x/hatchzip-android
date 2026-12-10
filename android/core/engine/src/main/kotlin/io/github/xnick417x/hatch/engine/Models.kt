@@ -59,6 +59,8 @@ data class JournalRecord(
     val keep: Boolean,
     val totalSize: Long,
     val format: String,
+    // Whether any extracted file is recorded, so a resume skips it.
+    val saved: Boolean = true,
 )
 
 enum class ArchiveState {
