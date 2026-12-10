@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 pub const SHELL_MENU_NAME: super::ShellMenuName = super::ShellMenuName::Files;
 
 /// The file managers hatchzip-shell knows (Dolphin, GNOME Files, Nemo, Thunar).
-pub const SHELL_MENU: bool = true;
+pub fn shell_menu() -> bool {
+    true
+}
 
 /// The menu bar is drawn inside the window here, so the content gets an
 /// edge under it.
@@ -59,6 +61,11 @@ fn update_url_for(appimage: bool, x86_64: bool) -> String {
 /// fontconfig already picks a face with the script's glyphs and weights.
 pub fn font_family(_language: &str) -> &'static str {
     ""
+}
+
+/// A path as the file manager shows it, which here is the path itself.
+pub fn shown_path(path: &Path) -> String {
+    path.display().to_string()
 }
 
 /// `$XDG_CONFIG_HOME/hatchzip`, or `~/.config/hatchzip`.

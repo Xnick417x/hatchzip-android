@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use block2::DynBlock;
 use objc2::ffi;
@@ -24,7 +24,9 @@ use crate::drag::{Drag, Source};
 pub const SHELL_MENU_NAME: super::ShellMenuName = super::ShellMenuName::Finder;
 
 /// Finder's Quick Actions.
-pub const SHELL_MENU: bool = true;
+pub fn shell_menu() -> bool {
+    true
+}
 
 /// The menu bar is the system's, at the top of the screen.
 pub const IN_WINDOW_MENU: bool = false;
@@ -67,6 +69,12 @@ pub fn font_family(language: &str) -> &'static str {
         "hi" => "Kohinoor Devanagari",
         _ => "",
     }
+}
+
+/// A path as the Finder's path bar spells it, which here is the path
+/// itself.
+pub fn shown_path(path: &Path) -> String {
+    path.display().to_string()
 }
 
 /// `~/Library/Application Support/HatchZip`.

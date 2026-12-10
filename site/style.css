@@ -8,6 +8,9 @@
   --line: #c8c8c8;
   --head: #f2f2f2;
   --code: #f4f4f4;
+  /* Microsoft's badge rule: the dark badge on a light page. */
+  --badge-dark: block;
+  --badge-light: none;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -20,6 +23,8 @@
     --line: #444444;
     --head: #1e1e1e;
     --code: #1e1e1e;
+    --badge-dark: none;
+    --badge-light: block;
   }
 }
 
@@ -34,6 +39,8 @@
     --line: #444444;
     --head: #1e1e1e;
     --code: #1e1e1e;
+    --badge-dark: none;
+    --badge-light: block;
   }
 }
 
@@ -48,6 +55,8 @@
     --line: #c8c8c8;
     --head: #f2f2f2;
     --code: #f4f4f4;
+    --badge-dark: block;
+    --badge-light: none;
   }
 }
 
@@ -248,6 +257,16 @@ a.get {
 }
 a.get:hover { text-decoration: underline; }
 
+/* The Microsoft Store badge, only while support.json has msstore_url: the
+   Windows download, larger than the buttons, with the free GitHub build as
+   a link under it. */
+.store { margin: 0 0 20px; }
+.store p.note { margin: 6px 0 0; }
+a.store-badge { display: inline-block; line-height: 0; }
+a.store-badge img { width: 234px; height: 64px; }
+img.badge-dark { display: var(--badge-dark); }
+img.badge-light { display: var(--badge-light); }
+
 .lead { font-size: 1.125rem; margin: 0 0 16px; }
 
 /* Guides: the path above the title, the short answer under it, and the
@@ -340,6 +359,46 @@ footer {
 
 footer p { margin: 4px 0; }
 
+/* Ways to pay on the sponsor pages, one small card each. */
+.pays {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.pay {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--side);
+}
+
+.pay-name { font-weight: 600; }
+.pay code { white-space: normal; overflow-wrap: anywhere; }
+.pay summary { color: var(--link); cursor: pointer; }
+
+/* QR codes keep a white quiet zone in dark mode, or phones can't read them. */
+.pay-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 6px 0 0;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.content p.support { margin: 12px 0 0; }
+
 /* Phones: the menu becomes a bar on top. */
 @media (max-width: 760px) {
   .page { display: block; }
@@ -409,4 +468,7 @@ footer p { margin: 4px 0; }
   }
 
   td a { white-space: normal; overflow-wrap: anywhere; }
+
+  /* Long commands in running text would otherwise push the page sideways. */
+  p code, li code { white-space: normal; overflow-wrap: anywhere; }
 }

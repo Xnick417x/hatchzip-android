@@ -25,6 +25,7 @@ export CARGO_TARGET_DIR=<scratch dir outside the repo>/hz-target   # keeps targe
 - Build only once per change. Rerun `launch` after you edit `crates/core/src` or `crates/cli/src`; `doctor` tells you when the binary is stale.
 - The machine is often heavily loaded. `-j2` is the default and stays. Do not build the GUI crate just to verify engine work.
 - Teardown: see Cleanup. `launch --dry-run` shows the command and paths without building.
+- The desktop app: `launch --gui` builds `crates/gui/examples/pack_drive.rs` instead, which runs the real main window on Slint's testing backend, so no window opens. The `gui-*` features drive it; the CLI binary is not needed for them.
 
 ## Doctor
 
@@ -34,7 +35,7 @@ Read-only. Run it first, and again whenever something looks off.
 .claude/skills/verify/bin/hatchzip-ctl doctor
 ```
 
-It checks: binary exists and runs, binary is newer than every `.rs` source, target dir is outside the repo, Rust 1.95 is the active toolchain, git HEAD, `zip` / `7zz` / `unzip` availability, free temp space, machine load, leftover run dirs. Exit 0 means worth driving. A missing `7zz` makes only the 7z feature unavailable (reported as blocked, exit 2), not the others.
+It checks: binary exists and runs, binary is newer than every `.rs` source, target dir is outside the repo, Rust 1.95 is the active toolchain, git HEAD, `zip` / `7zz` / `unzip` availability, free temp space, machine load, leftover run dirs. Exit 0 means worth driving. A missing `7zz` makes only the 7z features unavailable (reported as blocked, exit 2), not the others.
 
 ## Drive
 
@@ -53,6 +54,8 @@ Features (recipes in `features/`, index in `features/README.md`):
 | `pack-remove-sources` | `pack --remove-sources` removes the folder's files only after they are in a ZIP that independent readers accept |
 | `split-across-dirs` | `--parts`: a `.7z.001` set and a split ZIP with half their parts on a second drive (a disk image on macOS) are extracted, every part freed on its own drive, the space check counts only the destination's drive; a crash resumes; a missing part leaves every part untouched |
 | `tar-stdin` | `cat a.tar.gz \| hatchzip extract -` (and .tar, .tar.bz2, .tar.xz, .tar.zst) output identical; a run killed mid-file is rerun and touches no file that was there; a piped ZIP is refused with nothing written |
+| `gui-pack-resume` | The desktop app's Pack screen, removing files: killed after a batch is journaled, opened again, continued into a ZIP that `unzip -t` reads with every byte matching. Needs `launch --gui` |
+| `7z-solid-single-block` | A default `7zz -mmt4` archive of one LZMA2 block is streamed: killed after the first punched point, the journal, the freed space and the untouched rest are checked, then the same command resumes and every byte is compared |
 
 What every drive does: creates `<scratch>/runs/<feature>-<stamp>-<pid>/` (marker file inside), generates a deterministic source tree (text, random bytes, zeros, an empty file, nested folders, 16 files, about 3.5 MB) and an archive from it, runs the real binary on that archive, compares every output file with its source using `filecmp` (not hashes alone), and checks the archive and its `.hatchzip*` progress files are gone. Runs set `HATCHZIP_STATE_DIR` into the run dir so your real profile record is never touched.
 
@@ -103,14 +106,14 @@ Run the narrowest tests that cover the change, always with `-p <crate>` and `-j2
 
 | Change area | Run |
 |---|---|
-| `crates/core/src/archive/{zip,sevenz,tar,targz,...}.rs`, a format | `cargo test -p hatchzip-core -j2 archive::`, then `cargo test -p hatchzip -j2 --test formats` (and `--test targz`, `--test tarxz`, `--test tarbz2`, `--test tarzst` for those formats). Then `drive` the matching feature. |
+| `crates/core/src/archive/{zip,sevenz,tar,targz,...}.rs`, a format | `cargo test -p hatchzip-core -j2 archive::`, then `cargo test -p hatchzip -j2 --test formats` (and `--test targz`, `--test tarxz`, `--test tarbz2`, `--test tarzst` for those formats, `--test sevenz_stream` for `sevenz.rs`, `sevenz_walk.rs` and `lzma2.rs`). Then `drive` the matching feature. |
 | `engine.rs`, `journal.rs`, `session.rs`, `restore.rs`, `archive/storage.rs` (crash safety) | `cargo test -p hatchzip -j2 --test extract` (must keep `resumes_after_a_crash_at_any_point` passing), `--test streaming`, `--test restore`, `--test journal`, `--test keep`. Then `drive resume-after-crash`. A new step needs a new crash point. |
 | `crates/core/src/pack/` (including `remove.rs`) | `cargo test -p hatchzip -j2 --test pack --test pack_remove`. Then `drive pack-remove-sources`. |
 | `crates/core/src/stream.rs` (`extract -`) | `cargo test -p hatchzip-core -j2 stream::`, then `cargo test -p hatchzip -j2 --test stdin`. Then `drive tar-stdin`. |
 | `crates/core/src/platform/` | `cargo test -p hatchzip-core -j2 platform::` on this OS only. The other OSes are CI's. No `cfg(target_os)` outside this folder. |
 | `crates/cli/src` (flags, output, exit codes) | `cargo test -p hatchzip -j2 --test cli`, plus the end to end test file for the command you touched. Then `drive` a matching feature. |
 | Volumes picked from several folders (`Storage::open_selected_volumes`, `selected_volumes_space`, `--parts`) | `cargo test -p hatchzip-core -j2 archive::storage`, `cargo test -p hatchzip -j2 --test across_folders`, and `cargo test -p hatchzip-core -j2 --features rar --test kept_rar_volumes` for the RAR sets that share the code. Then `drive split-across-dirs`. |
-| `crates/gui` (Slint, translations) | `cargo test -p hatchzip-gui -j2 --test catalog` for any `@tr()` change (every catalog in `crates/gui/translations/` must be updated), `--test ui` for UI logic. Do not launch the app window. |
+| `crates/gui` (Slint, translations) | `cargo test -p hatchzip-gui -j2 --test catalog` for any `@tr()` change (every catalog in `crates/gui/translations/` must be updated), `--test ui` for UI logic. Do not launch the app window. For the Pack screen (`src/pack.rs`, `ui/pack.slint`), also `launch --gui` and `drive gui-pack-resume`. |
 | Docs, README, site only | No tests. Check numbers were measured and paste the measurement. |
 
 Add `-- --test-threads=2` to any of these when load is above the core count. Before pushing, the repo's pre-push hook runs fmt, clippy and the whole suite; that is the one place the full suite runs locally, and it is slow.

@@ -2008,6 +2008,7 @@ dependencies = [
  "ctrlc",
  "encoding_rs",
  "flate2",
+ "fs4",
  "hatchzip-core",
  "indicatif",
  "lzma-rust2 0.26.0",
