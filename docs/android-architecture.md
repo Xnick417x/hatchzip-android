@@ -14,7 +14,7 @@ The design of the HatchZip Android app: a file manager that extracts archives in
 | UI | Compose, Material 3, `material3-adaptive`, Navigation Compose with type-safe routes, single activity | Adaptive layouts for portrait, landscape and tablets come from one component set |
 | Architecture | MVVM with unidirectional data flow, repository interfaces, one object graph per core module, no DI framework | Standard and testable without annotation processing: no Hilt, no Room, no KSP. Every long-running job lives in a foreground service rather than a ViewModel |
 | Theme | System, light and dark, dynamic color on API 31 and later, a brand palette below that, optional pure black | Matches the desktop app, which follows the system theme |
-| Network | None. No `INTERNET` permission | Nothing to collect and nothing to leak, and the Data safety form is trivial |
+| Network | Only for FTP, FTPS and SFTP servers the person adds, and the Wi-Fi FTP server they start. No ads, analytics or telemetry | Nothing is collected or sent to the developer, so the Data safety form stays trivial |
 
 ## What carries over from the repository
 
@@ -99,7 +99,7 @@ Reduced mode, when it is refused:
 
 ### crates/android
 
-A `cdylib` named `libhatchzip_android.so` over `hatchzip-driver`, with JNI functions behind `dev.hatchzip.engine.NativeBridge`. `src/bridge.rs` holds all the logic in plain Rust and returns JSON, `{"ok": ...}` or `{"error": {"kind": ..., "message": ...}}`; `src/lib.rs` only converts strings and catches panics, since unwinding into the JVM is undefined behaviour. Archives, read counters and tasks are kept in tables under ids, so a stale id from the app is an error, never a dangling pointer.
+A `cdylib` named `libhatchzip_android.so` over `hatchzip-driver`, with JNI functions behind `io.github.xnick417x.hatch.engine.NativeBridge`. `src/bridge.rs` holds all the logic in plain Rust and returns JSON, `{"ok": ...}` or `{"error": {"kind": ..., "message": ...}}`; `src/lib.rs` only converts strings and catches panics, since unwinding into the JVM is undefined behaviour. Archives, read counters and tasks are kept in tables under ids, so a stale id from the app is an error, never a dangling pointer.
 
 | Function | Does |
 |---|---|
@@ -244,14 +244,14 @@ The archive screen is a detail pane on expanded widths, so a tablet shows the fo
 
 | Item | Plan |
 |---|---|
-| Application ID | `dev.hatchzip.android` |
+| Application ID | `io.github.xnick417x.hatch` |
 | Target API | The level Play requires at submission time (36 at the time of writing; the requirement rises every August) |
 | Packaging | Android App Bundle, Play App Signing with an upload key kept out of the repository, R8 with keep rules for the JNI entry points, `isMinifyEnabled` and resource shrinking |
 | 16 KB pages | Required for apps targeting Android 15 and later. NDK r28 or later aligns `.so` files by default; AGP 8.5.1 or later packages them uncompressed. Checked in CI with `zipalign -c -P 16` |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64`. The bundle serves one per device |
 | Permission declaration | All files access declaration with a demo video; the listing's first sentence describes a file manager |
-| Data safety | No data collected or shared; no `INTERNET` permission, stated in the listing |
-| Privacy policy | A page on hatchzip.dev saying the app has no network access and stores settings on the device only. Play requires the URL |
+| Data safety | No data collected or shared; the listing states what the `INTERNET` permission is for |
+| Privacy policy | `PRIVACY.md` in this repository: nothing is collected, settings and saved servers stay on the device, and the network is used only for servers the person sets up. Play requires the URL |
 | Content rating | IARC questionnaire, utility |
 | Store listing | Icon 512, feature graphic, phone screenshots in portrait and landscape, 7 inch and 10 inch tablet screenshots, short and full description without competitor names |
 | Licences | A screen listing dependencies with their licences, and the UnRAR licence text in full. Required by that licence and by the Play policy on open source |
