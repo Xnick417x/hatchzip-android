@@ -1284,9 +1284,11 @@ impl Job {
                  extracted, so damage in it stops the extraction while the archive is still \
                  untouched, and there is never a damaged entry to save",
             )
-        } else if self.format_name == archive::RAR {
-            Some("saving damaged entries is not available for RAR archives")
-        } else if self.encrypted() {
+        } else if let Some(why) = self.format.skip_refusal() {
+            Some(why)
+        } else if self.encrypted() && self.format.password_check() != PasswordCheck::Headers {
+            // Where the headers prove the password for every encrypted
+            // entry, as RAR 5 does, data that fails with it is damage.
             Some(
                 "the archive is encrypted, and in an encrypted entry a wrong password cannot be \
                  told from damage",
@@ -2560,7 +2562,7 @@ impl Tally {
 #[derive(Debug)]
 struct Skipped;
 
-fn is_skipped(e: &anyhow::Error) -> bool {
+pub(crate) fn is_skipped(e: &anyhow::Error) -> bool {
     e.chain().any(|c| c.is::<Skipped>())
 }
 
@@ -2625,6 +2627,20 @@ fn unreliable(e: anyhow::Error) -> anyhow::Error {
         "part of the archive could not be read while this entry was decoded, so this says \
          nothing about the entry itself, and nothing was saved as damaged. Check that the \
          archive, with every volume, is where it was and can be read, then run the command again",
+    )
+}
+
+/// The second decoding of a unit failed as the one before did, but some of
+/// what it read could not be read past the system's cache, so the failure
+/// repeating proves nothing about the archive.
+fn not_past_the_cache(what: &str) -> anyhow::Error {
+    anyhow!(
+        "{what} failed to decode twice in the same way, but the second time the archive could \
+         not be read past the system's cache, which may still hold the wrong bytes of a bad \
+         read, so this is not taken for damage and nothing was saved as damaged. Nothing was \
+         cut. This happens on a network share and on FUSE or overlay file systems, Android's \
+         shared storage among them: copy the archive to a local drive and run the command \
+         there"
     )
 }
 
@@ -3335,9 +3351,10 @@ impl Run<'_> {
     /// Before any of that stands, the unit is decoded a second time, writing
     /// nothing, and has to fail at the same entries, in the same way, after
     /// the same bytes. That catches a fault that does not repeat on a second
-    /// read. It does not catch one that does: the second pass reads through
-    /// the same system cache, which answers with whatever a bad read left in
-    /// it, and a drive may return the same wrong bytes every time.
+    /// read, including one the system's cache kept: the second pass reads
+    /// from the disk ([`Reads::from_disk`]), and where some of it could not
+    /// ([`Reads::cache_answered`]) the entry is not taken for damaged. It
+    /// does not catch a drive that returns the same wrong bytes every time.
     fn extract_unit(
         &self,
         worker: &mut dyn Worker,
@@ -3373,14 +3390,23 @@ impl Run<'_> {
             [one] => format!("'{}'", one.path.display()),
             items => format!("a block of {} entries", items.len()),
         };
-        let confirmed = match worker.extract(whole, &mut again) {
+        // From the disk: a bad read the system's cache kept would answer
+        // a second read through it with the same wrong bytes.
+        let reads = self.job.storage.reads();
+        let answered = reads.cache_answered();
+        let disk = reads.from_disk();
+        let second = worker.extract(whole, &mut again);
+        drop(disk);
+        let cached = reads.cache_answered() != answered;
+        let confirmed = match second {
             Err(e) if !is_skipped(&e) => Err(e),
             _ if !sink.watch.trusted() => Err(unreliable(anyhow!("{what} failed to decode"))),
             _ => {
                 let seen: Vec<Found> = again.found.into_iter().flatten().map(|f| f.0).collect();
-                match seen == sink.watch.found {
-                    true => Ok(()),
-                    false => Err(not_the_same(&what, seen.is_empty())),
+                match (seen == sink.watch.found, cached) {
+                    (true, false) => Ok(()),
+                    (true, true) => Err(not_past_the_cache(&what)),
+                    (false, _) => Err(not_the_same(&what, seen.is_empty())),
                 }
             }
         };
@@ -3698,7 +3724,13 @@ impl Run<'_> {
         // other entry.
         let failed = (stretch.len, stretch.crc.clone().finalize());
         let item = self.job.units[i].items[0].clone();
-        let again = match self.stream_once(i, stream, out, &mut stretch, true) {
+        let reads = self.job.storage.reads();
+        let answered = reads.cache_answered();
+        let disk = reads.from_disk();
+        let again = self.stream_once(i, stream, out, &mut stretch, true);
+        drop(disk);
+        let cached = reads.cache_answered() != answered;
+        let again = match again {
             Err(e) if is_damage(&e) => e,
             done => return done,
         };
@@ -3707,15 +3739,17 @@ impl Run<'_> {
         let part = part_path(&dest);
         let same = fault_of(&again) == Some(fault)
             && failed == (stretch.len, stretch.crc.clone().finalize());
-        if self.job.gaps() != gaps || !same {
+        if self.job.gaps() != gaps || !same || cached {
             if self.journal.resume.is_none() {
                 // Nothing was punched yet, so the next run starts this file
                 // over.
                 let _ = fs::remove_file(&part);
             }
-            return Err(match same {
-                true => unreliable(again),
-                false => not_the_same(&format!("'{}'", item.path.display()), false),
+            let name = format!("'{}'", item.path.display());
+            return Err(match (same, self.job.gaps() != gaps) {
+                (false, _) => not_the_same(&name, false),
+                (true, true) => unreliable(again),
+                (true, false) => not_past_the_cache(&name),
             });
         }
         // What decoded is in the part file, and the bytes it came from may

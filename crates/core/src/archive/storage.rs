@@ -5,7 +5,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, Weak};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -76,6 +76,21 @@ pub struct Reads {
     /// that opens the same archive twice asks, since keeping it holds the
     /// entry list a second time.
     remember: AtomicBool,
+    /// While above zero, every read goes to the disk rather than the
+    /// system's cache: see [`Self::from_disk`].
+    from_disk: AtomicUsize,
+    /// Reads made while [`Self::from_disk`] held that the cache may have
+    /// answered all the same: see [`Self::cache_answered`].
+    cache_answered: AtomicU64,
+}
+
+/// Reads go to the disk until this drops: see [`Reads::from_disk`].
+pub struct FromDisk(Arc<Reads>);
+
+impl Drop for FromDisk {
+    fn drop(&mut self) {
+        self.0.from_disk.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl Reads {
@@ -102,6 +117,25 @@ impl Reads {
         *self.scanned.lock().unwrap_or_else(|e| e.into_inner()) = scan;
     }
 
+    /// Has every reader of the archive read from the disk, past the system's
+    /// cache, until what this returns drops. It is for the second decoding
+    /// of an entry that failed, which has to see what the disk holds, not
+    /// what a bad read left in the cache. Readers share these counts, so a
+    /// unit decoded beside it in the same batch reads from the disk too for
+    /// that time, which is slower but the same bytes.
+    pub fn from_disk(self: &Arc<Self>) -> FromDisk {
+        self.from_disk.fetch_add(1, Ordering::Relaxed);
+        FromDisk(self.clone())
+    }
+
+    /// How many reads asked to go to the disk could not be made past the
+    /// cache, on a network share or a FUSE file system, say (see
+    /// `platform::read_at_uncached`). A decoding that made any of them is no
+    /// proof that the failure before it was not a misread the cache kept.
+    pub fn cache_answered(&self) -> u64 {
+        self.cache_answered.load(Ordering::Relaxed)
+    }
+
     pub fn reset(&self) {
         self.done.store(0, Ordering::Relaxed);
         self.total.store(0, Ordering::Relaxed);
@@ -113,6 +147,17 @@ impl Reads {
         let done = self.done.load(Ordering::Relaxed);
         (total > 0).then(|| (done as f64 / total as f64).min(1.0))
     }
+}
+
+/// The error for a volume whose start in the joined archive is past what a
+/// 64-bit offset holds. No real set gets there, so the parts are most likely
+/// from different sets, or a length is wrong.
+fn too_large(volume: &Path) -> String {
+    format!(
+        "the volumes up to {} add up to more than 16 EiB, which no archive reaches. Nothing \
+         was modified. Check that the parts belong to one set",
+        platform::shown_path(volume)
+    )
 }
 
 impl Storage {
@@ -364,17 +409,18 @@ impl Storage {
 
     pub(crate) fn open_paths(paths: Vec<PathBuf>, writable: bool) -> Result<Self> {
         let mut parts = Vec::with_capacity(paths.len());
-        let mut start = 0;
+        let mut start = 0u64;
         for p in paths {
             let len = fs::metadata(&p)
                 .with_context(|| format!("reading {}", p.display()))?
                 .len();
+            let next = start.checked_add(len).with_context(|| too_large(&p))?;
             parts.push(Part {
                 path: p,
                 start,
                 len,
             });
-            start += len;
+            start = next;
         }
         Self::with_parts(parts, writable)
     }
@@ -382,14 +428,15 @@ impl Storage {
     /// Reopens a set whose original layout was recorded in the journal.
     pub fn from_parts(recorded: &[(PathBuf, u64)], writable: bool) -> Result<Self> {
         let mut parts = Vec::with_capacity(recorded.len());
-        let mut start = 0;
+        let mut start = 0u64;
         for (path, len) in recorded {
+            let next = start.checked_add(*len).with_context(|| too_large(path))?;
             parts.push(Part {
                 path: path.clone(),
                 start,
                 len: *len,
             });
-            start += len;
+            start = next;
         }
         Self::with_parts(parts, writable)
     }
@@ -764,6 +811,19 @@ impl Storage {
         Ok(())
     }
 
+    /// Checksums must see real EOF and read errors, even where the joined
+    /// archive reader would fill a gap with zeros.
+    pub(crate) fn checksum_reader(&self, index: usize) -> io::Result<impl Read + '_> {
+        if index == 0 {
+            Ok(VolumeReader::First {
+                storage: self,
+                offset: 0,
+            })
+        } else {
+            File::open(&self.parts[index].path).map(VolumeReader::Later)
+        }
+    }
+
     /// A reader of the joined archive. With a tail, the archive ends where
     /// the tail does: a split ZIP's index is served rewritten, and can be
     /// shorter or longer than the bytes it stands for. Every other tail ends
@@ -800,6 +860,24 @@ impl Storage {
     pub fn expect_reads(&self, total: u64) {
         self.reads.done.store(0, Ordering::Relaxed);
         self.reads.total.store(total, Ordering::Relaxed);
+    }
+}
+
+enum VolumeReader<'a> {
+    First { storage: &'a Storage, offset: u64 },
+    Later(File),
+}
+
+impl Read for VolumeReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::First { storage, offset } => {
+                let n = platform::read_at(&storage.first(), buf, *offset)?;
+                *offset += n as u64;
+                Ok(n)
+            }
+            Self::Later(file) => file.read(buf),
+        }
     }
 }
 
@@ -1085,10 +1163,17 @@ pub struct Reader {
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let from = self.pos;
-        let n = self.read_at_pos(buf).inspect_err(|_| {
+        let disk = self.reads.from_disk.load(Ordering::Relaxed) > 0;
+        let (n, cached) = self.read_at_pos(buf, disk).inspect_err(|_| {
             self.reads.gaps.fetch_add(1, Ordering::Relaxed);
         })?;
         misread_once(from, &mut buf[..n]);
+        if cached {
+            misread_cached(from, &mut buf[..n]);
+            if disk {
+                self.reads.cache_answered.fetch_add(1, Ordering::Relaxed);
+            }
+        }
         self.reads.done.fetch_add(n as u64, Ordering::Relaxed);
         Ok(n)
     }
@@ -1116,10 +1201,37 @@ fn misread_once(from: u64, read: &mut [u8]) {
     }
 }
 
+/// Lets the test suite have the system's cache hold a wrong byte: the byte
+/// at the archive offset `HATCHZIP_MISREAD_CACHED` names comes back changed
+/// from every read but one that goes to the disk ([`Reads::from_disk`]).
+/// With `HATCHZIP_CACHE_KEPT` set, no read can go past the cache, as on a
+/// network share. Release builds ignore both.
+fn misread_cached(from: u64, read: &mut [u8]) {
+    use std::sync::OnceLock;
+    static AT: OnceLock<Option<u64>> = OnceLock::new();
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let at = *AT.get_or_init(|| std::env::var("HATCHZIP_MISREAD_CACHED").ok()?.parse().ok());
+    if let Some(at) = at
+        && at >= from
+        && at - from < read.len() as u64
+    {
+        read[(at - from) as usize] ^= 0x55;
+    }
+}
+
+fn cache_kept() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("HATCHZIP_CACHE_KEPT").is_some()
+}
+
 impl Reader {
-    fn read_at_pos(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+    /// `disk` reads past the system's cache: see [`Reads::from_disk`].
+    /// Returns how much was read and whether the system's cache may have
+    /// answered the read.
+    fn read_at_pos(&mut self, buf: &mut [u8], disk: bool) -> io::Result<(usize, bool)> {
         if self.pos >= self.len || buf.is_empty() {
-            return Ok(0);
+            return Ok((0, false));
         }
         let live_end = match &self.tail {
             Some(t) if self.pos >= t.start => {
@@ -1128,30 +1240,36 @@ impl Reader {
                 let n = src.len().min(buf.len());
                 buf[..n].copy_from_slice(&src[..n]);
                 self.pos += n as u64;
-                return Ok(n);
+                return Ok((n, false));
             }
             Some(t) => t.start,
             None => self.len,
+        };
+        let read_at = |f: &File, buf: &mut [u8], at| match disk {
+            true => {
+                platform::read_at_uncached(f, buf, at).map(|(n, past)| (n, !past || cache_kept()))
+            }
+            false => platform::read_at(f, buf, at).map(|n| (n, true)),
         };
         let i = self.parts.partition_point(|p| p.start <= self.pos) - 1;
         let part = &self.parts[i];
         let room = (part.start + part.len).min(live_end) - self.pos;
         let room = room.min(buf.len() as u64) as usize;
         let at = self.pos - part.start;
-        let n = if i == 0 {
+        let (n, cached) = if i == 0 {
             let first = self
                 .first
                 .upgrade()
                 .ok_or_else(|| io::Error::other("the archive is no longer open"))?;
             let first = first.read().unwrap_or_else(PoisonError::into_inner);
-            platform::read_at(&first, &mut buf[..room], at)?
+            read_at(&first, &mut buf[..room], at)?
         } else {
             if self.open.as_ref().is_none_or(|(j, _)| *j != i) {
                 self.open = File::open(&part.path).ok().map(|f| (i, f));
             }
             match &self.open {
-                Some((_, f)) => platform::read_at(f, &mut buf[..room], at)?,
-                None => 0,
+                Some((_, f)) => read_at(f, &mut buf[..room], at)?,
+                None => (0, false),
             }
         };
         let n = if n == 0 {
@@ -1162,7 +1280,7 @@ impl Reader {
             n
         };
         self.pos += n as u64;
-        Ok(n)
+        Ok((n, cached))
     }
 }
 
@@ -1440,6 +1558,32 @@ fn zip_volume(path: &Path) -> Option<ZipSet> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recorded_split_offsets_must_fit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let first = dir.path().join("example.zip.001");
+        let second = dir.path().join("example.zip.002");
+        fs::write(&first, b"a")?;
+        let storage =
+            Storage::from_parts(&[(first.clone(), u64::MAX - 1), (second.clone(), 1)], false)?;
+        assert_eq!(storage.parts()[1].start, u64::MAX - 1);
+        assert_eq!(storage.original_len(), u64::MAX);
+        drop(storage);
+
+        let error = Storage::from_parts(&[(first, u64::MAX - 1), (second.clone(), 2)], false)
+            .err()
+            .expect("a joined length above u64::MAX must fail");
+        assert_eq!(
+            format!("{error:#}"),
+            format!(
+                "the volumes up to {} add up to more than 16 EiB, which no archive reaches. \
+                 Nothing was modified. Check that the parts belong to one set",
+                second.display()
+            )
+        );
+        Ok(())
+    }
 
     /// A read answered with zeros because a volume is gone is counted, so
     /// nothing decoded from it is ever taken for the archive's own bytes.

@@ -50,6 +50,22 @@ fn lock(file: &File) -> io::Result<()> {
 
 pub use super::unix::android_name_problem as name_problem;
 
+/// Never known to keep apart names that differ only in case. Samsung's
+/// `Download` folder treats `a.txt` and `A.TXT` as one file, and the FUSE
+/// layer in front of shared storage hides the casefold flag `linux.rs` reads.
+/// Deciding by path (`/storage/emulated`, a FUSE mount) was left out: SD cards
+/// and USB drives mount elsewhere and may fold case too, and only the app's
+/// private folder is known to keep it, which costs nothing to give up, since
+/// all it loses is an archive whose names differ only in case, refused before
+/// anything is touched instead of extracted.
+///
+/// `ignores_case` stays as `linux.rs` has it (unknown, so no): it decides
+/// whether two archive paths are one record, and on a phone whose `Download`
+/// keeps case, `a.zip` and `A.zip` are two archives.
+pub fn case_sensitive(_dir: &Path) -> bool {
+    false
+}
+
 // Links are kept: storage that refuses them gets a text file instead.
 pub const SYMLINKS: bool = true;
 
@@ -196,6 +212,25 @@ pub fn punch_hole(file: &File, offset: u64, len: u64) -> io::Result<bool> {
             Some(libc::EOPNOTSUPP | libc::ENOSYS) => return Ok(false),
             _ => return Err(e),
         }
+    }
+}
+
+/// As on Linux (see `linux.rs`), with `posix_fadvise64` for the same reason
+/// as `fallocate64` above: 32-bit Android's `off_t` would leave any range
+/// past 2 GiB in the cache.
+pub fn drop_cached(file: &File, offset: u64, len: u64) -> io::Result<()> {
+    super::linux::droppable(file)?;
+    let (start, end) = super::linux::folio_bounds(offset, len);
+    let (Ok(at), Ok(span)) = (i64::try_from(start), i64::try_from(end - start)) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    if len == 0 {
+        return Ok(());
+    }
+    // SAFETY: plain call on an open descriptor.
+    match unsafe { libc::posix_fadvise64(file.as_raw_fd(), at, span, libc::POSIX_FADV_DONTNEED) } {
+        0 => Ok(()),
+        e => Err(io::Error::from_raw_os_error(e)),
     }
 }
 

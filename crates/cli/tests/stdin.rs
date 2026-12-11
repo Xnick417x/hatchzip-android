@@ -8,6 +8,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, UNIX_EPOCH};
 
 use common::*;
 use tempfile::TempDir;
@@ -92,6 +93,135 @@ fn every_tar_format_extracts_from_a_pipe() {
             "{}",
             stdout(&run)
         );
+    }
+}
+
+fn append_entry(
+    tar: &mut tar::Builder<Vec<u8>>,
+    path: &str,
+    kind: tar::EntryType,
+    mode: u32,
+    mtime: u64,
+    bytes: &[u8],
+) {
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(kind);
+    header.set_mode(mode);
+    header.set_mtime(mtime);
+    header.set_size(bytes.len() as u64);
+    tar.append_data(&mut header, path, bytes).unwrap();
+}
+
+fn assert_folder_time(path: &Path, seconds: u64) {
+    assert_eq!(
+        fs::metadata(path).unwrap().modified().unwrap(),
+        UNIX_EPOCH + Duration::from_secs(seconds),
+        "{}",
+        path.display()
+    );
+}
+
+#[cfg(unix)]
+fn assert_folder_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let actual = fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    assert_eq!(actual, mode, "{}", path.display());
+}
+
+#[test]
+fn folders_created_for_a_file_take_their_last_header() {
+    use tar::EntryType::{Directory, Regular};
+
+    let mut tar = tar::Builder::new(Vec::new());
+    append_entry(&mut tar, "parent/child/file", Regular, 0o644, 0, b"first");
+    append_entry(
+        &mut tar,
+        "parent/child/",
+        Directory,
+        0o755,
+        946_684_800,
+        b"",
+    );
+    append_entry(
+        &mut tar,
+        "parent/child/",
+        Directory,
+        0o500,
+        1_000_000_000,
+        b"",
+    );
+    append_entry(&mut tar, "parent/", Directory, 0o400, 1_100_000_000, b"");
+    append_entry(&mut tar, "parent/child/later", Regular, 0o644, 0, b"later");
+
+    let tmp = TempDir::new().unwrap();
+    let out = tmp.path().join("out");
+    let parent = out.join("parent");
+    let child = parent.join("child");
+    assert_ok(&pipe(&tar.into_inner().unwrap(), &out, &[], &[]));
+    assert_folder_time(&parent, 1_100_000_000);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_folder_mode(&parent, 0o400);
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    assert_eq!(fs::read(child.join("file")).unwrap(), b"first");
+    assert_eq!(fs::read(child.join("later")).unwrap(), b"later");
+    assert_folder_time(&child, 1_000_000_000);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_folder_mode(&child, 0o500);
+        fs::set_permissions(&child, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
+#[test]
+fn a_new_folder_gets_its_header_under_an_existing_parent() {
+    use tar::EntryType::{Directory, Regular};
+
+    let tmp = TempDir::new().unwrap();
+    let out = tmp.path().join("out");
+    let parent = out.join("parent");
+    let existing = out.join("existing");
+    let mut initial = tar::Builder::new(Vec::new());
+    for path in ["parent/", "existing/"] {
+        append_entry(&mut initial, path, Directory, 0o750, 946_684_800, b"");
+    }
+    assert_ok(&pipe(&initial.into_inner().unwrap(), &out, &[], &[]));
+    assert_folder_time(&parent, 946_684_800);
+    #[cfg(unix)]
+    assert_folder_mode(&parent, 0o750);
+
+    let mut tar = tar::Builder::new(Vec::new());
+    append_entry(&mut tar, "parent/new/file", Regular, 0o644, 0, b"new file");
+    for path in ["parent/", "existing/"] {
+        append_entry(&mut tar, path, Directory, 0o700, 1_000_000_000, b"");
+    }
+    append_entry(
+        &mut tar,
+        "parent/new/",
+        Directory,
+        0o700,
+        1_100_000_000,
+        b"",
+    );
+
+    assert_ok(&pipe(&tar.into_inner().unwrap(), &out, &[], &[]));
+    let new = parent.join("new");
+    assert_eq!(fs::read(new.join("file")).unwrap(), b"new file");
+    assert_folder_time(&new, 1_100_000_000);
+    assert!(
+        fs::metadata(&parent).unwrap().modified().unwrap()
+            > UNIX_EPOCH + Duration::from_secs(1_000_000_000),
+        "creating a subfolder should update the parent's mtime"
+    );
+    assert_folder_time(&existing, 946_684_800);
+    #[cfg(unix)]
+    {
+        assert_folder_mode(&new, 0o700);
+        assert_folder_mode(&parent, 0o750);
+        assert_folder_mode(&existing, 0o750);
     }
 }
 
@@ -290,4 +420,126 @@ fn a_name_hatchzip_writes_under_is_refused() {
     assert_eq!(run.status.code(), Some(1));
     assert!(stderr(&run).contains(".hatchzip-pipe"), "{}", stderr(&run));
     assert!(!out.join("x.hatchzip-pipe").exists());
+}
+
+/// A tar whose first entry is a header record of type `kind` holding
+/// `record`, followed by a file `f.txt`.
+fn tar_after_record(kind: u8, record: &[u8]) -> Vec<u8> {
+    let mut b = tar::Builder::new(Vec::new());
+    let mut h = tar::Header::new_gnu();
+    h.set_entry_type(tar::EntryType::new(kind));
+    h.set_path("././@LongLink").unwrap();
+    h.set_mode(0o644);
+    h.set_size(record.len() as u64);
+    h.set_cksum();
+    b.append(&h, record).unwrap();
+    let mut f = tar::Header::new_gnu();
+    f.set_entry_type(tar::EntryType::Regular);
+    f.set_mode(0o644);
+    f.set_size(5);
+    b.append_data(&mut f, "f.txt", &b"hello"[..]).unwrap();
+    b.into_inner().unwrap()
+}
+
+/// One pax record, whose length counts its own digits.
+fn pax_record(key: &str, value: &str) -> Vec<u8> {
+    let rest = format!(" {key}={value}\n");
+    let mut len = rest.len() + 1;
+    while format!("{len}").len() + rest.len() != len {
+        len += 1;
+    }
+    format!("{len}{rest}").into_bytes()
+}
+
+/// Long-name, long-link and pax records come before the entry they belong
+/// to and are held in memory until it is read. Over 1 MiB of them is
+/// refused before their data is read, as it is for a tar file.
+#[test]
+fn an_oversized_header_record_is_refused_before_it_is_read() {
+    let tmp = TempDir::new().unwrap();
+    let big = vec![b'a'; 1 << 20];
+    for kind in [b'L', b'K', b'x', b'g'] {
+        // A global pax record is an entry of its own, so only its data counts.
+        let record = if kind == b'g' {
+            [&big[..], b"a"].concat()
+        } else {
+            big.clone()
+        };
+        let out = tmp.path().join(format!("out-{}", kind as char));
+        let run = pipe(&tar_after_record(kind, &record), &out, &[], &[]);
+        let said = stderr(&run);
+        assert_eq!(run.status.code(), Some(1), "{}: {said}", kind as char);
+        assert!(said.contains("exceed"), "{}: {said}", kind as char);
+        assert!(said.contains("1 MiB"), "{}: {said}", kind as char);
+        assert!(!out.join("f.txt").exists(), "{}", kind as char);
+        assert!(part_files(&out).is_empty(), "{}", kind as char);
+    }
+
+    // Records of a normal size still name their entry.
+    let long = format!("deep/{}", "n".repeat(150));
+    for (kind, record) in [
+        (b'L', format!("{long}\0").into_bytes()),
+        (b'x', pax_record("path", &long)),
+    ] {
+        let out = tmp.path().join(format!("ok-{}", kind as char));
+        let run = pipe(&tar_after_record(kind, &record), &out, &[], &[]);
+        assert_ok(&run);
+        assert_eq!(fs::read(out.join(&long)).unwrap(), b"hello");
+    }
+}
+
+/// A long-name record with no entry after it, where the tar's end marker
+/// comes instead, is a damaged stream (status 4), not a refusal. The file
+/// before it stays.
+#[test]
+fn a_long_name_record_before_the_end_marker_is_damage() {
+    let mut b = tar::Builder::new(Vec::new());
+    let mut f = tar::Header::new_gnu();
+    f.set_entry_type(tar::EntryType::Regular);
+    f.set_mode(0o644);
+    f.set_size(5);
+    b.append_data(&mut f, "f.txt", &b"hello"[..]).unwrap();
+    let mut h = tar::Header::new_gnu();
+    h.set_entry_type(tar::EntryType::GNULongName);
+    h.set_path("././@LongLink").unwrap();
+    h.set_mode(0o644);
+    h.set_size(6);
+    h.set_cksum();
+    b.append(&h, &b"name\0\0"[..]).unwrap();
+    let tar = b.into_inner().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let out = tmp.path().join("out");
+    let run = pipe(&tar, &out, &[], &[]);
+    assert_eq!(run.status.code(), Some(4), "{}", stderr(&run));
+    assert!(
+        stderr(&run).contains("no entry after it"),
+        "{}",
+        stderr(&run)
+    );
+    assert_eq!(fs::read(out.join("f.txt")).unwrap(), b"hello");
+    assert!(part_files(&out).is_empty(), "{:?}", part_files(&out));
+}
+
+/// A tar whose first header is a valid long-name record followed by the end
+/// marker is a damaged tar (status 4), not input that is no tar at all.
+#[test]
+fn a_long_name_record_then_the_end_marker_at_the_start_is_damage() {
+    let mut b = tar::Builder::new(Vec::new());
+    let mut h = tar::Header::new_gnu();
+    h.set_entry_type(tar::EntryType::GNULongName);
+    h.set_path("././@LongLink").unwrap();
+    h.set_mode(0o644);
+    h.set_size(6);
+    h.set_cksum();
+    b.append(&h, &b"name\0\0"[..]).unwrap();
+    let tar = b.into_inner().unwrap();
+    let tmp = TempDir::new().unwrap();
+    let run = pipe(&tar, &tmp.path().join("out"), &[], &[]);
+    assert_eq!(run.status.code(), Some(4), "{}", stderr(&run));
+    assert!(!stderr(&run).contains("not a tar"), "{}", stderr(&run));
+    // Input that is no tar still gets the hint.
+    let junk = vec![b'L'; 2048];
+    let run = pipe(&junk, &tmp.path().join("junk"), &[], &[]);
+    assert_eq!(run.status.code(), Some(1), "{}", stderr(&run));
+    assert!(stderr(&run).contains("not a tar"), "{}", stderr(&run));
 }
