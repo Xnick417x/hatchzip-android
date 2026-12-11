@@ -93,45 +93,13 @@ The translations were written with AI assistance and checked automatically for m
 
 ## Building from Source
 
-Requires JDK 21+, Android SDK (platform 36 / compileSdk 37), Android NDK `29.0.14206865`, Rust (`rust-toolchain.toml`), and `cargo-ndk`:
+With JDK 21+, the Android SDK and NDK, Rust and `cargo-ndk` installed, run this in the `android/` folder:
 
 ```sh
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-cargo install cargo-ndk --version 4.1.2 --locked
-```
-
-From the `android/` directory:
-
-```sh
-# Full flavor (with RAR support)
 ./gradlew assembleFullDebug -Phatchzip.rar=true
-./gradlew assembleFullRelease bundleFullRelease -Phatchzip.rar=true
-
-# Pure FOSS flavor (F-Droid compatible, zero UnRAR code)
-./gradlew assembleFossRelease -Phatchzip.rar=false
 ```
 
-Useful Gradle properties:
-
-| Property | Default | Description |
-|---|---|---|
-| `hatchzip.abis` | `arm64-v8a,armeabi-v7a,x86_64` | Native ABIs compiled by `cargo-ndk` (`x86_64` alone is enough for an emulator) |
-| `hatchzip.rar` | `auto` | Enables or disables UnRAR (`false` required for FOSS builds) |
-| `hatchzip.buildRust` | `true` | Set `false` to rebuild only Kotlin/Compose when Rust libraries are already compiled |
-
-### Running Tests
-
-```sh
-# Rust engine & Android JNI bridge host tests
-cargo test -p hatchzip-driver -p hatchzip-android --features hatchzip-android/rar --locked
-
-# Android unit tests & lint
-cd android && ./gradlew testFullDebugUnitTest lintFullDebug -Phatchzip.rar=true
-```
-
-### Release Signing
-
-Release builds stay unsigned unless signing credentials are supplied via `android/keystore.properties` (never committed to git) or the `HATCHZIP_KEYSTORE_FILE`, `HATCHZIP_KEYSTORE_PASSWORD`, `HATCHZIP_KEY_ALIAS`, and `HATCHZIP_KEY_PASSWORD` environment variables.
+[android/README.md](android/README.md) has the exact versions, the build without UnRAR, tests and signed releases.
 
 ## Contributing
 
