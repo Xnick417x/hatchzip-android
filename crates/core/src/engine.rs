@@ -192,10 +192,10 @@ impl std::error::Error for InTheWay {}
 
 /// Whether an output rename must flush its new name: when the output is on
 /// another volume from the journal, or on a file system whose journal save
-/// does not order the rename.
-fn names_need_flush(job: &Job, out: &Path) -> bool {
-    !(fsutil::same_filesystem(job.storage.primary(), out)
-        && platform::journal_save_orders_renames(out))
+/// does not order the rename. The journal is next to the archive unless a
+/// front end keeps it elsewhere, as one handed the archive open must.
+fn names_need_flush(paths: &Paths, out: &Path) -> bool {
+    !(fsutil::same_filesystem(&paths.journal, out) && platform::journal_save_orders_renames(out))
 }
 
 /// Gives a finished file its name. In a shared folder nothing already at
@@ -759,6 +759,22 @@ impl Job {
         reads: Arc<Reads>,
     ) -> Result<Self> {
         let storage = Storage::open(path, writable)?;
+        let mut job = Self::open_storage(storage, password, names, reads)?;
+        job.case_clashes = Box::new(job.check_layout()?);
+        Ok(job)
+    }
+
+    /// [`Job::open_names`] for an archive of one file the caller already
+    /// opened, called `name` (see [`Storage::open_held`]).
+    pub fn open_held(
+        file: &fs::File,
+        name: &Path,
+        writable: bool,
+        password: Option<&str>,
+        names: Option<NameEncoding>,
+        reads: Arc<Reads>,
+    ) -> Result<Self> {
+        let storage = Storage::open_held(file, name, writable)?;
         let mut job = Self::open_storage(storage, password, names, reads)?;
         job.case_clashes = Box::new(job.check_layout()?);
         Ok(job)
@@ -1590,6 +1606,12 @@ impl Job {
     pub fn punch_support(&self) -> Option<Punch> {
         *self.punch.get_or_init(|| {
             if test_knob("HATCHZIP_NO_PUNCH").is_some() {
+                return None;
+            }
+            // An archive handed over open is only ever kept for now, so it
+            // is never punched; and its name's folder may not be its own,
+            // so a probe there would say nothing about it.
+            if self.storage.is_held() {
                 return None;
             }
             let dir = match self.storage.primary().parent() {
@@ -3254,7 +3276,7 @@ impl Run<'_> {
         flush_created_folders(&created)?;
         // On one NTFS or ReFS volume the journal save that follows each
         // rename flushes the same log; anywhere else each rename is flushed.
-        let flush_names = names_need_flush(&self.job, &out);
+        let flush_names = names_need_flush(&self.paths, &out);
 
         // Keeping the archive frees nothing, which is exactly the case of an
         // output on another disk: nothing is streamed or punched.
@@ -3268,7 +3290,7 @@ impl Run<'_> {
         // volume's punching support says nothing about the others.
         let reclaims = !self.journal.keep
             && !self.job.storage.selected_volumes()
-            && fsutil::same_filesystem(self.job.storage.primary(), &out);
+            && self.job.storage.on_filesystem_of(&out);
         if self.journal.keep {
             self.job.storage.protect();
         }
@@ -3840,7 +3862,7 @@ impl Run<'_> {
         stretch: &mut Stretch,
     ) -> Result<Option<Extracted>> {
         let reads_back = self.reads_back();
-        let flush_names = names_need_flush(&self.job, out);
+        let flush_names = names_need_flush(&self.paths, out);
         *stretch = Stretch::after(&at);
         let window = match stream.codec {
             Codec::Stored => Vec::new(),
@@ -4050,7 +4072,7 @@ impl Run<'_> {
         let end = self.job.unit_end(i);
         let step = stream_step();
         let reads_back = self.reads_back();
-        let flush_names = names_need_flush(&self.job, out);
+        let flush_names = names_need_flush(&self.paths, out);
         // Files finished since the last point, to read back at the next.
         let mut written = Vec::new();
         // With the output on another disk, freeing the archive's space
@@ -4474,7 +4496,7 @@ impl Run<'_> {
         let on_bytes = &*self.progress.on_bytes;
         let sync_each = platform::SYNC_EACH_FILE && !self.journal.keep;
         let reads_back = self.reads_back();
-        let flush_names = names_need_flush(&self.job, out);
+        let flush_names = names_need_flush(&self.paths, out);
         if self.job.format.serial() || (cfg!(target_os = "android") && self.job.format_name == "7z")
         {
             let mut sink = DiskSink {

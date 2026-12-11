@@ -11,7 +11,7 @@ pub(crate) use super::unix::decode_rar_path;
 pub(crate) use super::unix::file_id;
 pub(crate) use super::unix::file_link_count;
 #[cfg(target_os = "linux")]
-pub use super::unix::open_exclusive;
+pub use super::unix::{hold_exclusive, open_exclusive};
 // Android has its own, in `android.rs`.
 #[cfg(target_os = "linux")]
 pub use super::unix::{
@@ -19,12 +19,13 @@ pub use super::unix::{
 };
 
 pub use super::unix::{
-    allocated_bytes, apply_mode, create_new_no_follow, device, file_identity, flush_open,
-    flush_renamed, foreign_owner, is_locked, journal_save_orders_renames, link_count, local_parts,
-    local_time, meta_identity, mode_hides, names, open_existing_no_follow, open_folder_no_follow,
-    open_read_no_follow, open_source, others_can_read, path_identity, path_len, read_at,
-    read_at_uncached, read_back_open, read_back_read, read_exact_at, remove_same, rename_flushed,
-    same_file, same_filesystem, set_len_now, set_mode_no_follow, shown_path, sync_dir, unlock_file,
+    allocated_bytes, apply_mode, create_new_no_follow, device, file_identity,
+    file_on_filesystem_of, flush_open, flush_renamed, foreign_owner, is_locked,
+    journal_save_orders_renames, link_count, local_parts, local_time, meta_identity, mode_hides,
+    names, open_existing_no_follow, open_folder_no_follow, open_read_no_follow, open_source,
+    opened_for_writing, others_can_read, path_identity, path_len, read_at, read_at_uncached,
+    read_back_open, read_back_read, read_exact_at, remove_same, rename_flushed, same_file,
+    same_filesystem, set_len_now, set_mode_no_follow, shown_path, sync_dir, unlock_file,
     unlock_file_no_follow, unlock_folder, unread_cause, write_all_at, zip_link_target, zip_mode,
 };
 
