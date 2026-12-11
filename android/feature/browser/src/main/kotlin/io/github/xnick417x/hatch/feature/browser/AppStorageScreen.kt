@@ -487,9 +487,15 @@ internal fun AppStoragePane(
             val sizes = HashMap<String, Long>(initialSizes)
             var dirtySizes = false
             lastPublish = System.nanoTime()
+            // Big folders are counted in full after the quick ones show.
+            val big = ArrayList<String>()
             for (dir in dirs) {
                 if (dir.documentId in sizes) continue
-                val bytes = repo.measureFolderSize(treeUri, dir.documentId)
+                val bytes = repo.measureFolderSize(treeUri, dir.documentId, quick = true)
+                if (bytes == null) {
+                    big += dir.documentId
+                    continue
+                }
                 sizes[dir.documentId] = bytes
                 dirtySizes = true
                 val now = System.nanoTime()
@@ -501,6 +507,11 @@ internal fun AppStoragePane(
                 }
             }
             if (dirtySizes) {
+                val snapshot = sizes.toMap()
+                withContext(Dispatchers.Main) { folderSizes = snapshot }
+            }
+            for (id in big) {
+                sizes[id] = repo.measureFolderSize(treeUri, id) ?: continue
                 val snapshot = sizes.toMap()
                 withContext(Dispatchers.Main) { folderSizes = snapshot }
             }

@@ -108,6 +108,13 @@ class FakeFiles : FileRepository {
 
     override fun folderStats(path: String): Flow<FolderStats> = folderStatsFor(path)
 
+    // Folder sizes, and the folders a quick measure gives up on.
+    val sizes = HashMap<String, Long>()
+    val bigFolders = HashSet<String>()
+
+    override suspend fun measureFolderSize(path: String, force: Boolean, quick: Boolean): Long? =
+        if (quick && path in bigFolders) null else sizes[path]
+
     override suspend fun createFolder(parent: String, name: String): Result<FileItem> {
         val f = folder("$parent/$name")
         put(f)

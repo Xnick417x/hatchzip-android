@@ -53,7 +53,9 @@ interface FileRepository {
     fun search(root: String, query: String, showHidden: Boolean, limit: Int = 2000): Flow<FileItem>
     fun folderStats(path: String): Flow<FolderStats>
     fun cachedFolderSize(path: String): Long? = null
-    suspend fun measureFolderSize(path: String, force: Boolean = false): Long? = null
+
+    // Every byte under [path]; a [quick] one gives up on a big folder with null.
+    suspend fun measureFolderSize(path: String, force: Boolean = false, quick: Boolean = false): Long? = null
     fun invalidateFolderSizes(parentPath: String? = null) = Unit
     suspend fun createFolder(parent: String, name: String): Result<FileItem>
     suspend fun createFile(parent: String, name: String): Result<FileItem>
@@ -76,6 +78,7 @@ enum class NameProblem {
 
 class LocalFileRepository(
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val quickNodes: Int = MAX_ROW_MEASURE_NODES,
 ) : FileRepository {
     private val folderSizeCache = ConcurrentHashMap<String, Long>()
 
@@ -88,10 +91,11 @@ class LocalFileRepository(
         }
         val norm = normalizeDir(parentPath)
         val prefix = if (norm == "/") "/" else "$norm/"
-        folderSizeCache.keys.removeIf { it == norm || it.startsWith(prefix) }
+        // The folders above hold this one, so their sizes are stale too.
+        folderSizeCache.keys.removeIf { it == norm || it.startsWith(prefix) || norm.startsWith("$it/") }
     }
 
-    override suspend fun measureFolderSize(path: String, force: Boolean): Long? = withContext(io) {
+    override suspend fun measureFolderSize(path: String, force: Boolean, quick: Boolean): Long? = withContext(io) {
         if (!force) {
             folderSizeCache[path]?.let { return@withContext it }
         }
@@ -103,14 +107,17 @@ class LocalFileRepository(
         val deadline = System.nanoTime() + MAX_ROW_MEASURE_NS
         var bytes = 0L
         var nodes = 0
+        var tooBig = false
+        fun stopHere(): Boolean {
+            if (quick && (nodes >= quickNodes || System.nanoTime() >= deadline)) tooBig = true
+            return tooBig || !ctx.isActive
+        }
         runCatching {
             Files.walkFileTree(
                 start,
                 object : SimpleFileVisitor<Path>() {
                     override fun preVisitDirectory(current: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        if (!ctx.isActive || nodes >= MAX_ROW_MEASURE_NODES || System.nanoTime() >= deadline) {
-                            return FileVisitResult.TERMINATE
-                        }
+                        if (stopHere()) return FileVisitResult.TERMINATE
                         if (current != start && (attrs.isSymbolicLink || isOtherAppsData(current.toFile()))) {
                             return FileVisitResult.SKIP_SUBTREE
                         }
@@ -119,9 +126,7 @@ class LocalFileRepository(
                     }
 
                     override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        if (!ctx.isActive || nodes >= MAX_ROW_MEASURE_NODES || System.nanoTime() >= deadline) {
-                            return FileVisitResult.TERMINATE
-                        }
+                        if (stopHere()) return FileVisitResult.TERMINATE
                         nodes++
                         if (!attrs.isSymbolicLink) bytes += attrs.size()
                         return FileVisitResult.CONTINUE
@@ -131,6 +136,9 @@ class LocalFileRepository(
                 },
             )
         }
+        // A count cut short is not the folder's size.
+        ctx.ensureActive()
+        if (tooBig) return@withContext null
         folderSizeCache[path] = bytes
         bytes
     }
@@ -236,6 +244,7 @@ class LocalFileRepository(
                 }
             },
         )
+        ctx.ensureActive()
         folderSizeCache[path] = stats.bytes
         send(stats.copy(done = true))
     }.conflate().flowOn(io)

@@ -225,7 +225,9 @@ internal class BrowserViewModel(
                             files.cachedFolderSize(item.path)?.let { cachedSizes[item.path] = it }
                         }
                     }
-                    val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator(cachedSizes)) }
+                    // A reread keeps the old sizes up until they are counted again.
+                    val shown = _state.value.let { if (it.path == p) it.folderSizes else emptyMap() } + cachedSizes
+                    val sorted = withContext(deps.compute) { list.sortedWith(sort.comparator(shown)) }
                     val busy = withContext(deps.compute) { busyOf(sorted) }
                     raw = list
                     rawPath = p
@@ -239,10 +241,10 @@ internal class BrowserViewModel(
                             refreshing = false,
                             selection = prune(s.selection, sorted),
                             readOnly = readOnlyReason(p, s.volume, folderCanWrite),
-                            folderSizes = cachedSizes,
+                            folderSizes = shown,
                         )
                     }
-                    measureVisibleFolderSizes(p, sorted, cachedSizes)
+                    measureVisibleFolderSizes(p, sorted, cachedSizes.keys, shown)
                     openPendingFile(p, sorted)
                 },
                 onFailure = { e ->
@@ -273,33 +275,40 @@ internal class BrowserViewModel(
         }
     }
 
-    private fun measureVisibleFolderSizes(folderPath: String, items: List<FileItem>, initial: Map<String, Long>) {
-        val dirs = items.filter { it.isDirectory && it.canRead && !it.isSymlink && it.path !in initial }.take(200)
+    private fun measureVisibleFolderSizes(folderPath: String, items: List<FileItem>, fresh: Set<String>, shown: Map<String, Long>) {
+        val dirs = items.filter { it.isDirectory && it.canRead && !it.isSymlink && it.path !in fresh }.take(200)
         if (dirs.isEmpty()) return
         // Off main with batched updates, so scrolling stays smooth.
         folderSizeJob = viewModelScope.launch(deps.compute) {
             delay(120)
-            val sizes = HashMap<String, Long>(initial)
+            val sizes = HashMap<String, Long>(shown)
             var lastPublish = System.nanoTime()
             var dirty = false
-            for (dir in dirs) {
-                if (_state.value.path != folderPath) break
-                val bytes = files.measureFolderSize(dir.path) ?: continue
-                sizes[dir.path] = bytes
-                dirty = true
-                val now = System.nanoTime()
-                if (now - lastPublish >= 350_000_000L) {
-                    val snapshot = sizes.toMap()
-                    _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
-                    resortForSizes()
-                    lastPublish = now
-                    dirty = false
-                }
-            }
-            if (dirty && _state.value.path == folderPath) {
+            fun publish() {
                 val snapshot = sizes.toMap()
                 _state.update { s -> if (s.path == folderPath) s.copy(folderSizes = snapshot) else s }
                 resortForSizes()
+                lastPublish = System.nanoTime()
+                dirty = false
+            }
+            // Big folders are counted in full after the quick ones show.
+            val big = ArrayList<FileItem>()
+            for (dir in dirs) {
+                if (_state.value.path != folderPath) return@launch
+                val bytes = files.measureFolderSize(dir.path, quick = true)
+                if (bytes == null) {
+                    big += dir
+                    continue
+                }
+                sizes[dir.path] = bytes
+                dirty = true
+                if (System.nanoTime() - lastPublish >= 350_000_000L) publish()
+            }
+            if (dirty) publish()
+            for (dir in big) {
+                if (_state.value.path != folderPath) return@launch
+                sizes[dir.path] = files.measureFolderSize(dir.path) ?: continue
+                publish()
             }
         }
     }

@@ -243,15 +243,17 @@ class AndroidAppStorageRepository(
         val uri = treeUri.toUri()
         val (_, deviceTotal) = deviceSpace()
         walkTreeStats(uri, documentId, uri.authority.orEmpty(), if (deviceTotal > 0L) deviceTotal else Long.MAX_VALUE).also {
-            folderSizeCache["$treeUri::$documentId"] = it.bytes
-        }
+            if (it.done) folderSizeCache["$treeUri::$documentId"] = it.bytes
+        }.copy(done = true)
     }
 
+    // Null when the folder is too big to count in full; [quick] gives up sooner.
     suspend fun measureFolderSize(
         treeUri: String,
         documentId: String,
         force: Boolean = false,
-    ): Long = withContext(io) {
+        quick: Boolean = false,
+    ): Long? = withContext(io) {
         val key = "$treeUri::$documentId"
         if (!force) {
             folderSizeCache[key]?.let { return@withContext it }
@@ -264,9 +266,10 @@ class AndroidAppStorageRepository(
             startDocId = documentId,
             authority = uri.authority.orEmpty(),
             maxFileBytes = maxPlausible,
-            maxNodes = MAX_ROW_MEASURE_NODES,
-            maxMs = MAX_ROW_MEASURE_MS,
+            maxNodes = if (quick) MAX_ROW_MEASURE_NODES else MAX_MEASURE_NODES,
+            maxMs = if (quick) MAX_ROW_MEASURE_MS else MAX_MEASURE_MS,
         )
+        if (!stats.done) return@withContext null
         folderSizeCache[key] = stats.bytes
         stats.bytes
     }
@@ -289,7 +292,7 @@ class AndroidAppStorageRepository(
         }.getOrNull()
     }
 
-    // Walks a tree, skipping Wine and Termux link bridges.
+    // Walks a tree without Wine and Termux link bridges; done if no limit hit.
     private suspend fun walkTreeStats(
         tree: Uri,
         startDocId: String?,
@@ -370,7 +373,7 @@ class AndroidAppStorageRepository(
                 onProgress(bytes)
             }
         }
-        return FolderStats(files = files, folders = folders, bytes = bytes, done = true)
+        return FolderStats(files = files, folders = folders, bytes = bytes, done = queue.isEmpty() && nodes < maxNodes)
     }
 
     private data class WalkEntry(

@@ -491,4 +491,14 @@ class BrowserViewModelTest {
         assertEquals(ScrollPosition(40, 12), vm.scrollFor(ROOT))
         assertEquals(ScrollPosition(), vm.scrollFor("$ROOT/b"))
     }
+
+    @Test
+    fun aBigFolderShowsItsFullSizeNotAPartialOne() = runTest(dispatcher) {
+        files.sizes["$ROOT/A"] = 10
+        files.sizes["$ROOT/b"] = 507
+        files.bigFolders += "$ROOT/b"
+        val vm = vm()
+        testScheduler.advanceUntilIdle()
+        assertEquals(mapOf("$ROOT/A" to 10L, "$ROOT/b" to 507L), vm.state.value.folderSizes)
+    }
 }
