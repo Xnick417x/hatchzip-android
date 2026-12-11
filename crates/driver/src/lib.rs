@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use anyhow::{Context, Result, bail};
 use hatchzip_core::archive::storage::Reads;
-use hatchzip_core::archive::{PasswordNeeded, WrongPassword};
+use hatchzip_core::archive::{PasswordNeeded, Unit, WrongPassword};
 use hatchzip_core::engine::{self, Job, Outcome, Progress, Run};
 use hatchzip_core::journal::{Journal, Paths};
 use hatchzip_core::session::{self, Output, SpacePlan, State};
@@ -101,7 +101,7 @@ pub enum Update {
     Working {
         output: PathBuf,
         keep: bool,
-        // Largest solid block still to do; 0 if none.
+        // Largest solid block a pause would redo; 0 if none.
         block: u64,
     },
     Paused,
@@ -225,6 +225,17 @@ fn open(
     Ok(state)
 }
 
+// Largest solid block done in one piece: not half done, and fits `room`.
+fn whole_block(units: &[Unit], half_done: Option<u64>, room: u64) -> u64 {
+    units
+        .iter()
+        .filter(|u| u.items.len() > 1 && Some(u.start) != half_done)
+        .map(Unit::size)
+        .filter(|&size| size <= room)
+        .max()
+        .unwrap_or(0)
+}
+
 // What the person chose, besides where it goes.
 struct Choices {
     keep_free: u64,
@@ -260,7 +271,7 @@ fn extract(
     } else {
         output.map_or(Output::Default, Output::Named)
     };
-    let (job, journal) = match open(&primary, &paths, output, true, secret, counters, send)? {
+    let (job, journal, room) = match open(&primary, &paths, output, true, secret, counters, send)? {
         State::Orphan(mut journal) => {
             let _warning = engine::finish_orphaned(&mut journal, &paths)?;
             send(Update::Extracted {
@@ -276,9 +287,10 @@ fn extract(
                 send(Update::NoSpace(plan));
                 return Ok(());
             }
+            let room = plan.free.saturating_sub(plan.keep_free);
             send(Update::Planned(plan));
             session::clear_uncommitted(&job, &journal.output)?;
-            (job, journal)
+            (job, journal, room)
         }
         State::Fresh(job, out) => {
             let out = match out.parent() {
@@ -302,6 +314,7 @@ fn extract(
                 send(Update::NoSpace(plan));
                 return Ok(());
             }
+            let room = plan.free.saturating_sub(plan.keep_free);
             send(Update::Planned(plan));
             let sfv = session::check_sfv(&job.storage, &|| counters.stop.load(Ordering::Relaxed));
             if sfv.is_err() && counters.stop.load(Ordering::Relaxed) {
@@ -318,7 +331,7 @@ fn extract(
                 }
             }
             let journal = session::begin(&job, &paths, out, keep_archive, choices.as_ref())?;
-            (job, journal)
+            (job, journal, room)
         }
     };
 
@@ -335,7 +348,12 @@ fn extract(
             .archive
             .store(journal.committed_len, Ordering::Relaxed);
     }
-    let block = job.units.iter().filter(|u| u.items.len() > 1).map(|u| u.size()).max().unwrap_or(0);
+    // A compressed tar always saves its progress as it goes.
+    let block = if job.is_stream() {
+        0
+    } else {
+        whole_block(&job.units, journal.resume.as_ref().map(|r| r.unit), room)
+    };
     send(Update::Working {
         output: output.clone(),
         keep,
@@ -443,6 +461,30 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn only_blocks_done_in_one_piece_lose_work() {
+        use hatchzip_core::archive::{Item, Kind};
+        let unit = |start, files: usize, size| Unit {
+            start,
+            key: 0,
+            items: (0..files)
+                .map(|i| Item {
+                    path: format!("{start}/{i}").into(),
+                    size,
+                    kind: Kind::File,
+                    mode: None,
+                    mtime: None,
+                })
+                .collect(),
+            encrypted: false,
+        };
+        let units = [unit(0, 2, 100), unit(10, 2, 300), unit(20, 1, 900)];
+        assert_eq!(whole_block(&units, None, 1000), 600);
+        assert_eq!(whole_block(&units, None, 599), 200);
+        assert_eq!(whole_block(&units, Some(10), 1000), 200);
+        assert_eq!(whole_block(&units[2..], None, 1000), 0);
+    }
 
     #[test]
     fn cancelled_sfv_does_not_start_extraction() {

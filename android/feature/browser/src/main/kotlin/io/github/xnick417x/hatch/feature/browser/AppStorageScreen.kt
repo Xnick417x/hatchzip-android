@@ -433,8 +433,7 @@ internal fun AppStoragePane(
         )
     }
 
-    // The first resume is the screen opening, which already lists the folder.
-    // Folder sizes stay cached, since measuring an app's storage again is slow.
+    // Skips the first resume, already listed; cached folder sizes stay.
     val resumed = remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (resumed.value) {
@@ -454,8 +453,7 @@ internal fun AppStoragePane(
         }
     }
 
-    // Fills folder counts and sizes off main, in batched updates.
-    // Keyed on the listing, so re-sorting doesn't re-measure but a refresh does.
+    // Fills folder counts and sizes off main; a refresh redoes it, a sort doesn't.
     LaunchedEffect(treeUri, listing) {
         val dirs = items.filter { it.isDirectory }.take(200)
         if (dirs.isEmpty()) return@LaunchedEffect
