@@ -46,6 +46,8 @@ concurrency:
 jobs:
   build:
     name: build, lint, unit tests
+    # The private mirror of this branch would pay for it; the public repo runs it free.
+    if: github.repository == 'Xnick417x/hatchzip-android'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -204,6 +206,10 @@ jobs:
           if [[ "${{ steps.cargo-ndk-cache.outputs.cache-hit }}" != "true" && ! -x "$HOME/.cargo/bin/cargo-ndk" ]]; then
             cargo install cargo-ndk --version "${CARGO_NDK_VERSION}" --locked
           fi
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -215,5 +221,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          disk-size: 2048M
+          profile: pixel_6
           working-directory: android/Hatch
           script: ./gradlew --no-configuration-cache --build-cache connectedFullDebugAndroidTest -Phatchzip.abis=x86_64 -Phatchzip.rar=true
