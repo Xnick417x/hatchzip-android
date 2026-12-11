@@ -2,19 +2,20 @@
 
 How Hatch for Android is built. Hatch is an independent, unofficial Android file manager, written and maintained in this repository. It extracts archives in place with the engine from [HatchZip](https://github.com/xevrion/hatchzip) by Yash Bavadiya.
 
-Read this before changing the app. The engine itself is explained in [how-it-works.md](how-it-works.md), the archive formats in [formats.md](formats.md), and building the app in [android/README.md](../android/README.md).
+Read this before changing the app. The engine itself is explained in [how-it-works.md](how-it-works.md), the archive formats in [formats.md](formats.md), and building the app in [android/Hatch/README.md](../android/Hatch/README.md).
 
 ## What belongs to whom
 
 | Part | Where | Origin |
 |---|---|---|
-| The app | `android/` (except `android/probe/`) | Hatch |
-| Bridge between the app and the engine, and all compressing | `crates/android` | Hatch |
+| The app | `android/Hatch/` | Hatch |
+| Bridge between the app and the engine, and all compressing | `crates/hatch-android` | Hatch |
 | Runs one extraction, test or restore for the app | `crates/driver` | Hatch |
 | Android's storage rules | `crates/core/src/platform/android.rs` | HatchZip, extended by Hatch |
 | The engine | the rest of `crates/core` | HatchZip, with a few Android changes |
 | Command line and desktop app | `crates/cli`, `crates/gui`, `crates/shell` | HatchZip, not part of Hatch |
 | Storage measuring tool | `android/probe` | HatchZip, not part of Hatch |
+| HatchZip's own Android app | `android/app` | HatchZip, not part of Hatch |
 
 Changes to the engine are kept small, so updates from HatchZip merge cleanly.
 
@@ -25,7 +26,7 @@ Compose screens  ->  ViewModels  ->  repositories  ->  foreground services
                                           |
                                    NativeBridge (JNI, JSON)
                                           |
-                            crates/android  ->  crates/driver  ->  crates/core
+                            crates/hatch-android  ->  crates/driver  ->  crates/core
 ```
 
 | Choice | Why |
@@ -78,7 +79,7 @@ Known limits:
 
 ## The bridge
 
-`NativeBridge.kt` is the only place that calls native code. `crates/android/src/lib.rs` turns Java strings into Rust ones and catches panics. The work is in plain Rust beside it:
+`NativeBridge.kt` is the only place that calls native code. `crates/hatch-android/src/lib.rs` turns Java strings into Rust ones and catches panics. The work is in plain Rust beside it:
 
 | File | Does |
 |---|---|
@@ -153,15 +154,15 @@ Colors follow the system by default, with Hatch's amber palette where Android of
 | `full` | Yes, with UnRAR | GitHub and Google Play |
 | `foss` | No UnRAR code at all | F-Droid and others that need free software only |
 
-`CargoNdkTask` in `android/build-logic` builds the engine for `arm64-v8a`, `armeabi-v7a` and `x86_64`. The version follows `Cargo.toml`, and a release of the app alone adds a letter. Debug builds have their own app ID, so they install beside the release.
+`CargoNdkTask` in `android/Hatch/build-logic` builds the engine for `arm64-v8a`, `armeabi-v7a` and `x86_64`. The version follows `Cargo.toml`, and a release of the app alone adds a letter. Debug builds have their own app ID, so they install beside the release.
 
 ## Tests
 
 | Test | Covers |
 |---|---|
 | `android/*/src/test` | ViewModels, repositories and file operations, on a computer with fakes |
-| `crates/android/tests/bridge.rs` | The bridge as the app uses it: open, plan, extract, pause, resume, restore |
-| `crates/android` and `crates/driver` unit tests | Compressing, split parts, and the steps of a run |
+| `crates/hatch-android/tests/bridge.rs` | The bridge as the app uses it: open, plan, extract, pause, resume, restore |
+| `crates/hatch-android` and `crates/driver` unit tests | Compressing, split parts, and the steps of a run |
 | `InPlaceExtractionTest` | Real in-place extraction on a device or emulator, every file compared |
 | `crates/core` and `crates/cli/tests` | The engine, from HatchZip |
 

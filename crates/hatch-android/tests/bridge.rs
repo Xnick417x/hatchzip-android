@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use hatchzip_android::bridge::{self, Listener};
+use hatch_android::bridge::{self, Listener};
 use serde_json::Value;
 
 fn make_zip(dir: &Path, name: &str, password: Option<&str>) -> (PathBuf, Vec<(String, Vec<u8>)>) {

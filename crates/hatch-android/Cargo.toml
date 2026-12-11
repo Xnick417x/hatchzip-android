@@ -1,6 +1,6 @@
 [package]
-name = "hatchzip-android"
-description = "The JNI bridge between the HatchZip engine and the Android app."
+name = "hatch-android"
+description = "The JNI bridge between the HatchZip engine and the Hatch Android app."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,8 +10,8 @@ homepage.workspace = true
 publish = false
 
 [lib]
-name = "hatchzip_android"
-# cdylib for the app's libhatchzip_android.so; rlib so the tests can link it.
+name = "hatch_android"
+# cdylib for the app's libhatch_android.so; rlib so the tests can link it.
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

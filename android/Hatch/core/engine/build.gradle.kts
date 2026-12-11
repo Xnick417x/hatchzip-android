@@ -31,7 +31,7 @@ if (buildRust && !withRar && windowsHost) {
 val abiList = providers.gradleProperty("hatchzip.abis")
     .map { it.split(',').map(String::trim).filter(String::isNotEmpty) }
     .getOrElse(listOf("arm64-v8a", "armeabi-v7a", "x86_64"))
-val workspaceDir = rootProject.layout.projectDirectory.dir("..")
+val workspaceDir = rootProject.layout.projectDirectory.dir("../..")
 
 val cargoNdk = tasks.register<CargoNdkTask>("cargoNdk") {
     group = "build"
@@ -39,7 +39,7 @@ val cargoNdk = tasks.register<CargoNdkTask>("cargoNdk") {
     workspace.set(workspaceDir)
     sources.from(
         fileTree(workspaceDir.dir("crates")) {
-            include("core/src/**", "core/Cargo.toml", "driver/**", "android/src/**", "android/Cargo.toml", "android/build.rs")
+            include("core/src/**", "core/Cargo.toml", "driver/**", "hatch-android/src/**", "hatch-android/Cargo.toml", "hatch-android/build.rs")
         },
         workspaceDir.file("Cargo.toml"),
         workspaceDir.file("Cargo.lock"),

@@ -3,7 +3,7 @@ package io.github.xnick417x.hatch.engine
 // JNI functions from lib.rs; failures return JSON errors.
 internal object NativeBridge {
     init {
-        System.loadLibrary("hatchzip_android")
+        System.loadLibrary("hatch_android")
     }
 
     @JvmStatic external fun init(stateDir: String): String

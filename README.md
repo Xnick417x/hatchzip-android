@@ -8,7 +8,7 @@ Unofficial Hatchzip for Android</h1>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xnick417x/hatchzip-android/actions/workflows/android.yml"><img src="https://github.com/Xnick417x/hatchzip-android/actions/workflows/android.yml/badge.svg" alt="Android CI" /></a>
+  <a href="https://github.com/Xnick417x/hatchzip-android/actions/workflows/hatch.yml"><img src="https://github.com/Xnick417x/hatchzip-android/actions/workflows/hatch.yml/badge.svg" alt="Android CI" /></a>
   <a href="https://github.com/Xnick417x/hatchzip-android/releases/latest"><img src="https://img.shields.io/github/v/release/Xnick417x/hatchzip-android?display_name=tag" alt="Latest Release" /></a>
   <a href="#license-and-attribution"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="MIT or Apache-2.0 licensed" /></a>
   <img src="https://img.shields.io/badge/Android-11%2B%20(API%2030%2B)-3DDC84?logo=android&logoColor=white" alt="Android 11+" />
@@ -93,13 +93,13 @@ The translations were written with AI assistance and checked automatically for m
 
 ## Building from Source
 
-With JDK 21+, the Android SDK and NDK, Rust and `cargo-ndk` installed, run this in the `android/` folder:
+With JDK 21+, the Android SDK and NDK, Rust and `cargo-ndk` installed, run this in the `android/Hatch/` folder:
 
 ```sh
 ./gradlew assembleFullDebug -Phatchzip.rar=true
 ```
 
-[android/README.md](android/README.md) has the exact versions, the build without UnRAR, tests and signed releases.
+[android/Hatch/README.md](android/Hatch/README.md) has the exact versions, the build without UnRAR, tests and signed releases.
 
 ## Contributing
 

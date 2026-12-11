@@ -59,7 +59,7 @@ abstract class CargoNdkTask @Inject constructor(
         val args = mutableListOf("ndk")
         abis.get().forEach { args += listOf("-t", it) }
         args += listOf("-P", minSdk.get().toString(), "-o", out.absolutePath)
-        args += listOf("build", "--release", "-p", "hatchzip-android")
+        args += listOf("build", "--release", "-p", "hatch-android")
         if (rar.get()) {
             args += listOf("--features", "rar")
         }
@@ -74,10 +74,10 @@ abstract class CargoNdkTask @Inject constructor(
             environment("CARGO_PROFILE_RELEASE_STRIP", (!keepsSymbols).toString())
         }
         // Only the engine ships; other .so files in target are skipped.
-        val wanted = setOf("libhatchzip_android.so")
+        val wanted = setOf("libhatch_android.so")
         out.walkTopDown().filter { it.isFile && it.name !in wanted }.forEach { it.delete() }
         abis.get().forEach { abi ->
-            check(java.io.File(out, "$abi/libhatchzip_android.so").isFile) { "cargo-ndk built no engine for $abi" }
+            check(java.io.File(out, "$abi/libhatch_android.so").isFile) { "cargo-ndk built no engine for $abi" }
         }
     }
 }

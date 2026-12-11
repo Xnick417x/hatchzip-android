@@ -1,29 +1,29 @@
-name: android
+name: hatch
 
 on:
   push:
     branches: [android, main]
     paths:
-      - 'android/**'
+      - 'android/Hatch/**'
       - 'crates/core/**'
       - 'crates/driver/**'
-      - 'crates/android/**'
+      - 'crates/hatch-android/**'
       - 'Cargo.lock'
       - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - '.cargo/**'
-      - '.github/workflows/android.yml'
+      - '.github/workflows/hatch.yml'
   pull_request:
     paths:
-      - 'android/**'
+      - 'android/Hatch/**'
       - 'crates/core/**'
       - 'crates/driver/**'
-      - 'crates/android/**'
+      - 'crates/hatch-android/**'
       - 'Cargo.lock'
       - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - '.cargo/**'
-      - '.github/workflows/android.yml'
+      - '.github/workflows/hatch.yml'
   workflow_dispatch:
     inputs:
       run_emulator_tests:
@@ -91,7 +91,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.m2/repository
-          key: robolectric-m2-${{ hashFiles('android/gradle/libs.versions.toml') }}
+          key: robolectric-m2-${{ hashFiles('android/Hatch/gradle/libs.versions.toml') }}
           restore-keys: robolectric-m2-
 
       - name: Rust targets, cargo-ndk, and Android NDK
@@ -108,26 +108,26 @@ jobs:
           fi
 
       - name: Rust host tests (driver & android bridge)
-        run: cargo test -p hatchzip-driver -p hatchzip-android --features hatchzip-android/rar --locked
+        run: cargo test -p hatchzip-driver -p hatch-android --features hatch-android/rar --locked
 
       - name: clippy for Android
         run: |
           for t in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
-            cargo ndk -t "$t" -P 30 clippy -p hatchzip-core -p hatchzip-driver -p hatchzip-android --all-targets --features hatchzip-android/rar --locked -- -D warnings
+            cargo ndk -t "$t" -P 30 clippy -p hatchzip-core -p hatchzip-driver -p hatch-android --all-targets --features hatch-android/rar --locked -- -D warnings
           done
 
       - name: build, lint, test, and release bundle (full flavor)
-        working-directory: android
+        working-directory: android/Hatch
         run: ./gradlew --no-configuration-cache --build-cache assembleFullDebug lintFullDebug testFullDebugUnitTest assembleFullRelease bundleFullRelease -Phatchzip.rar=true
 
       - name: native libraries are 16 KB aligned
         shell: bash
         run: |
           set -o pipefail
-          apk=$(ls android/app/build/outputs/apk/full/debug/*.apk | head -1)
+          apk=$(ls android/Hatch/app/build/outputs/apk/full/debug/*.apk | head -1)
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$apk" | tail -3
           readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for so in android/core/engine/build/rust/jniLibs/{arm64-v8a,x86_64}/libhatchzip_android.so; do
+          for so in android/Hatch/core/engine/build/rust/jniLibs/{arm64-v8a,x86_64}/libhatch_android.so; do
             "$readelf" -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'
           done
 
@@ -135,25 +135,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          aab=$(ls android/app/build/outputs/bundle/fullRelease/*.aab | head -1)
-          unzip -l "$aab" | grep -E 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/.*libhatchzip_android\.so\.sym' || { echo "no native debug symbols in $aab"; exit 1; }
-          apk=$(ls android/app/build/outputs/apk/full/release/*.apk | head -1)
+          aab=$(ls android/Hatch/app/build/outputs/bundle/fullRelease/*.aab | head -1)
+          unzip -l "$aab" | grep -E 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/.*libhatch_android\.so\.sym' || { echo "no native debug symbols in $aab"; exit 1; }
+          apk=$(ls android/Hatch/app/build/outputs/apk/full/release/*.apk | head -1)
           tmp=$(mktemp -d)
-          unzip -q -o "$apk" 'lib/arm64-v8a/libhatchzip_android.so' -d "$tmp"
+          unzip -q -o "$apk" 'lib/arm64-v8a/libhatch_android.so' -d "$tmp"
           readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          if "$readelf" -SW "$tmp/lib/arm64-v8a/libhatchzip_android.so" | grep -q ' \.symtab '; then
+          if "$readelf" -SW "$tmp/lib/arm64-v8a/libhatch_android.so" | grep -q ' \.symtab '; then
             echo "release APK ships an unstripped engine"; exit 1
           fi
 
       - name: release APK (FOSS / F-Droid flavor, no UnRAR)
-        working-directory: android
+        working-directory: android/Hatch
         run: ./gradlew --no-configuration-cache --build-cache assembleFossRelease -Phatchzip.rar=false
 
       - name: verify FOSS APK excludes UnRAR
         shell: bash
         run: |
           set -euo pipefail
-          if strings android/core/engine/build/rust/jniLibs/arm64-v8a/libhatchzip_android.so | grep -q "RAROpenArchive"; then
+          if strings android/Hatch/core/engine/build/rust/jniLibs/arm64-v8a/libhatch_android.so | grep -q "RAROpenArchive"; then
             echo "ERROR: UnRAR symbol found in FOSS build!"
             exit 1
           fi
@@ -164,10 +164,10 @@ jobs:
         with:
           name: android-artifacts
           path: |
-            android/**/build/reports/
-            android/app/build/outputs/apk/full/debug/*.apk
-            android/app/build/outputs/apk/full/release/*.apk
-            android/app/build/outputs/apk/foss/release/*.apk
+            android/Hatch/**/build/reports/
+            android/Hatch/app/build/outputs/apk/full/debug/*.apk
+            android/Hatch/app/build/outputs/apk/full/release/*.apk
+            android/Hatch/app/build/outputs/apk/foss/release/*.apk
           retention-days: 7
 
   device:
@@ -215,5 +215,5 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          working-directory: android
+          working-directory: android/Hatch
           script: ./gradlew --no-configuration-cache --build-cache connectedFullDebugAndroidTest -Phatchzip.abis=x86_64 -Phatchzip.rar=true

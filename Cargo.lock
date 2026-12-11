@@ -1995,6 +1995,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "hatch-android"
+version = "0.1.14"
+dependencies = [
+ "anyhow",
+ "bzip2",
+ "flate2",
+ "hatchzip-core",
+ "hatchzip-driver",
+ "jni 0.21.1",
+ "lz4_flex",
+ "lzma-rust2 0.26.0",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "tar",
+ "tempfile",
+ "zip",
+ "zstd",
+]
+
+[[package]]
 name = "hatchzip"
 version = "0.1.14"
 dependencies = [
@@ -2021,27 +2042,6 @@ dependencies = [
  "tempfile",
  "time",
  "winresource",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "hatchzip-android"
-version = "0.1.14"
-dependencies = [
- "anyhow",
- "bzip2",
- "flate2",
- "hatchzip-core",
- "hatchzip-driver",
- "jni 0.21.1",
- "lz4_flex",
- "lzma-rust2 0.26.0",
- "serde",
- "serde_json",
- "sevenz-rust2",
- "tar",
- "tempfile",
  "zip",
  "zstd",
 ]

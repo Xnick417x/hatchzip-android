@@ -17,7 +17,7 @@ biosprite, licensed under MIT OR Apache-2.0.
 Modifications in this repository include:
 - Android platform bindings in crates/core/src/platform/android.rs and
   session state directory hooks in crates/core/src/chosen.rs and session.rs.
-- Android JNI engine bridge (crates/android) and driver crate (crates/driver).
+- Android JNI engine bridge (crates/hatch-android) and driver crate (crates/driver).
 - Android file manager application (android/) with multi-format compression,
   Storage Access Framework (SAF) app storage browsing, and optional FTP/SFTP
   remote server support.

@@ -1,6 +1,6 @@
 # Hatch for Android
 
-Hatch is an independent, unofficial Android file manager that extracts archives in place. The app is our own work, in Kotlin and Jetpack Compose. The engine in `../crates/core` comes from [HatchZip](https://github.com/xevrion/hatchzip) by Yash Bavadiya.
+Hatch is an independent, unofficial Android file manager that extracts archives in place. The app is our own work, in Kotlin and Jetpack Compose. The engine in `../../crates/core` comes from [HatchZip](https://github.com/xevrion/hatchzip) by Yash Bavadiya.
 
 How the app is built is described in [docs/android-architecture.md](../docs/android-architecture.md).
 
@@ -15,7 +15,7 @@ How the app is built is described in [docs/android-architecture.md](../docs/andr
 | `store/` | Text for the store listing |
 | `probe/` | HatchZip's storage measuring tool, not part of Hatch |
 
-The Rust side of the app is in `../crates/android` (bridge and compressing) and `../crates/driver` (running extractions).
+The Rust side of the app is in `../../crates/hatch-android` (bridge and compressing) and `../../crates/driver` (running extractions).
 
 ## Building
 
@@ -53,7 +53,7 @@ The engine is built first, through cargo-ndk. Use the flavor and the `hatchzip.r
 
 ```sh
 # In the repository's main folder: the bridge and the driver
-cargo test -p hatchzip-driver -p hatchzip-android --features hatchzip-android/rar --locked
+cargo test -p hatchzip-driver -p hatch-android --features hatch-android/rar --locked
 
 # In this folder: unit tests and lint
 ./gradlew testFullDebugUnitTest lintFullDebug -Phatchzip.rar=true

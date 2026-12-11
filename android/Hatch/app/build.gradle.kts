@@ -6,7 +6,7 @@ plugins {
 
 // Base version follows Cargo.toml; Android-only releases add a letter suffix.
 val workspaceVersion: String = run {
-    val cargo = rootProject.layout.projectDirectory.file("../Cargo.toml").asFile.readText()
+    val cargo = rootProject.layout.projectDirectory.file("../../Cargo.toml").asFile.readText()
     Regex("""(?m)^version\s*=\s*"([^"]+)"""").find(cargo)?.groupValues?.get(1) ?: "0.0.0"
 }
 val androidVersionSuffix = ""
