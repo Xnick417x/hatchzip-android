@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">पुन्हा तपासा</string>
     <string name="archive_plan_keep_free">नेहमी किमान %1$s मोकळी ठेवली जाते.</string>
     <string name="archive_note_other_volume">गंतव्य दुसऱ्या स्टोरेज व्हॉल्यूमवर आहे, त्यामुळे आर्काइव्हने परत दिलेली जागा त्याच्या फाइल्ससाठी वापरता येत नाही.</string>
-    <string name="archive_note_solid">या आर्काइव्हचा काही भाग एक सॉलिड ब्लॉक आहे, ज्याची जागा तो पूर्ण बाहेर आल्यावरच मोकळी होऊ शकते.</string>
+    <string name="archive_note_solid">या आर्काइव्हचा एक भाग एक सॉलिड ब्लॉक आहे. Hatch शक्य असल्यास काढता काढता जागा मोकळी करते, नाहीतर सगळे काढल्यानंतरच.</string>
     <string name="archive_note_solid_keep">आणखी जागा मोकळी करा, किंवा आर्काइव्ह ठेवा, जो बसतो.</string>
     <string name="archive_note_solid_more">एक्स्ट्रॅक्ट करण्यासाठी आणखी जागा मोकळी करा.</string>
     <string name="archive_note_kept_whole">हे स्टोरेज फाइलच्या आत जागा मोकळी करू शकत नाही (FAT32 किंवा exFAT), म्हणून एक्स्ट्रॅक्शन पूर्ण होईपर्यंत आर्काइव्ह पूर्ण राहतो.</string>

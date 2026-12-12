@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">دوبارہ چیک کریں</string>
     <string name="archive_plan_keep_free">ہمیشہ کم از کم %1$s خالی چھوڑتا ہے۔</string>
     <string name="archive_note_other_volume">منزل کسی دوسرے اسٹوریج والیوم پر ہے، اس لیے آرکائیو سے خالی ہونے والی جگہ اس کی فائلوں کے لیے دوبارہ استعمال نہیں ہو سکتی۔</string>
-    <string name="archive_note_solid">اس آرکائیو کا ایک حصہ ایک سالڈ بلاک ہے، جو پورا باہر آنے کے بعد ہی خالی کیا جا سکتا ہے۔</string>
+    <string name="archive_note_solid">اس آرکائیو کا ایک حصہ ایک سالڈ بلاک ہے۔ جب ممکن ہو Hatch اسے نکالتے نکالتے خالی کرتا ہے، ورنہ سب نکلنے کے بعد ہی۔</string>
     <string name="archive_note_solid_keep">مزید جگہ خالی کریں، یا آرکائیو برقرار رکھیں، جو سما جاتا ہے۔</string>
     <string name="archive_note_solid_more">اسے ایکسٹریکٹ کرنے کے لیے مزید جگہ خالی کریں۔</string>
     <string name="archive_note_kept_whole">یہ اسٹوریج فائل کے اندر جگہ خالی نہیں کر سکتا (FAT32 یا exFAT)، اس لیے ایکسٹریکشن مکمل ہونے تک آرکائیو پورا رہتا ہے۔</string>

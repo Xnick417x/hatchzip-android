@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s dari %2$s</string>
     <string name="tasks_speed_left">%1$s, sisa %2$s</string>
     <string name="tasks_archive_left">Arsip: sisa %1$s</string>
-    <string name="tasks_archive_left_solid">Arsip: sisa %1$s. File-nya dikemas bersama dalam blok solid (yang terbesar %2$s), dan ruang sebuah blok baru kembali setelah seluruhnya dikeluarkan.</string>
+    <string name="tasks_archive_left_solid">Arsip: tersisa %1$s. File-filenya dikemas bersama dalam blok solid (yang terbesar %2$s). Hatch mengosongkan blok sambil mengekstrak jika bisa, jika tidak baru setelah semuanya keluar.</string>
     <string name="tasks_output">Folder keluaran: %1$s</string>
     <string name="tasks_paused_nothing_saved">Belum ada yang tersimpan, jadi Lanjutkan dimulai dari awal.</string>
-    <string name="tasks_paused_solid">Progres tersimpan hingga blok solid terakhir yang selesai. Lanjutkan memulai ulang blok tempat proses berhenti.</string>
+    <string name="tasks_paused_solid">Progres sudah disimpan. Jika Hatch tidak bisa mengosongkan blok solid saat ini sambil mengekstrak, Lanjutkan akan memulai blok itu lagi.</string>
     <string name="tasks_pause_block_title">Jeda %1$s?</string>
-    <string name="tasks_pause_block_text">Arsip ini dikemas dalam blok solid hingga %1$s, dan sebuah blok baru tersimpan setelah seluruhnya dikeluarkan. Menjeda sekarang membuang pekerjaan pada blok saat ini, dan Lanjutkan memulainya lagi.</string>
+    <string name="tasks_pause_block_text">Arsip ini dikemas dalam blok solid hingga %1$s. Jika Hatch tidak bisa mengosongkan blok saat ini sambil mengekstrak, menjeda sekarang membuang pekerjaan pada blok itu dan Lanjutkan memulainya lagi.</string>
     <string name="tasks_pause_block_keep_going">Teruskan</string>
     <string name="tasks_paused_text">Progres tersimpan. Lanjutkan kapan saja, bahkan setelah restart.</string>
     <string name="tasks_interrupted_text">Hatch ditutup saat ini berjalan. Progres tersimpan, jadi Lanjutkan melanjutkan dari tempat terakhir.</string>

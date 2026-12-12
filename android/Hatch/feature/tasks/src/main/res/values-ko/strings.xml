@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s / %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s 남음</string>
     <string name="tasks_archive_left">압축 파일: %1$s 남음</string>
-    <string name="tasks_archive_left_solid">압축 파일: %1$s 남음. 파일들이 솔리드 블록으로 묶여 있으며(가장 큰 블록은 %2$s) 블록의 공간은 전체를 풀어야만 돌아옵니다.</string>
+    <string name="tasks_archive_left_solid">압축 파일: %1$s 남음. 파일이 솔리드 블록으로 묶여 있습니다(가장 큰 블록 %2$s). Hatch는 가능하면 블록을 추출하면서 비우고, 그렇지 않으면 모두 꺼낸 뒤에 비웁니다.</string>
     <string name="tasks_output">출력 폴더: %1$s</string>
     <string name="tasks_paused_nothing_saved">아직 저장된 내용이 없으므로 \'계속\'을 누르면 처음부터 시작합니다.</string>
-    <string name="tasks_paused_solid">진행 상황은 마지막으로 끝난 솔리드 블록까지 저장되었습니다. \'계속\'을 누르면 멈춘 블록을 처음부터 다시 시작합니다.</string>
+    <string name="tasks_paused_solid">진행 상황이 저장되었습니다. Hatch가 현재 솔리드 블록을 추출하면서 비우지 못했다면 계속하기를 누르면 그 블록을 처음부터 다시 시작합니다.</string>
     <string name="tasks_pause_block_title">%1$s을(를) 일시중지할까요?</string>
-    <string name="tasks_pause_block_text">이 압축 파일은 최대 %1$s의 솔리드 블록으로 묶여 있으며, 블록은 전체를 풀어야만 저장됩니다. 지금 일시중지하면 현재 블록의 작업이 사라지고 \'계속\'을 누르면 처음부터 다시 시작합니다.</string>
+    <string name="tasks_pause_block_text">이 압축 파일은 최대 %1$s 크기의 솔리드 블록으로 묶여 있습니다. Hatch가 현재 블록을 추출하면서 비우지 못하면 지금 일시 중지할 때 그 블록의 작업이 버려지고 계속하기를 누르면 다시 시작합니다.</string>
     <string name="tasks_pause_block_keep_going">계속 진행</string>
     <string name="tasks_paused_text">진행 상황이 저장되었습니다. 다시 시작한 후에도 언제든지 계속할 수 있습니다.</string>
     <string name="tasks_interrupted_text">작업이 실행되는 동안 Hatch가 종료되었습니다. 진행 상황이 저장되었으므로 \'계속\'을 누르면 멈춘 곳부터 이어서 진행합니다.</string>

@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">మళ్లీ తనిఖీ చేయండి</string>
     <string name="archive_plan_keep_free">ఎల్లప్పుడూ కనీసం %1$s ఖాళీగా ఉంచబడుతుంది.</string>
     <string name="archive_note_other_volume">గమ్యం మరో స్టోరేజ్ వాల్యూమ్‌లో ఉంది, కాబట్టి ఆర్కైవ్ తిరిగి ఇచ్చే స్థలాన్ని దాని ఫైళ్లకు వాడలేము.</string>
-    <string name="archive_note_solid">ఈ ఆర్కైవ్‌లోని కొంత భాగం ఒకే సాలిడ్ బ్లాక్, అది పూర్తిగా బయటికి వచ్చాకే దాని స్థలం ఖాళీ అవుతుంది.</string>
+    <string name="archive_note_solid">ఈ ఆర్కైవ్‌లో ఒక భాగం ఒకే సాలిడ్ బ్లాక్. Hatch వీలైతే బయటకు తీస్తూనే స్థలాన్ని ఖాళీ చేస్తుంది, లేకపోతే మొత్తం బయటకు వచ్చిన తర్వాతే.</string>
     <string name="archive_note_solid_keep">మరింత స్థలాన్ని ఖాళీ చేయండి, లేదా ఆర్కైవ్‌ను ఉంచండి, అది సరిపోతుంది.</string>
     <string name="archive_note_solid_more">దీన్ని ఎక్స్‌ట్రాక్ట్ చేయడానికి మరింత స్థలాన్ని ఖాళీ చేయండి.</string>
     <string name="archive_note_kept_whole">ఈ స్టోరేజ్ ఫైల్ లోపల స్థలాన్ని ఖాళీ చేయలేదు (FAT32 లేదా exFAT), కాబట్టి ఎక్స్‌ట్రాక్షన్ పూర్తయ్యే వరకు ఆర్కైవ్ పూర్తిగా ఉంటుంది.</string>

@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%1$s kati ya %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s zimebaki</string>
     <string name="tasks_archive_left">Kumbukumbu: %1$s zimebaki</string>
-    <string name="tasks_archive_left_solid">Kumbukumbu: %1$s zimebaki. Faili zake zimefungwa pamoja katika vizuizi thabiti (kikubwa zaidi ni %2$s), na nafasi ya kizuizi hurudi tu baada ya kutolewa chote.</string>
+    <string name="tasks_archive_left_solid">Kumbukumbu: %1$s zimebaki. Faili zake zimefungwa pamoja katika bloku imara (kubwa zaidi ni %2$s). Hatch huachilia bloku huku ikitoa inapoweza, la sivyo baada ya yote kutoka tu.</string>
     <string name="tasks_output">Folda ya matokeo: %1$s</string>
     <string name="tasks_paused_nothing_saved">Hakuna kilichohifadhiwa bado, kwa hivyo Endelea huanza tangu mwanzo.</string>
-    <string name="tasks_paused_solid">Maendeleo yamehifadhiwa hadi kizuizi thabiti cha mwisho kilichokamilika. Endelea huanza tena kizuizi ilichosimamia.</string>
+    <string name="tasks_paused_solid">Maendeleo yamehifadhiwa. Ikiwa Hatch haikuweza kuachilia bloku imara ya sasa huku ikitoa, Endelea itaanza bloku hiyo upya.</string>
     <string name="tasks_pause_block_title">Kusitisha %1$s?</string>
-    <string name="tasks_pause_block_text">Kumbukumbu hii imefungwa katika vizuizi thabiti vya hadi %1$s, na kizuizi huhifadhiwa tu baada ya kutolewa chote. Kusitisha sasa kunatupilia mbali kazi ya kizuizi cha sasa, na Endelea huianza tena.</string>
+    <string name="tasks_pause_block_text">Kumbukumbu hii imefungwa katika bloku imara za hadi %1$s. Ikiwa Hatch haiwezi kuachilia bloku ya sasa huku ikitoa, kusitisha sasa kunatupa kazi iliyofanywa juu yake na Endelea itaianza upya.</string>
     <string name="tasks_pause_block_keep_going">Endelea tu</string>
     <string name="tasks_paused_text">Maendeleo yamehifadhiwa. Endelea wakati wowote, hata baada ya kuwasha upya.</string>
     <string name="tasks_interrupted_text">Hatch ilifungwa wakati hii ikiendelea. Maendeleo yamehifadhiwa, kwa hivyo Endelea huanzia ilipoishia.</string>

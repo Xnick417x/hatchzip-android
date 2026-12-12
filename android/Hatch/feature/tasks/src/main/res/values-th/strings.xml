@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s จาก %2$s</string>
     <string name="tasks_speed_left">%1$s เหลืออีก %2$s</string>
     <string name="tasks_archive_left">ไฟล์บีบอัด: เหลือ %1$s</string>
-    <string name="tasks_archive_left_solid">ไฟล์บีบอัด: เหลือ %1$s ไฟล์ในนี้ถูกแพ็กรวมกันเป็นบล็อกแบบ solid (บล็อกใหญ่สุดคือ %2$s) และพื้นที่ของบล็อกจะคืนก็ต่อเมื่อแตกไฟล์ออกมาทั้งบล็อกแล้ว</string>
+    <string name="tasks_archive_left_solid">ไฟล์บีบอัด: เหลือ %1$s ไฟล์ถูกรวมไว้ในบล็อกโซลิด (ใหญ่สุด %2$s) Hatch จะคืนพื้นที่ของบล็อกระหว่างแตกไฟล์เมื่อทำได้ ไม่เช่นนั้นจะคืนหลังจากแตกออกมาทั้งหมดแล้วเท่านั้น</string>
     <string name="tasks_output">โฟลเดอร์ผลลัพธ์: %1$s</string>
     <string name="tasks_paused_nothing_saved">ยังไม่มีอะไรถูกบันทึก ทำต่อ จึงจะเริ่มใหม่ตั้งแต่ต้น</string>
-    <string name="tasks_paused_solid">บันทึกความคืบหน้าไว้ถึงบล็อกแบบ solid สุดท้ายที่เสร็จ ทำต่อ จะเริ่มบล็อกที่หยุดค้างไว้ใหม่อีกครั้ง</string>
+    <string name="tasks_paused_solid">บันทึกความคืบหน้าแล้ว หาก Hatch คืนพื้นที่ของบล็อกโซลิดปัจจุบันระหว่างแตกไฟล์ไม่ได้ ดำเนินการต่อจะเริ่มบล็อกนั้นใหม่</string>
     <string name="tasks_pause_block_title">หยุด %1$s ชั่วคราวไหม</string>
-    <string name="tasks_pause_block_text">ไฟล์บีบอัดนี้ถูกแพ็กเป็นบล็อกแบบ solid ขนาดสูงสุด %1$s และบล็อกจะถูกบันทึกก็ต่อเมื่อแตกไฟล์ออกมาทั้งบล็อกแล้ว การหยุดชั่วคราวตอนนี้จะทิ้งงานของบล็อกปัจจุบัน และ ทำต่อ จะเริ่มบล็อกนั้นใหม่</string>
+    <string name="tasks_pause_block_text">ไฟล์บีบอัดนี้ถูกบีบอัดเป็นบล็อกโซลิดขนาดสูงสุด %1$s หาก Hatch คืนพื้นที่ของบล็อกปัจจุบันระหว่างแตกไฟล์ไม่ได้ การหยุดชั่วคราวตอนนี้จะทิ้งงานของบล็อกนั้น และดำเนินการต่อจะเริ่มบล็อกนั้นใหม่</string>
     <string name="tasks_pause_block_keep_going">ทำต่อไป</string>
     <string name="tasks_paused_text">บันทึกความคืบหน้าแล้ว ทำต่อได้ทุกเมื่อ แม้หลังจากรีสตาร์ท</string>
     <string name="tasks_interrupted_text">Hatch ถูกปิดขณะที่งานนี้ทำงานอยู่ บันทึกความคืบหน้าแล้ว ทำต่อ จะเริ่มจากจุดที่หยุด</string>

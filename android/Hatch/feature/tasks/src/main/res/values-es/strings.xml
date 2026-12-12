@@ -42,12 +42,12 @@
     <string name="tasks_progress_of">%1$s de %2$s</string>
     <string name="tasks_speed_left">%1$s, quedan %2$s</string>
     <string name="tasks_archive_left">Archivo comprimido: quedan %1$s</string>
-    <string name="tasks_archive_left_solid">Archivo comprimido: quedan %1$s. Sus archivos están empaquetados juntos en bloques sólidos (el mayor es de %2$s), y el espacio de un bloque solo se recupera cuando todo él ha salido.</string>
+    <string name="tasks_archive_left_solid">Archivo: quedan %1$s. Sus archivos están empaquetados en bloques sólidos (el mayor es de %2$s). Hatch libera un bloque mientras extrae cuando puede; si no, solo cuando ha salido entero.</string>
     <string name="tasks_output">Carpeta de destino: %1$s</string>
     <string name="tasks_paused_nothing_saved">Aún no se ha guardado nada, así que Continuar empieza desde el principio.</string>
-    <string name="tasks_paused_solid">El progreso se guarda hasta el último bloque sólido terminado. Continuar vuelve a empezar el bloque en el que se detuvo.</string>
+    <string name="tasks_paused_solid">El progreso está guardado. Si Hatch no pudo liberar el bloque sólido actual mientras extraía, Continuar empieza ese bloque de nuevo.</string>
     <string name="tasks_pause_block_title">¿Pausar %1$s?</string>
-    <string name="tasks_pause_block_text">Este archivo comprimido está empaquetado en bloques sólidos de hasta %1$s, y un bloque solo se guarda cuando todo él ha salido. Si pausas ahora, se pierde el trabajo del bloque actual y Continuar lo empieza de nuevo.</string>
+    <string name="tasks_pause_block_text">Este archivo está empaquetado en bloques sólidos de hasta %1$s. Si Hatch no puede liberar el bloque actual mientras extrae, pausar ahora descarta el trabajo hecho en él y Continuar lo empieza de nuevo.</string>
     <string name="tasks_pause_block_keep_going">Seguir</string>
     <string name="tasks_paused_text">El progreso está guardado. Continúa cuando quieras, incluso después de reiniciar.</string>
     <string name="tasks_interrupted_text">Hatch se cerró mientras esto se ejecutaba. El progreso está guardado, así que Continuar retoma donde se detuvo.</string>

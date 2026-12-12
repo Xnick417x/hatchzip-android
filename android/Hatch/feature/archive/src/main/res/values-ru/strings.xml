@@ -88,7 +88,7 @@
     <string name="archive_plan_retry">Проверить снова</string>
     <string name="archive_plan_keep_free">Всегда остаётся свободным не менее %1$s.</string>
     <string name="archive_note_other_volume">Папка назначения находится на другом накопителе, поэтому место, освобождаемое архивом, нельзя использовать для его файлов.</string>
-    <string name="archive_note_solid">Часть этого архива представляет собой один непрерывный блок, место из которого освобождается только после извлечения всего блока.</string>
+    <string name="archive_note_solid">Часть этого архива — один непрерывный блок. Hatch освобождает его по ходу распаковки, когда может, иначе только когда он извлечён целиком.</string>
     <string name="archive_note_solid_keep">Освободите больше места или сохраните архив: так места хватит.</string>
     <string name="archive_note_solid_more">Освободите больше места для распаковки.</string>
     <string name="archive_note_kept_whole">Это хранилище не умеет освобождать место внутри файла (FAT32 или exFAT), поэтому архив остаётся целым до конца распаковки.</string>

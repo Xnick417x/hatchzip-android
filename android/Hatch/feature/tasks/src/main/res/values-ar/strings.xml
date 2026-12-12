@@ -45,12 +45,12 @@
     <string name="tasks_progress_of">%1$s من %2$s</string>
     <string name="tasks_speed_left">%1$s، المتبقي %2$s</string>
     <string name="tasks_archive_left">الأرشيف: المتبقي %1$s</string>
-    <string name="tasks_archive_left_solid">الأرشيف: المتبقي %1$s. ملفاته مجمّعة معًا في كتل صلبة (أكبرها %2$s)، ولا تعود مساحة الكتلة إلا بعد خروجها كاملة.</string>
+    <string name="tasks_archive_left_solid">الأرشيف: بقي %1$s. ملفاته محزومة معًا في كتل صلبة (أكبرها %2$s). يحرّر Hatch الكتلة أثناء الاستخراج عندما يستطيع، وإلا فبعد استخراجها كلها.</string>
     <string name="tasks_output">مجلد الإخراج: %1$s</string>
     <string name="tasks_paused_nothing_saved">لم يتم حفظ أي شيء بعد، لذا ستبدأ \"متابعة\" من البداية.</string>
-    <string name="tasks_paused_solid">تم حفظ التقدّم حتى آخر كتلة صلبة منتهية. ستعيد \"متابعة\" بدء الكتلة التي توقف عندها.</string>
+    <string name="tasks_paused_solid">تم حفظ التقدم. إذا لم يتمكن Hatch من تحرير الكتلة الصلبة الحالية أثناء الاستخراج، فسيبدأ المتابعة تلك الكتلة من جديد.</string>
     <string name="tasks_pause_block_title">هل تريد إيقاف %1$s مؤقتًا؟</string>
-    <string name="tasks_pause_block_text">هذا الأرشيف مجمّع في كتل صلبة بحجم يصل إلى %1$s، ولا تُحفظ الكتلة إلا بعد خروجها كاملة. سيؤدي الإيقاف المؤقت الآن إلى فقدان العمل على الكتلة الحالية، وستعيد \"متابعة\" بدأها من جديد.</string>
+    <string name="tasks_pause_block_text">هذا الأرشيف محزوم في كتل صلبة حتى %1$s. إذا لم يتمكن Hatch من تحرير الكتلة الحالية أثناء الاستخراج، فالإيقاف المؤقت الآن يضيّع العمل عليها وتبدأ المتابعة بها من جديد.</string>
     <string name="tasks_pause_block_keep_going">الاستمرار</string>
     <string name="tasks_paused_text">تم حفظ التقدّم. يمكنك المتابعة في أي وقت، حتى بعد إعادة التشغيل.</string>
     <string name="tasks_interrupted_text">تم إغلاق Hatch أثناء تشغيل هذا. تم حفظ التقدّم، لذا ستتابع \"متابعة\" من حيث توقف.</string>

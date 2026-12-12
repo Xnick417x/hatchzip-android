@@ -96,7 +96,7 @@
     <string name="archive_plan_retry">التحقق مرة أخرى</string>
     <string name="archive_plan_keep_free">يترك دائمًا %1$s على الأقل فارغة.</string>
     <string name="archive_note_other_volume">الوجهة موجودة على وحدة تخزين أخرى، لذا لا يمكن إعادة استخدام المساحة التي يُخليها الأرشيف لملفاته.</string>
-    <string name="archive_note_solid">جزء من هذا الأرشيف كتلة صلبة واحدة، ولا يمكن تحرير مساحتها إلا بعد استخراجها كلها.</string>
+    <string name="archive_note_solid">جزء من هذا الأرشيف كتلة صلبة واحدة. يحرّر Hatch مساحتها أثناء الاستخراج عندما يستطيع، وإلا فبعد استخراجها كلها.</string>
     <string name="archive_note_solid_keep">أخلِ مساحة أكبر، أو احتفظ بالأرشيف، فهو يتسع.</string>
     <string name="archive_note_solid_more">أخلِ مساحة أكبر لاستخراجه.</string>
     <string name="archive_note_kept_whole">لا يمكن لوحدة التخزين هذه تحرير مساحة داخل الملف (FAT32 أو exFAT)، لذا يبقى الأرشيف كاملاً حتى ينتهي الاستخراج.</string>

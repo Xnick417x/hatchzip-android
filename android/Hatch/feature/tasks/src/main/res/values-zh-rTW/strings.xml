@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s / %2$s</string>
     <string name="tasks_speed_left">%1$s，剩餘 %2$s</string>
     <string name="tasks_archive_left">壓縮檔：剩餘 %1$s</string>
-    <string name="tasks_archive_left_solid">壓縮檔：剩餘 %1$s。其中的檔案被封裝在緊密區塊中（最大為 %2$s），必須等到整個區塊全部解出後，其空間才會歸還。</string>
+    <string name="tasks_archive_left_solid">壓縮檔：剩餘 %1$s。其檔案被打包在固實區塊中（最大為 %2$s）。Hatch 能邊解壓邊釋放區塊時會這樣做，否則要等整個區塊解壓後才釋放。</string>
     <string name="tasks_output">輸出資料夾：%1$s</string>
     <string name="tasks_paused_nothing_saved">尚未儲存任何進度，因此「繼續」會從頭開始。</string>
-    <string name="tasks_paused_solid">進度已儲存至最後一個完成的緊密區塊。「繼續」會重新開始其停止時所在的區塊。</string>
+    <string name="tasks_paused_solid">進度已儲存。如果 Hatch 無法邊解壓邊釋放目前的固實區塊，繼續時會重新開始該區塊。</string>
     <string name="tasks_pause_block_title">要暫停 %1$s 嗎？</string>
-    <string name="tasks_pause_block_text">這個壓縮檔被封裝為最大 %1$s 的緊密區塊，必須等到整個區塊全部解出後才會儲存。現在暫停會捨棄目前區塊的工作，「繼續」會將其重新開始。</string>
+    <string name="tasks_pause_block_text">此壓縮檔以最大 %1$s 的固實區塊打包。如果 Hatch 無法邊解壓邊釋放目前區塊，現在暫停會捨棄該區塊已完成的工作，繼續時會重新開始該區塊。</string>
     <string name="tasks_pause_block_keep_going">繼續執行</string>
     <string name="tasks_paused_text">進度已儲存。你隨時可以繼續，即使重新啟動後也可以。</string>
     <string name="tasks_interrupted_text">執行期間 Hatch 被關閉。進度已儲存，因此「繼續」會從停下的地方接著進行。</string>

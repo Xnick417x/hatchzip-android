@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%1$s von %2$s</string>
     <string name="tasks_speed_left">%1$s, noch %2$s</string>
     <string name="tasks_archive_left">Archiv: noch %1$s</string>
-    <string name="tasks_archive_left_solid">Archiv: noch %1$s. Seine Dateien sind in Solid-Blöcken zusammengepackt (der größte hat %2$s), und der Platz eines Blocks wird erst frei, wenn er vollständig entpackt ist.</string>
+    <string name="tasks_archive_left_solid">Archiv: noch %1$s. Die Dateien sind in soliden Blöcken zusammengepackt (der größte hat %2$s). Hatch gibt einen Block nach Möglichkeit schon beim Entpacken frei, sonst erst, wenn er ganz heraus ist.</string>
     <string name="tasks_output">Zielordner: %1$s</string>
     <string name="tasks_paused_nothing_saved">Noch ist nichts gespeichert, daher beginnt Fortsetzen von vorn.</string>
-    <string name="tasks_paused_solid">Der Fortschritt ist bis zum letzten abgeschlossenen Solid-Block gespeichert. Fortsetzen beginnt den Block, in dem es angehalten wurde, von vorn.</string>
+    <string name="tasks_paused_solid">Der Fortschritt ist gespeichert. Konnte Hatch den aktuellen soliden Block nicht schon beim Entpacken freigeben, beginnt Fortsetzen diesen Block neu.</string>
     <string name="tasks_pause_block_title">%1$s pausieren?</string>
-    <string name="tasks_pause_block_text">Dieses Archiv ist in Solid-Blöcken von bis zu %1$s gepackt, und ein Block wird erst gespeichert, wenn er vollständig entpackt ist. Wenn du jetzt pausierst, geht die Arbeit am aktuellen Block verloren, und Fortsetzen beginnt ihn von vorn.</string>
+    <string name="tasks_pause_block_text">Dieses Archiv ist in soliden Blöcken von bis zu %1$s gepackt. Kann Hatch den aktuellen Block nicht schon beim Entpacken freigeben, verwirft Pausieren jetzt die Arbeit daran und Fortsetzen beginnt ihn neu.</string>
     <string name="tasks_pause_block_keep_going">Weitermachen</string>
     <string name="tasks_paused_text">Der Fortschritt ist gespeichert. Du kannst jederzeit fortfahren, auch nach einem Neustart.</string>
     <string name="tasks_interrupted_text">Hatch wurde währenddessen geschlossen. Der Fortschritt ist gespeichert, daher macht Fortsetzen dort weiter, wo es aufgehört hat.</string>

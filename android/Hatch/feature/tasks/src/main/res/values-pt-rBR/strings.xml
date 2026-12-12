@@ -42,12 +42,12 @@
     <string name="tasks_progress_of">%1$s de %2$s</string>
     <string name="tasks_speed_left">%1$s, faltam %2$s</string>
     <string name="tasks_archive_left">Arquivo compactado: faltam %1$s</string>
-    <string name="tasks_archive_left_solid">Arquivo compactado: faltam %1$s. Os arquivos dele estão empacotados juntos em blocos sólidos (o maior tem %2$s), e o espaço de um bloco só é devolvido quando todo ele sai.</string>
+    <string name="tasks_archive_left_solid">Arquivo: faltam %1$s. Os arquivos estão compactados juntos em blocos sólidos (o maior tem %2$s). O Hatch libera um bloco enquanto extrai quando pode; senão, só depois que ele sai inteiro.</string>
     <string name="tasks_output">Pasta de saída: %1$s</string>
     <string name="tasks_paused_nothing_saved">Nada foi salvo ainda, então Continuar começa do início.</string>
-    <string name="tasks_paused_solid">O progresso é salvo até o último bloco sólido concluído. Continuar recomeça o bloco em que parou.</string>
+    <string name="tasks_paused_solid">O progresso foi salvo. Se o Hatch não conseguiu liberar o bloco sólido atual enquanto extraía, Continuar recomeça esse bloco.</string>
     <string name="tasks_pause_block_title">Pausar %1$s?</string>
-    <string name="tasks_pause_block_text">Este arquivo compactado está empacotado em blocos sólidos de até %1$s, e um bloco só é salvo quando todo ele sai. Pausar agora descarta o trabalho do bloco atual, e Continuar o recomeça.</string>
+    <string name="tasks_pause_block_text">Este arquivo está compactado em blocos sólidos de até %1$s. Se o Hatch não conseguir liberar o bloco atual enquanto extrai, pausar agora descarta o trabalho feito nele e Continuar o recomeça.</string>
     <string name="tasks_pause_block_keep_going">Continuar assim</string>
     <string name="tasks_paused_text">O progresso foi salvo. Continue quando quiser, mesmo após reiniciar.</string>
     <string name="tasks_interrupted_text">O Hatch foi fechado enquanto isto era executado. O progresso foi salvo, então Continuar retoma de onde parou.</string>

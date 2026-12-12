@@ -76,7 +76,7 @@
     <string name="archive_plan_retry">再確認</string>
     <string name="archive_plan_keep_free">常に %1$s 以上の空きを確保します。</string>
     <string name="archive_note_other_volume">展開先は別のストレージ ボリュームにあるため、アーカイブから解放された容量をそのファイルに再利用できません。</string>
-    <string name="archive_note_solid">このアーカイブの一部は単一のソリッド ブロックで、すべてを取り出した後でなければ容量を解放できません。</string>
+    <string name="archive_note_solid">このアーカイブの一部は1つのソリッドブロックです。Hatch は可能なら展開しながら解放し、できない場合はすべて取り出してから解放します。</string>
     <string name="archive_note_solid_keep">空き容量を増やすか、アーカイブを残してください。残せば収まります。</string>
     <string name="archive_note_solid_more">展開するには、空き容量を増やしてください。</string>
     <string name="archive_note_kept_whole">このストレージではファイルの途中を解放できません（FAT32 または exFAT）。そのため、展開が終わるまでアーカイブはそのまま残ります。</string>

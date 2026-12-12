@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">Yeniden denetle</string>
     <string name="archive_plan_keep_free">Her zaman en az %1$s boş bırakır.</string>
     <string name="archive_note_other_volume">Hedef başka bir depolama biriminde, bu yüzden arşivin geri verdiği alan dosyaları için yeniden kullanılamaz.</string>
-    <string name="archive_note_solid">Bu arşivin bir kısmı tek bir katı blok; ancak tamamı çıkarıldığında boşaltılabilir.</string>
+    <string name="archive_note_solid">Bu arşivin bir kısmı tek bir katı bloktur. Hatch mümkün olduğunda çıkarırken alanı boşaltır, değilse ancak tamamı çıktıktan sonra.</string>
     <string name="archive_note_solid_keep">Daha fazla yer açın veya sığan seçenek olan arşivi koruyun.</string>
     <string name="archive_note_solid_more">Çıkarmak için daha fazla yer açın.</string>
     <string name="archive_note_kept_whole">Bu depolama bir dosyanın içinde alan boşaltamaz (FAT32 veya exFAT), bu yüzden çıkarma bitene kadar arşiv bütün kalır.</string>

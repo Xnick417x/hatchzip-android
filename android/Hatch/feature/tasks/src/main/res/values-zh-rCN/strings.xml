@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s / %2$s</string>
     <string name="tasks_speed_left">%1$s，剩余 %2$s</string>
     <string name="tasks_archive_left">压缩包：剩余 %1$s</string>
-    <string name="tasks_archive_left_solid">压缩包：剩余 %1$s。其中的文件被打包在固实块中（最大为 %2$s），只有整个块全部解出后，其空间才会归还。</string>
+    <string name="tasks_archive_left_solid">压缩包：剩余 %1$s。其文件被打包在固实块中（最大为 %2$s）。Hatch 能边解压边释放块时会这样做，否则要等整块解压后才释放。</string>
     <string name="tasks_output">输出文件夹：%1$s</string>
     <string name="tasks_paused_nothing_saved">尚未保存任何进度，因此“继续”将从头开始。</string>
-    <string name="tasks_paused_solid">进度已保存至最后一个完成的固实块。“继续”会重新开始其停止时所在的块。</string>
+    <string name="tasks_paused_solid">进度已保存。如果 Hatch 无法边解压边释放当前固实块，继续时会重新开始该块。</string>
     <string name="tasks_pause_block_title">要暂停 %1$s 吗？</string>
-    <string name="tasks_pause_block_text">此压缩包被打包为最大 %1$s 的固实块，只有整个块全部解出后才会保存。现在暂停会丢弃当前块的工作，“继续”会将其重新开始。</string>
+    <string name="tasks_pause_block_text">此压缩包以最大 %1$s 的固实块打包。如果 Hatch 无法边解压边释放当前块，现在暂停会丢弃该块已完成的工作，继续时会重新开始该块。</string>
     <string name="tasks_pause_block_keep_going">继续运行</string>
     <string name="tasks_paused_text">进度已保存。随时可以继续，即使重启之后也可以。</string>
     <string name="tasks_interrupted_text">运行期间 Hatch 被关闭。进度已保存，因此“继续”会从停下的地方接着进行。</string>

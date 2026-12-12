@@ -76,7 +76,7 @@
     <string name="archive_plan_retry">Kiểm tra lại</string>
     <string name="archive_plan_keep_free">Luôn chừa trống ít nhất %1$s.</string>
     <string name="archive_note_other_volume">Đích đến nằm trên một ổ lưu trữ khác, nên dung lượng mà tập tin lưu trữ nhả ra không thể dùng lại cho các tệp của nó.</string>
-    <string name="archive_note_solid">Một phần của tập tin lưu trữ này là một khối liền (solid), chỉ có thể giải phóng khi toàn bộ khối đã được lấy ra.</string>
+    <string name="archive_note_solid">Một phần của tệp nén này là một khối liền. Hatch giải phóng nó trong lúc giải nén khi có thể, nếu không thì chỉ sau khi giải nén hết.</string>
     <string name="archive_note_solid_keep">Hãy giải phóng thêm dung lượng, hoặc giữ tập tin lưu trữ, như vậy sẽ đủ chỗ.</string>
     <string name="archive_note_solid_more">Hãy giải phóng thêm dung lượng để giải nén.</string>
     <string name="archive_note_kept_whole">Bộ nhớ này không thể giải phóng dung lượng bên trong một tệp (FAT32 hoặc exFAT), nên tập tin lưu trữ được giữ nguyên cho đến khi giải nén xong.</string>

@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s / %2$s</string>
     <string name="tasks_speed_left">%1$s、残り %2$s</string>
     <string name="tasks_archive_left">アーカイブ: 残り %1$s</string>
-    <string name="tasks_archive_left_solid">アーカイブ: 残り %1$s。中のファイルはソリッド ブロックにまとめられており（最大 %2$s）、ブロックの容量はそのすべてを取り出した後でなければ戻りません。</string>
+    <string name="tasks_archive_left_solid">アーカイブ：残り %1$s。ファイルはソリッドブロックにまとめられています（最大 %2$s）。Hatch は可能ならブロックを展開しながら解放し、できない場合はすべて取り出してから解放します。</string>
     <string name="tasks_output">出力先フォルダ: %1$s</string>
     <string name="tasks_paused_nothing_saved">まだ何も保存されていないため、「続行」は最初から始まります。</string>
-    <string name="tasks_paused_solid">進行状況は、最後に完了したソリッド ブロックまで保存されています。「続行」は、中断したブロックを最初からやり直します。</string>
+    <string name="tasks_paused_solid">進行状況は保存されています。Hatch が現在のソリッドブロックを展開しながら解放できなかった場合、続行するとそのブロックを最初からやり直します。</string>
     <string name="tasks_pause_block_title">%1$s を一時停止しますか？</string>
-    <string name="tasks_pause_block_text">このアーカイブは最大 %1$s のソリッド ブロックにまとめられており、ブロックはすべて取り出した後でなければ保存されません。今一時停止すると現在のブロックの作業が破棄され、「続行」でそのブロックを最初からやり直します。</string>
+    <string name="tasks_pause_block_text">このアーカイブは最大 %1$s のソリッドブロックで圧縮されています。Hatch が現在のブロックを展開しながら解放できない場合、今一時停止するとそのブロックの作業は失われ、続行するとやり直します。</string>
     <string name="tasks_pause_block_keep_going">続ける</string>
     <string name="tasks_paused_text">進行状況は保存されています。再起動後でもいつでも続行できます。</string>
     <string name="tasks_interrupted_text">実行中に Hatch が閉じられました。進行状況は保存されているため、「続行」で止まったところから再開します。</string>

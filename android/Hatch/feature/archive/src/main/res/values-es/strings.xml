@@ -84,7 +84,7 @@
     <string name="archive_plan_retry">Comprobar de nuevo</string>
     <string name="archive_plan_keep_free">Siempre deja al menos %1$s libres.</string>
     <string name="archive_note_other_volume">El destino está en otro volumen de almacenamiento, por lo que el espacio que libera el archivo comprimido no se puede reutilizar para sus archivos.</string>
-    <string name="archive_note_solid">Una parte de este archivo comprimido es un bloque sólido, que solo se puede liberar cuando todo ha salido.</string>
+    <string name="archive_note_solid">Parte de este archivo es un bloque sólido. Hatch lo libera mientras extrae cuando puede; si no, solo cuando ha salido entero.</string>
     <string name="archive_note_solid_keep">Libera más espacio o conserva el archivo comprimido, que sí cabe.</string>
     <string name="archive_note_solid_more">Libera más espacio para extraerlo.</string>
     <string name="archive_note_kept_whole">Este almacenamiento no puede liberar espacio dentro de un archivo (FAT32 o exFAT), así que el archivo comprimido se mantiene entero hasta terminar la extracción.</string>

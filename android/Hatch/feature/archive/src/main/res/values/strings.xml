@@ -91,7 +91,7 @@
     <string name="archive_plan_retry">Check again</string>
     <string name="archive_plan_keep_free">Always leaves at least %1$s free.</string>
     <string name="archive_note_other_volume">The destination is on another storage volume, so the space the archive gives back can\'t be reused for its files.</string>
-    <string name="archive_note_solid">Part of this archive is one solid block, which can only be freed once all of it is out.</string>
+    <string name="archive_note_solid">Part of this archive is one solid block. Hatch frees it as it goes when it can, otherwise only once all of it is out.</string>
     <string name="archive_note_solid_keep">Free up more space, or keep the archive, which fits.</string>
     <string name="archive_note_solid_more">Free up more space to extract it.</string>
     <string name="archive_note_kept_whole">This storage can\'t free space inside a file (FAT32 or exFAT), so the archive stays whole until the extraction is done.</string>

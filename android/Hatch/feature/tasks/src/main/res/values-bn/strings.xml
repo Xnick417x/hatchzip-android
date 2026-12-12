@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%2$s-এর মধ্যে %1$s</string>
     <string name="tasks_speed_left">%1$s, %2$s বাকি</string>
     <string name="tasks_archive_left">আর্কাইভ: %1$s বাকি</string>
-    <string name="tasks_archive_left_solid">আর্কাইভ: %1$s বাকি। এর ফাইলগুলি সলিড ব্লকে একসাথে প্যাক করা (সবচেয়ে বড়টি %2$s), এবং ব্লকের জায়গা পুরোটা বের হলেই কেবল ফেরত আসে।</string>
+    <string name="tasks_archive_left_solid">আর্কাইভ: %1$s বাকি। এর ফাইলগুলো সলিড ব্লকে একসাথে প্যাক করা (সবচেয়ে বড়টি %2$s)। Hatch পারলে ব্লকটি বের করতে করতে খালি করে, না পারলে পুরোটা বের হওয়ার পরেই।</string>
     <string name="tasks_output">আউটপুট ফোল্ডার: %1$s</string>
     <string name="tasks_paused_nothing_saved">এখনও কিছু সেভ হয়নি, তাই চালিয়ে যান-এ শুরু থেকে শুরু হবে।</string>
-    <string name="tasks_paused_solid">অগ্রগতি শেষ সম্পন্ন সলিড ব্লক পর্যন্ত সেভ করা আছে। চালিয়ে যান-এ যে ব্লকে থেমেছিল সেটি আবার শুরু হবে।</string>
+    <string name="tasks_paused_solid">অগ্রগতি সংরক্ষিত হয়েছে। Hatch যদি বর্তমান সলিড ব্লকটি বের করতে করতে খালি করতে না পারে, তবে চালিয়ে যান সেই ব্লকটি আবার শুরু করবে।</string>
     <string name="tasks_pause_block_title">%1$s-এ বিরতি দেবেন?</string>
-    <string name="tasks_pause_block_text">এই আর্কাইভ %1$s পর্যন্ত সলিড ব্লকে প্যাক করা, এবং ব্লক পুরোটা বের হলে তবেই সেভ হয়। এখন বিরতি দিলে বর্তমান ব্লকের কাজ বাতিল হবে, আর চালিয়ে যান-এ সেটি আবার শুরু হবে।</string>
+    <string name="tasks_pause_block_text">এই আর্কাইভটি সর্বোচ্চ %1$s আকারের সলিড ব্লকে প্যাক করা। Hatch যদি বর্তমান ব্লকটি বের করতে করতে খালি করতে না পারে, তবে এখন থামালে ওই ব্লকের কাজ বাদ যাবে এবং চালিয়ে যান সেটি আবার শুরু করবে।</string>
     <string name="tasks_pause_block_keep_going">চালিয়ে যেতে দিন</string>
     <string name="tasks_paused_text">অগ্রগতি সংরক্ষিত আছে। রিস্টার্টের পরেও যেকোনো সময় চালিয়ে যেতে পারবেন।</string>
     <string name="tasks_interrupted_text">এটি চলার সময় Hatch বন্ধ হয়ে গিয়েছিল। অগ্রগতি সেভ করা আছে, তাই চালিয়ে যান-এ যেখানে থেমেছিল সেখান থেকে শুরু হবে।</string>

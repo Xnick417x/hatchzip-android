@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%2$s में से %1$s</string>
     <string name="tasks_speed_left">%1$s, %2$s बाकी</string>
     <string name="tasks_archive_left">आर्काइव: %1$s बाकी</string>
-    <string name="tasks_archive_left_solid">आर्काइव: %1$s बाकी। इसकी फ़ाइलें सॉलिड ब्लॉक में एक साथ पैक हैं (सबसे बड़ा %2$s का है), और किसी ब्लॉक की जगह तभी वापस मिलती है जब वह पूरा बाहर आ जाए।</string>
+    <string name="tasks_archive_left_solid">आर्काइव: %1$s बाकी। इसकी फ़ाइलें सॉलिड ब्लॉक में साथ पैक हैं (सबसे बड़ा %2$s)। Hatch जब हो सके ब्लॉक को निकालते-निकालते खाली करता है, वरना पूरा निकलने के बाद ही।</string>
     <string name="tasks_output">आउटपुट फ़ोल्डर: %1$s</string>
     <string name="tasks_paused_nothing_saved">अभी कुछ भी सेव नहीं है, इसलिए जारी रखें पर यह शुरू से शुरू होगा।</string>
-    <string name="tasks_paused_solid">प्रगति आख़िरी पूरे हुए सॉलिड ब्लॉक तक सेव है। जारी रखें पर वह ब्लॉक फिर से शुरू होगा जिसमें यह रुका था।</string>
+    <string name="tasks_paused_solid">प्रगति सहेज ली गई है। अगर Hatch मौजूदा सॉलिड ब्लॉक को निकालते-निकालते खाली नहीं कर सका, तो जारी रखें उस ब्लॉक को फिर से शुरू करेगा।</string>
     <string name="tasks_pause_block_title">%1$s रोकें?</string>
-    <string name="tasks_pause_block_text">यह आर्काइव %1$s तक के सॉलिड ब्लॉक में पैक है, और ब्लॉक तभी सेव होता है जब वह पूरा बाहर आ जाए। अभी रोकने पर मौजूदा ब्लॉक का काम बेकार हो जाएगा, और जारी रखें पर वह फिर से शुरू होगा।</string>
+    <string name="tasks_pause_block_text">यह आर्काइव %1$s तक के सॉलिड ब्लॉक में पैक है। अगर Hatch मौजूदा ब्लॉक को निकालते-निकालते खाली नहीं कर सकता, तो अभी रोकने पर उस ब्लॉक का काम खो जाएगा और जारी रखें उसे फिर से शुरू करेगा।</string>
     <string name="tasks_pause_block_keep_going">चलने दें</string>
     <string name="tasks_paused_text">प्रगति सेव है। रीस्टार्ट के बाद भी आप कभी भी जारी रख सकते हैं।</string>
     <string name="tasks_interrupted_text">यह चल रहा था तब Hatch बंद हो गया। प्रगति सेव है, इसलिए जारी रखें पर यह वहीं से शुरू होगा जहाँ रुका था।</string>

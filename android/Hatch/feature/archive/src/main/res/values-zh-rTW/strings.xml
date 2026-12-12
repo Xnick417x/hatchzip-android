@@ -76,7 +76,7 @@
     <string name="archive_plan_retry">重新檢查</string>
     <string name="archive_plan_keep_free">一律至少保留 %1$s 可用空間。</string>
     <string name="archive_note_other_volume">目的地位於另一個儲存空間磁碟區，因此壓縮檔釋出的空間無法用來存放其檔案。</string>
-    <string name="archive_note_solid">這個壓縮檔的一部分是單一緊密區塊，必須等到全部解出後才能釋出空間。</string>
+    <string name="archive_note_solid">此壓縮檔的一部分是一個固實區塊。Hatch 能邊解壓邊釋放時會這樣做，否則要等它全部解壓後才釋放。</string>
     <string name="archive_note_solid_keep">請釋出更多空間，或保留壓縮檔（這樣空間就夠了）。</string>
     <string name="archive_note_solid_more">請釋出更多空間以便解壓縮。</string>
     <string name="archive_note_kept_whole">這個儲存空間無法在檔案內部釋出空間（FAT32 或 exFAT），因此在解壓縮完成前，壓縮檔會保持完整。</string>

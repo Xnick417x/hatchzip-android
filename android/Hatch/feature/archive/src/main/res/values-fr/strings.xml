@@ -84,7 +84,7 @@
     <string name="archive_plan_retry">Vérifier à nouveau</string>
     <string name="archive_plan_keep_free">Laisse toujours au moins %1$s libres.</string>
     <string name="archive_note_other_volume">La destination se trouve sur un autre volume de stockage ; l\'espace libéré par l\'archive ne peut donc pas être réutilisé pour ses fichiers.</string>
-    <string name="archive_note_solid">Une partie de cette archive est un bloc solide, qui ne peut être libéré qu\'une fois tout extrait.</string>
+    <string name="archive_note_solid">Une partie de cette archive est un bloc solide. Hatch le libère au fur et à mesure quand il le peut, sinon seulement une fois qu\'il est entièrement sorti.</string>
     <string name="archive_note_solid_keep">Libérez plus d\'espace ou conservez l\'archive, qui tient.</string>
     <string name="archive_note_solid_more">Libérez plus d\'espace pour l\'extraire.</string>
     <string name="archive_note_kept_whole">Ce stockage ne peut pas libérer d\'espace à l\'intérieur d\'un fichier (FAT32 ou exFAT) ; l\'archive reste donc entière jusqu\'à la fin de l\'extraction.</string>

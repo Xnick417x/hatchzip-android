@@ -40,12 +40,12 @@
     <string name="tasks_progress_of">%1$s/%2$s</string>
     <string name="tasks_speed_left">%1$s, còn %2$s</string>
     <string name="tasks_archive_left">Tập tin lưu trữ: còn %1$s</string>
-    <string name="tasks_archive_left_solid">Tập tin lưu trữ: còn %1$s. Các tệp của nó được đóng gói cùng nhau trong các khối liền (khối lớn nhất là %2$s), và dung lượng của một khối chỉ được trả lại khi toàn bộ khối đã được lấy ra.</string>
+    <string name="tasks_archive_left_solid">Tệp nén: còn %1$s. Các tệp được đóng gói chung trong các khối liền (lớn nhất là %2$s). Hatch giải phóng một khối trong lúc giải nén khi có thể, nếu không thì chỉ sau khi giải nén hết khối đó.</string>
     <string name="tasks_output">Thư mục đầu ra: %1$s</string>
     <string name="tasks_paused_nothing_saved">Chưa lưu gì, nên Tiếp tục sẽ bắt đầu lại từ đầu.</string>
-    <string name="tasks_paused_solid">Tiến trình được lưu đến khối liền đã xong gần nhất. Tiếp tục sẽ bắt đầu lại khối mà nó đã dừng.</string>
+    <string name="tasks_paused_solid">Tiến trình đã được lưu. Nếu Hatch không thể giải phóng khối liền hiện tại trong lúc giải nén, Tiếp tục sẽ bắt đầu lại khối đó.</string>
     <string name="tasks_pause_block_title">Tạm dừng %1$s?</string>
-    <string name="tasks_pause_block_text">Tập tin lưu trữ này được đóng gói trong các khối liền lên tới %1$s, và một khối chỉ được lưu khi toàn bộ khối đã được lấy ra. Tạm dừng bây giờ sẽ bỏ công việc trên khối hiện tại, và Tiếp tục sẽ bắt đầu lại khối đó.</string>
+    <string name="tasks_pause_block_text">Tệp nén này được đóng gói trong các khối liền tối đa %1$s. Nếu Hatch không thể giải phóng khối hiện tại trong lúc giải nén, tạm dừng bây giờ sẽ bỏ công việc trên khối đó và Tiếp tục sẽ bắt đầu lại nó.</string>
     <string name="tasks_pause_block_keep_going">Tiếp tục chạy</string>
     <string name="tasks_paused_text">Tiến trình đã được lưu. Có thể tiếp tục bất cứ lúc nào, kể cả sau khi khởi động lại.</string>
     <string name="tasks_interrupted_text">Hatch đã bị đóng khi tác vụ này đang chạy. Tiến trình đã được lưu nên Tiếp tục sẽ chạy tiếp từ chỗ đã dừng.</string>

@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%1$s sa %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s na lang</string>
     <string name="tasks_archive_left">Archive: %1$s na lang</string>
-    <string name="tasks_archive_left_solid">Archive: %1$s na lang. Magkakasama sa mga solid block ang mga file nito (ang pinakamalaki ay %2$s), at bumabalik lang ang espasyo ng isang block kapag lumabas na ang lahat ng laman nito.</string>
+    <string name="tasks_archive_left_solid">Archive: %1$s pa ang natitira. Magkakasamang naka-pack ang mga file nito sa mga solid block (ang pinakamalaki ay %2$s). Pinapalaya ng Hatch ang block habang nag-e-extract kapag kaya, kung hindi ay kapag nailabas na lahat.</string>
     <string name="tasks_output">Folder ng output: %1$s</string>
     <string name="tasks_paused_nothing_saved">Wala pang na-save, kaya mula sa simula magsisimula ang Magpatuloy.</string>
-    <string name="tasks_paused_solid">Naka-save ang progreso hanggang sa huling natapos na solid block. Uulitin ng Magpatuloy ang block na kinatigilan.</string>
+    <string name="tasks_paused_solid">Nai-save ang progreso. Kung hindi napalaya ng Hatch ang kasalukuyang solid block habang nag-e-extract, sisimulan muli ng Ituloy ang block na iyon.</string>
     <string name="tasks_pause_block_title">I-pause ang %1$s?</string>
-    <string name="tasks_pause_block_text">Naka-pack ang archive na ito sa mga solid block na hanggang %1$s, at nase-save lang ang isang block kapag lumabas na ang lahat ng laman nito. Itatapon ng pag-pause ngayon ang ginawa sa kasalukuyang block, at uulitin ito ng Magpatuloy.</string>
+    <string name="tasks_pause_block_text">Naka-pack ang archive na ito sa mga solid block na hanggang %1$s. Kung hindi mapalaya ng Hatch ang kasalukuyang block habang nag-e-extract, ang pag-pause ngayon ay magtatapon ng nagawa rito at sisimulan itong muli ng Ituloy.</string>
     <string name="tasks_pause_block_keep_going">Ituloy lang</string>
     <string name="tasks_paused_text">Naka-save ang progreso. Magpatuloy anumang oras, kahit pagkatapos mag-restart.</string>
     <string name="tasks_interrupted_text">Isinara ang Hatch habang tumatakbo ito. Naka-save ang progreso, kaya magpapatuloy ang Magpatuloy kung saan ito huminto.</string>

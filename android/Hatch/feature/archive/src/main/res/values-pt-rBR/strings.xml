@@ -84,7 +84,7 @@
     <string name="archive_plan_retry">Verificar novamente</string>
     <string name="archive_plan_keep_free">Sempre deixa pelo menos %1$s livres.</string>
     <string name="archive_note_other_volume">O destino está em outro volume de armazenamento, então o espaço liberado pelo arquivo compactado não pode ser reutilizado para os arquivos dele.</string>
-    <string name="archive_note_solid">Parte deste arquivo compactado é um bloco sólido, que só pode ser liberado depois que tudo sair.</string>
+    <string name="archive_note_solid">Parte deste arquivo é um bloco sólido. O Hatch o libera enquanto extrai quando pode; senão, só depois que ele sai inteiro.</string>
     <string name="archive_note_solid_keep">Libere mais espaço ou mantenha o arquivo compactado, que cabe.</string>
     <string name="archive_note_solid_more">Libere mais espaço para extraí-lo.</string>
     <string name="archive_note_kept_whole">Este armazenamento não consegue liberar espaço dentro de um arquivo (FAT32 ou exFAT), então o arquivo compactado permanece inteiro até o fim da extração.</string>

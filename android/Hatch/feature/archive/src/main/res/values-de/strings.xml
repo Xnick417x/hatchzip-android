@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">Erneut prüfen</string>
     <string name="archive_plan_keep_free">Lässt immer mindestens %1$s frei.</string>
     <string name="archive_note_other_volume">Das Ziel liegt auf einem anderen Speichermedium, daher kann der vom Archiv freigegebene Platz nicht für dessen Dateien wiederverwendet werden.</string>
-    <string name="archive_note_solid">Ein Teil dieses Archivs ist ein Solid-Block, der erst freigegeben werden kann, wenn alles entpackt ist.</string>
+    <string name="archive_note_solid">Ein Teil dieses Archivs ist ein solider Block. Hatch gibt ihn nach Möglichkeit schon beim Entpacken frei, sonst erst, wenn er ganz heraus ist.</string>
     <string name="archive_note_solid_keep">Gib mehr Speicherplatz frei oder behalte das Archiv, dann passt es.</string>
     <string name="archive_note_solid_more">Gib mehr Speicherplatz frei, um es zu entpacken.</string>
     <string name="archive_note_kept_whole">Dieser Speicher kann keinen Platz innerhalb einer Datei freigeben (FAT32 oder exFAT), daher bleibt das Archiv bis zum Ende des Entpackens vollständig erhalten.</string>

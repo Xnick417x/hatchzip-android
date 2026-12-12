@@ -201,6 +201,12 @@ class MediaViewerActivity : ComponentActivity() {
         val path = if (uri.scheme == "file") uri.path?.takeIf(::isSharedStoragePath) ?: return null else uri.toString()
         var name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         var size = -1L
+        var modified = 0L
+        if (uri.scheme == "file") {
+            val file = java.io.File(path)
+            size = file.length()
+            modified = file.lastModified()
+        }
         if (uri.scheme == "content") {
             runCatching {
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -214,7 +220,7 @@ class MediaViewerActivity : ComponentActivity() {
         // Media library items can be deleted with Android's prompt.
         val deletable = uri.authority == android.provider.MediaStore.AUTHORITY
         val shown = if (uri.scheme == "content") runCatching { MediaViewerLauncher.realPathOf?.invoke(this, uri) }.getOrNull() else null
-        return MediaViewerLauncher.Request(listOf(MediaEntry(path, name, kind, size, 0L, shownPath = shown)), 0, canDelete = deletable)
+        return MediaViewerLauncher.Request(listOf(MediaEntry(path, name, kind, size, modified, shownPath = shown)), 0, canDelete = deletable)
     }
 
     private fun askSystemToDelete(uri: Uri) {

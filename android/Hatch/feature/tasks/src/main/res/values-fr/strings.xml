@@ -42,12 +42,12 @@
     <string name="tasks_progress_of">%1$s sur %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s restantes</string>
     <string name="tasks_archive_left">Archive : %1$s restants</string>
-    <string name="tasks_archive_left_solid">Archive : %1$s restants. Ses fichiers sont regroupés dans des blocs solides (le plus grand fait %2$s), et l\'espace d\'un bloc n\'est récupéré qu\'une fois tout le bloc extrait.</string>
+    <string name="tasks_archive_left_solid">Archive : %1$s restants. Ses fichiers sont regroupés en blocs solides (le plus grand fait %2$s). Hatch libère un bloc au fur et à mesure quand il le peut, sinon seulement une fois qu\'il est entièrement sorti.</string>
     <string name="tasks_output">Dossier de destination : %1$s</string>
     <string name="tasks_paused_nothing_saved">Rien n\'est encore enregistré ; Continuer repart donc du début.</string>
-    <string name="tasks_paused_solid">La progression est enregistrée jusqu\'au dernier bloc solide terminé. Continuer reprend le bloc où il s\'était arrêté depuis le début.</string>
+    <string name="tasks_paused_solid">La progression est enregistrée. Si Hatch n\'a pas pu libérer le bloc solide en cours au fur et à mesure, Continuer reprend ce bloc depuis le début.</string>
     <string name="tasks_pause_block_title">Mettre %1$s en pause ?</string>
-    <string name="tasks_pause_block_text">Cette archive est regroupée en blocs solides pouvant atteindre %1$s, et un bloc n\'est enregistré qu\'une fois entièrement extrait. Mettre en pause maintenant abandonne le travail sur le bloc en cours, et Continuer le reprend depuis le début.</string>
+    <string name="tasks_pause_block_text">Cette archive est compressée en blocs solides de %1$s au maximum. Si Hatch ne peut pas libérer le bloc en cours au fur et à mesure, mettre en pause maintenant perd le travail fait sur ce bloc et Continuer le reprend depuis le début.</string>
     <string name="tasks_pause_block_keep_going">Poursuivre</string>
     <string name="tasks_paused_text">La progression est enregistrée. Continuez quand vous voulez, même après un redémarrage.</string>
     <string name="tasks_interrupted_text">Hatch a été fermé pendant l\'exécution. La progression est enregistrée ; Continuer reprend donc là où elle s\'est arrêtée.</string>

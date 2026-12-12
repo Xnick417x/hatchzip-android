@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%2$s पैकी %1$s</string>
     <string name="tasks_speed_left">%1$s, %2$s बाकी</string>
     <string name="tasks_archive_left">आर्काइव्ह: %1$s बाकी</string>
-    <string name="tasks_archive_left_solid">आर्काइव्ह: %1$s बाकी. त्याच्या फाइल्स सॉलिड ब्लॉक्समध्ये एकत्र पॅक केलेल्या आहेत (सर्वात मोठा %2$s आहे), आणि ब्लॉकची जागा तो पूर्ण बाहेर आल्यावरच परत मिळते.</string>
+    <string name="tasks_archive_left_solid">आर्काइव्ह: %1$s बाकी. याच्या फाइल्स सॉलिड ब्लॉकमध्ये एकत्र पॅक आहेत (सर्वात मोठा %2$s). Hatch शक्य असल्यास ब्लॉक काढता काढता मोकळा करते, नाहीतर पूर्ण काढल्यानंतरच.</string>
     <string name="tasks_output">आउटपुट फोल्डर: %1$s</string>
     <string name="tasks_paused_nothing_saved">अजून काहीही सेव्ह केलेले नाही, त्यामुळे सुरू ठेवा केल्यावर सुरुवातीपासून सुरू होईल.</string>
-    <string name="tasks_paused_solid">प्रगती शेवटच्या पूर्ण झालेल्या सॉलिड ब्लॉकपर्यंत सेव्ह केली आहे. सुरू ठेवा केल्यावर तो थांबलेला ब्लॉक पुन्हा सुरू होतो.</string>
+    <string name="tasks_paused_solid">प्रगती जतन झाली आहे. Hatch ला सध्याचा सॉलिड ब्लॉक काढता काढता मोकळा करता आला नसेल, तर सुरू ठेवा तो ब्लॉक पुन्हा सुरू करेल.</string>
     <string name="tasks_pause_block_title">%1$s थांबवायचे?</string>
-    <string name="tasks_pause_block_text">हा आर्काइव्ह %1$s पर्यंतच्या सॉलिड ब्लॉक्समध्ये पॅक केलेला आहे, आणि ब्लॉक पूर्ण बाहेर आल्यावरच सेव्ह होतो. आता थांबवल्यास सध्याच्या ब्लॉकचे काम वाया जाते, आणि सुरू ठेवा केल्यावर तो पुन्हा सुरू होतो.</string>
+    <string name="tasks_pause_block_text">हे आर्काइव्ह %1$s पर्यंतच्या सॉलिड ब्लॉकमध्ये पॅक आहे. Hatch ला सध्याचा ब्लॉक काढता काढता मोकळा करता आला नाही, तर आता थांबवल्यास त्या ब्लॉकचे काम वाया जाईल आणि सुरू ठेवा तो पुन्हा सुरू करेल.</string>
     <string name="tasks_pause_block_keep_going">सुरू राहू द्या</string>
     <string name="tasks_paused_text">प्रगती सेव्ह केली आहे. रीस्टार्टनंतरही तुम्ही कधीही सुरू ठेवू शकता.</string>
     <string name="tasks_interrupted_text">हे चालू असताना Hatch बंद झाले होते. प्रगती सेव्ह केली आहे, त्यामुळे सुरू ठेवा केल्यावर जिथे थांबले तिथून सुरू होईल.</string>

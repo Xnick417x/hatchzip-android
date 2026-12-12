@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">फिर से जाँचें</string>
     <string name="archive_plan_keep_free">हमेशा कम से कम %1$s खाली रखा जाता है।</string>
     <string name="archive_note_other_volume">गंतव्य दूसरे स्टोरेज वॉल्यूम पर है, इसलिए आर्काइव से मिली जगह उसकी फ़ाइलों के लिए इस्तेमाल नहीं हो सकती।</string>
-    <string name="archive_note_solid">इस आर्काइव का कुछ हिस्सा एक सॉलिड ब्लॉक है, जिसकी जगह तभी खाली हो सकती है जब वह पूरा बाहर आ जाए।</string>
+    <string name="archive_note_solid">इस आर्काइव का एक हिस्सा एक सॉलिड ब्लॉक है। Hatch जब हो सके इसे निकालते-निकालते खाली करता है, वरना सब निकलने के बाद ही।</string>
     <string name="archive_note_solid_keep">और जगह खाली करें, या आर्काइव रखें, जो समा जाता है।</string>
     <string name="archive_note_solid_more">इसे एक्सट्रैक्ट करने के लिए और जगह खाली करें।</string>
     <string name="archive_note_kept_whole">यह स्टोरेज किसी फ़ाइल के अंदर जगह खाली नहीं कर सकता (FAT32 या exFAT), इसलिए एक्सट्रैक्शन पूरा होने तक आर्काइव पूरा बना रहता है।</string>

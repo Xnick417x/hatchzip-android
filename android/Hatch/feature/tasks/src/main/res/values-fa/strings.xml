@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%1$s از %2$s</string>
     <string name="tasks_speed_left">%1$s، %2$s مانده</string>
     <string name="tasks_archive_left">بایگانی: %1$s مانده</string>
-    <string name="tasks_archive_left_solid">بایگانی: %1$s مانده. فایل‌های آن در بلوک‌های یکپارچه (solid) کنار هم بسته‌بندی شده‌اند (بزرگ‌ترین %2$s است) و فضای هر بلوک فقط پس از بیرون آمدن کامل آن برمی‌گردد.</string>
+    <string name="tasks_archive_left_solid">آرشیو: %1$s باقی مانده. فایل‌های آن در بلوک‌های سالید کنار هم بسته شده‌اند (بزرگ‌ترین %2$s). Hatch هر وقت بتواند بلوک را حین استخراج آزاد می‌کند، وگرنه فقط پس از بیرون آمدن همه‌اش.</string>
     <string name="tasks_output">پوشهٔ خروجی: %1$s</string>
     <string name="tasks_paused_nothing_saved">هنوز چیزی ذخیره نشده است، بنابراین «ادامه» از ابتدا شروع می‌کند.</string>
-    <string name="tasks_paused_solid">پیشرفت تا آخرین بلوک یکپارچهٔ کامل‌شده ذخیره شده است. «ادامه» بلوکی را که در آن متوقف شده دوباره شروع می‌کند.</string>
+    <string name="tasks_paused_solid">پیشرفت ذخیره شد. اگر Hatch نتوانسته باشد بلوک سالید فعلی را حین استخراج آزاد کند، ادامه آن بلوک را از نو شروع می‌کند.</string>
     <string name="tasks_pause_block_title">%1$s متوقف شود؟</string>
-    <string name="tasks_pause_block_text">این بایگانی در بلوک‌های یکپارچه تا اندازهٔ %1$s بسته‌بندی شده است و هر بلوک فقط پس از بیرون آمدن کامل ذخیره می‌شود. توقف در این لحظه کار روی بلوک فعلی را دور می‌ریزد و «ادامه» آن را دوباره شروع می‌کند.</string>
+    <string name="tasks_pause_block_text">این آرشیو در بلوک‌های سالید تا %1$s بسته شده است. اگر Hatch نتواند بلوک فعلی را حین استخراج آزاد کند، توقف اکنون کار روی آن را از بین می‌برد و ادامه آن را از نو شروع می‌کند.</string>
     <string name="tasks_pause_block_keep_going">ادامه بده</string>
     <string name="tasks_paused_text">پیشرفت ذخیره شده است. هر زمان، حتی پس از راه‌اندازی مجدد، می‌توانید ادامه دهید.</string>
     <string name="tasks_interrupted_text">Hatch هنگام اجرای این کار بسته شد. پیشرفت ذخیره شده است، بنابراین «ادامه» از همان‌جا که متوقف شد ادامه می‌دهد.</string>

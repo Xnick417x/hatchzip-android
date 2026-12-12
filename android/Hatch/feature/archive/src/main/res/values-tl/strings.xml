@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">Suriin ulit</string>
     <string name="archive_plan_keep_free">Palaging nag-iiwan ng hindi bababa sa %1$s na libre.</string>
     <string name="archive_note_other_volume">Nasa ibang storage volume ang destinasyon, kaya hindi magagamit ang espasyong ibinabalik ng archive para sa mga file nito.</string>
-    <string name="archive_note_solid">Ang bahagi ng archive na ito ay isang solid block, na mababakante lang kapag lumabas na ang lahat ng laman nito.</string>
+    <string name="archive_note_solid">Bahagi ng archive na ito ay isang solid block. Pinapalaya ito ng Hatch habang nag-e-extract kapag kaya, kung hindi ay kapag nailabas na lahat.</string>
     <string name="archive_note_solid_keep">Magbakante ng mas maraming espasyo, o panatilihin ang archive, na kasya.</string>
     <string name="archive_note_solid_more">Magbakante ng mas maraming espasyo para ma-extract ito.</string>
     <string name="archive_note_kept_whole">Hindi makapagbakante ng espasyo sa loob ng file ang storage na ito (FAT32 o exFAT), kaya nananatiling buo ang archive hanggang matapos ang extraction.</string>

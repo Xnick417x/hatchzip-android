@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">بررسی مجدد</string>
     <string name="archive_plan_keep_free">همیشه دست‌کم %1$s خالی می‌گذارد.</string>
     <string name="archive_note_other_volume">مقصد روی حافظهٔ دیگری است، بنابراین فضایی که بایگانی آزاد می‌کند برای فایل‌های آن قابل استفادهٔ مجدد نیست.</string>
-    <string name="archive_note_solid">بخشی از این بایگانی یک بلوک یکپارچه (solid) است که فقط پس از بیرون آمدن کامل آن آزاد می‌شود.</string>
+    <string name="archive_note_solid">بخشی از این آرشیو یک بلوک سالید است. Hatch هر وقت بتواند آن را حین استخراج آزاد می‌کند، وگرنه فقط پس از بیرون آمدن همه‌اش.</string>
     <string name="archive_note_solid_keep">فضای بیشتری آزاد کنید یا بایگانی را نگه دارید که جا می‌شود.</string>
     <string name="archive_note_solid_more">برای استخراج آن فضای بیشتری آزاد کنید.</string>
     <string name="archive_note_kept_whole">این حافظه نمی‌تواند فضا را در داخل یک فایل آزاد کند (FAT32 یا exFAT)، بنابراین بایگانی تا پایان استخراج کامل می‌ماند.</string>

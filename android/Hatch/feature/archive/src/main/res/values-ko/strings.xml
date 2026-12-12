@@ -76,7 +76,7 @@
     <string name="archive_plan_retry">다시 확인</string>
     <string name="archive_plan_keep_free">항상 %1$s 이상의 여유 공간을 남깁니다.</string>
     <string name="archive_note_other_volume">대상이 다른 저장소 볼륨에 있어 압축 파일에서 확보된 공간을 파일에 다시 사용할 수 없습니다.</string>
-    <string name="archive_note_solid">이 압축 파일의 일부는 하나의 솔리드 블록이라, 전체를 풀어야만 공간을 확보할 수 있습니다.</string>
+    <string name="archive_note_solid">이 압축 파일의 일부는 하나의 솔리드 블록입니다. Hatch는 가능하면 추출하면서 공간을 비우고, 그렇지 않으면 모두 꺼낸 뒤에 비웁니다.</string>
     <string name="archive_note_solid_keep">공간을 더 확보하거나 압축 파일을 유지하세요. 유지하면 공간이 충분합니다.</string>
     <string name="archive_note_solid_more">압축을 풀려면 공간을 더 확보하세요.</string>
     <string name="archive_note_kept_whole">이 저장소는 파일 안쪽의 공간을 확보할 수 없으므로(FAT32 또는 exFAT) 압축 해제가 끝날 때까지 압축 파일이 그대로 유지됩니다.</string>

@@ -80,7 +80,7 @@
     <string name="archive_plan_retry">Kagua tena</string>
     <string name="archive_plan_keep_free">Daima huacha angalau %1$s wazi.</string>
     <string name="archive_note_other_volume">Mahali pa kuelekea ni kwenye hifadhi nyingine, kwa hivyo nafasi inayorudishwa na kumbukumbu haiwezi kutumika kwa faili zake.</string>
-    <string name="archive_note_solid">Sehemu ya kumbukumbu hii ni kizuizi kimoja thabiti, ambacho kinaweza kuachiliwa tu baada ya kutolewa chote.</string>
+    <string name="archive_note_solid">Sehemu ya kumbukumbu hii ni bloku moja imara. Hatch huiachilia huku ikitoa inapoweza, la sivyo baada ya yote kutoka tu.</string>
     <string name="archive_note_solid_keep">Futa vitu ili upate nafasi zaidi, au hifadhi kumbukumbu, ambayo inatosha.</string>
     <string name="archive_note_solid_more">Futa vitu ili upate nafasi zaidi ya kuitoa.</string>
     <string name="archive_note_kept_whole">Hifadhi hii haiwezi kuachia nafasi ndani ya faili (FAT32 au exFAT), kwa hivyo kumbukumbu inabaki kamili hadi utoaji ukamilike.</string>

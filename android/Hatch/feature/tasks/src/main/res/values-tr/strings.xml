@@ -41,12 +41,12 @@
     <string name="tasks_progress_of">%1$s / %2$s</string>
     <string name="tasks_speed_left">%1$s, %2$s kaldı</string>
     <string name="tasks_archive_left">Arşiv: %1$s kaldı</string>
-    <string name="tasks_archive_left_solid">Arşiv: %1$s kaldı. Dosyaları katı bloklar halinde paketlenmiş (en büyüğü %2$s) ve bir bloğun alanı ancak tamamı çıktığında geri gelir.</string>
+    <string name="tasks_archive_left_solid">Arşiv: %1$s kaldı. Dosyaları katı bloklarda birlikte paketlenmiş (en büyüğü %2$s). Hatch mümkün olduğunda bir bloğu çıkarırken boşaltır, değilse ancak tamamı çıktıktan sonra.</string>
     <string name="tasks_output">Çıktı klasörü: %1$s</string>
     <string name="tasks_paused_nothing_saved">Henüz hiçbir şey kaydedilmedi, bu yüzden Devam et baştan başlar.</string>
-    <string name="tasks_paused_solid">İlerleme, son biten katı bloğa kadar kaydedildi. Devam et, durduğu bloğu yeniden başlatır.</string>
+    <string name="tasks_paused_solid">İlerleme kaydedildi. Hatch geçerli katı bloğu çıkarırken boşaltamadıysa, Devam Et o bloğu baştan başlatır.</string>
     <string name="tasks_pause_block_title">%1$s duraklatılsın mı?</string>
-    <string name="tasks_pause_block_text">Bu arşiv, en fazla %1$s boyutunda katı bloklar halinde paketlenmiş ve bir blok ancak tamamı çıktığında kaydedilir. Şimdi duraklatmak geçerli bloktaki işi atar ve Devam et onu yeniden başlatır.</string>
+    <string name="tasks_pause_block_text">Bu arşiv en fazla %1$s boyutunda katı bloklarla paketlenmiş. Hatch geçerli bloğu çıkarırken boşaltamazsa, şimdi duraklatmak o bloktaki işi atar ve Devam Et onu baştan başlatır.</string>
     <string name="tasks_pause_block_keep_going">Devam etsin</string>
     <string name="tasks_paused_text">İlerleme kaydedildi. Yeniden başlatma sonrasında bile istediğiniz zaman devam edebilirsiniz.</string>
     <string name="tasks_interrupted_text">Bu çalışırken Hatch kapatıldı. İlerleme kaydedildi, bu yüzden Devam et kaldığı yerden sürdürür.</string>

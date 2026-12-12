@@ -76,7 +76,7 @@
     <string name="archive_plan_retry">Periksa lagi</string>
     <string name="archive_plan_keep_free">Selalu menyisakan minimal %1$s kosong.</string>
     <string name="archive_note_other_volume">Tujuan berada di volume penyimpanan lain, sehingga ruang yang dikembalikan arsip tidak dapat dipakai untuk file-nya.</string>
-    <string name="archive_note_solid">Sebagian arsip ini berupa satu blok solid, yang hanya dapat dibebaskan setelah seluruhnya dikeluarkan.</string>
+    <string name="archive_note_solid">Sebagian arsip ini adalah satu blok solid. Hatch mengosongkannya sambil mengekstrak jika bisa, jika tidak baru setelah semuanya keluar.</string>
     <string name="archive_note_solid_keep">Kosongkan lebih banyak ruang, atau pertahankan arsip, yang akan muat.</string>
     <string name="archive_note_solid_more">Kosongkan lebih banyak ruang untuk mengekstraknya.</string>
     <string name="archive_note_kept_whole">Penyimpanan ini tidak dapat membebaskan ruang di dalam file (FAT32 atau exFAT), sehingga arsip tetap utuh sampai ekstraksi selesai.</string>
