@@ -168,66 +168,87 @@ data class RemoteFolderSummary(
     val folders: Long,
 )
 
-// Idle SFTP logins kept for a minute, at most two per server.
-internal object SftpPool {
-    class Link(val session: com.jcraft.jsch.Session, val channel: ChannelSftp) {
-        var idleSince = 0L
-    }
+// Idle server logins kept for a minute, at most two per server.
+internal class IdleLogins<L : Any>(private val name: String, private val alive: (L) -> Boolean, private val closer: (L) -> Unit) {
+    private class Idle<L>(val link: L, val since: Long)
 
-    private const val IDLE_MS = 60_000L
-    private const val PER_SERVER = 2
-    private val idle = HashMap<String, ArrayDeque<Link>>()
+    private val idle = HashMap<String, ArrayDeque<Idle<L>>>()
     private var sweeper: java.util.Timer? = null
 
-    // Any change to address, login or trusted key makes a new login.
-    fun keyOf(s: NetworkServer): String =
-        listOf(s.id, s.host.trim(), s.effectivePort, s.username, s.password, s.privateKeyPath, s.hostKey).joinToString("\u0000")
-
-    @Synchronized
-    fun take(key: String): Link? {
-        val links = idle[key] ?: return null
-        while (links.isNotEmpty()) {
-            val link = links.removeLast()
-            if (alive(link)) return link
-            close(link)
+    // Checked outside the lock, since a check may ask the server.
+    fun take(key: String): L? {
+        while (true) {
+            val next = pop(key) ?: return null
+            if (System.currentTimeMillis() - next.since < IDLE_MS && runCatching { alive(next.link) }.getOrDefault(false)) return next.link
+            close(next.link)
         }
-        return null
     }
 
     @Synchronized
-    fun give(key: String, link: Link) {
+    private fun pop(key: String): Idle<L>? = idle[key]?.removeLastOrNull()
+
+    @Synchronized
+    fun give(key: String, link: L) {
         val links = idle.getOrPut(key) { ArrayDeque() }
-        if (links.size >= PER_SERVER || !link.channel.isConnected) {
+        if (links.size >= PER_SERVER) {
             close(link)
             return
         }
-        link.idleSince = System.currentTimeMillis()
-        links.addLast(link)
+        links.addLast(Idle(link, System.currentTimeMillis()))
         if (sweeper == null) {
-            sweeper = java.util.Timer("sftp-idle", true).apply {
+            sweeper = java.util.Timer(name, true).apply {
                 schedule(object : java.util.TimerTask() { override fun run() = sweep() }, IDLE_MS / 2, IDLE_MS / 2)
             }
         }
     }
 
-    fun close(link: Link) {
-        runCatching { link.channel.disconnect() }
-        runCatching { link.session.disconnect() }
+    fun close(link: L) {
+        runCatching { closer(link) }
     }
-
-    private fun alive(link: Link) =
-        link.session.isConnected && link.channel.isConnected && System.currentTimeMillis() - link.idleSince < IDLE_MS
 
     @Synchronized
     private fun sweep() {
-        idle.values.forEach { links -> links.removeAll { link -> (!alive(link)).also { stale -> if (stale) close(link) } } }
+        val now = System.currentTimeMillis()
+        idle.values.forEach { links -> links.removeAll { (now - it.since >= IDLE_MS).also { old -> if (old) close(it.link) } } }
         idle.values.removeAll { it.isEmpty() }
         if (idle.isEmpty()) {
             sweeper?.cancel()
             sweeper = null
         }
     }
+
+    companion object {
+        private const val IDLE_MS = 60_000L
+        private const val PER_SERVER = 2
+
+        // Any change to address, login or trusted key makes a new login.
+        fun keyOf(s: NetworkServer): String = listOf(
+            s.id, s.protocol, s.host.trim(), s.effectivePort, s.username, s.password, s.privateKeyPath, s.hostKey,
+            s.anonymous, s.passiveMode, s.implicitTls,
+        ).joinToString("\u0000")
+    }
 }
+
+internal class SftpLink(val session: com.jcraft.jsch.Session, val channel: ChannelSftp)
+
+internal val sftpLogins = IdleLogins<SftpLink>(
+    "sftp-idle",
+    alive = { it.session.isConnected && it.channel.isConnected },
+    closer = {
+        runCatching { it.channel.disconnect() }
+        runCatching { it.session.disconnect() }
+    },
+)
+
+// An FTP server may drop an idle login, so a NOOP checks it first.
+internal val ftpLogins = IdleLogins<FTPClient>(
+    "ftp-idle",
+    alive = { it.isConnected && it.sendNoOp() },
+    closer = {
+        runCatching { if (it.isConnected) it.logout() }
+        runCatching { if (it.isConnected) it.disconnect() }
+    },
+)
 
 // Pure POSIX remote path helpers for FTP and SFTP navigation.
 object RemotePaths {
@@ -730,7 +751,7 @@ class NetworkRepository {
     // The start of a remote file, such as its EXIF preview.
     internal fun readHead(server: NetworkServer, path: String, maxBytes: Int): ByteArray = when (server.protocol) {
         NetworkProtocol.SFTP -> withSftp(server) { sftp -> sftp.get(path).use { it.readNBytesCompat(maxBytes) } }
-        NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
+        NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server, reuse = false) { ftp ->
             // Closing early ends the transfer; the session is dropped after.
             val input = ftp.retrieveFileStream(path) ?: throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
             input.use { it.readNBytesCompat(maxBytes) }
@@ -862,7 +883,21 @@ class NetworkRepository {
         }
     }
 
-    private fun <T> withFtp(server: NetworkServer, block: (FTPClient) -> T): T {
+    // Reuses a recent login like SFTP; [reuse] is false after a transfer cut short.
+    private fun <T> withFtp(server: NetworkServer, reuse: Boolean = true, block: (FTPClient) -> T): T {
+        val key = IdleLogins.keyOf(server)
+        val client = ftpLogins.take(key) ?: openFtp(server)
+        val result = try {
+            block(client)
+        } catch (e: Throwable) {
+            ftpLogins.close(client)
+            throw e
+        }
+        if (reuse) ftpLogins.give(key, client) else ftpLogins.close(client)
+        return result
+    }
+
+    private fun openFtp(server: NetworkServer): FTPClient {
         val mainHost = server.host.trim()
         require(mainHost.isNotEmpty()) { "Host is required." }
         val host = ServerAddresses.hostFor(server)
@@ -910,28 +945,29 @@ class NetworkRepository {
             client.setFileType(FTP.BINARY_FILE_TYPE)
             if (server.passiveMode) client.enterLocalPassiveMode() else client.enterLocalActiveMode()
             runCatching { client.sendCommand("OPTS", "UTF8 ON") }
-            return block(client)
-        } finally {
+            return client
+        } catch (e: Throwable) {
             runCatching { if (client.isConnected) client.logout() }
             runCatching { if (client.isConnected) client.disconnect() }
+            throw e
         }
     }
 
     // Reuses a recent login to the same server, so each folder doesn't sign in again.
     private fun <T> withSftp(server: NetworkServer, block: (ChannelSftp) -> T): T {
-        val key = SftpPool.keyOf(server)
-        val link = SftpPool.take(key) ?: openSftp(server)
+        val key = IdleLogins.keyOf(server)
+        val link = sftpLogins.take(key) ?: openSftp(server)
         val result = try {
             block(link.channel)
         } catch (e: Throwable) {
-            SftpPool.close(link)
+            sftpLogins.close(link)
             throw e
         }
-        SftpPool.give(key, link)
+        sftpLogins.give(key, link)
         return result
     }
 
-    private fun openSftp(server: NetworkServer): SftpPool.Link {
+    private fun openSftp(server: NetworkServer): SftpLink {
         val mainHost = server.host.trim()
         require(mainHost.isNotEmpty()) { "Host is required." }
         val host = ServerAddresses.hostFor(server)
@@ -987,7 +1023,7 @@ class NetworkRepository {
             channel = session.openChannel("sftp") as ChannelSftp
             channel.connect(CONNECT_TIMEOUT_MS)
             runCatching { channel.setFilenameEncoding("UTF-8") }
-            return SftpPool.Link(session, channel)
+            return SftpLink(session, channel)
         } catch (e: Throwable) {
             runCatching { channel?.disconnect() }
             runCatching { session.disconnect() }
