@@ -381,6 +381,7 @@ internal fun RemoteBrowserPane(
         )
     }
 
+    var lastReload by remember { mutableIntStateOf(0) }
     // Keyed on the trusted key too, so trusting reconnects.
     LaunchedEffect(server?.id, server?.hostKey, currentPath, showHidden, reloadKey) {
         val srv = server
@@ -406,8 +407,21 @@ internal fun RemoteBrowserPane(
             currentPath = start
             start
         }
+        val listingKey = RemoteListings.key(srv.id, targetPath, showHidden)
+        // A folder seen before shows at once, then refreshes; not on a reload.
+        val remembered = if (reloadKey == lastReload) RemoteListings.get(listingKey) else null
+        lastReload = reloadKey
+        if (remembered != null) {
+            items = remembered.sortedWith(sortComparator)
+            listedPath = targetPath
+            folderSummaries = remembered.filter { it.isDirectory }
+                .mapNotNull { e -> files.network.cachedFolderSummary(srv.id, e.path)?.let { e.path to it } }
+                .toMap()
+            loading = false
+        }
         files.network.list(srv, targetPath, showHidden).fold(
             onSuccess = { listed ->
+                RemoteListings.put(listingKey, listed)
                 items = listed.sortedWith(sortComparator)
                 listedPath = targetPath
                 val cached = HashMap<String, RemoteFolderSummary>()
@@ -1940,5 +1954,23 @@ private fun RemoteSelectionTopBar(
                 if (highlighted) HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.primary) else HorizontalDivider()
             }
         }
+    }
+}
+
+// Folder listings seen this session, so Back to a parent shows at once.
+internal object RemoteListings {
+    private const val MAX = 40
+    private val listings = object : LinkedHashMap<String, List<RemoteFileItem>>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<RemoteFileItem>>) = size > MAX
+    }
+
+    fun key(server: String, path: String, hidden: Boolean) = "$server|$hidden|$path"
+
+    @Synchronized
+    fun get(key: String): List<RemoteFileItem>? = listings[key]
+
+    @Synchronized
+    fun put(key: String, items: List<RemoteFileItem>) {
+        listings[key] = items
     }
 }

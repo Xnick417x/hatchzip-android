@@ -291,6 +291,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Android offers to open Hatch when a USB drive is plugged in. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/usb_drives" />
+
             <!-- "Open with HatchZip" for archives from Files, Downloads and browsers. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -4,10 +4,12 @@ import android.app.DownloadManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.storage.StorageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -26,6 +28,7 @@ import io.github.xnick417x.hatch.files.LocalFtpService
 import io.github.xnick417x.hatch.ui.theme.HatchZipTheme
 import io.github.xnick417x.hatch.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -88,6 +91,28 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    // A drive mounts a few seconds after Android reports it; then open it.
+    private fun openUsbDrive() {
+        val before = removableVolumes()
+        lifecycleScope.launch {
+            settings.first { it != null }
+            repeat(USB_WAIT_STEPS) {
+                val drive = (removableVolumes() - before).firstOrNull()
+                if (drive != null) {
+                    destinations.tryEmit(AppRequest.OpenFolder(drive))
+                    return@launch
+                }
+                delay(USB_WAIT_STEP_MS)
+            }
+        }
+    }
+
+    private fun removableVolumes(): Set<String> =
+        getSystemService(StorageManager::class.java)?.storageVolumes.orEmpty()
+            .filter { it.isRemovable && !it.isPrimary && it.state == Environment.MEDIA_MOUNTED }
+            .mapNotNull { it.directory?.path }
+            .toSet()
+
     private fun handle(intent: Intent?) {
         intent ?: return
         // From Recents the old intent returns; its archive may be gone now.
@@ -104,6 +129,10 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_OPEN_FOLDER)?.let {
             // Only shared storage: another app could name Hatch's private folder here.
             if (UriResolver.isSharedPath(it)) destinations.tryEmit(AppRequest.OpenFolder(it))
+            return
+        }
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+            openUsbDrive()
             return
         }
         // Android only reports the sender while onNewIntent runs.
@@ -204,5 +233,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_FOLDER = "io.github.xnick417x.hatch.app.OPEN_FOLDER"
         private val LIGHT_SCRIM = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
         private val DARK_SCRIM = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
+        private const val USB_WAIT_STEPS = 40
+        private const val USB_WAIT_STEP_MS = 500L
     }
 }

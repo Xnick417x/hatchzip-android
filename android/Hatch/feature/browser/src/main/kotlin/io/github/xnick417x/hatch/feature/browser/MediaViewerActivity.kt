@@ -83,6 +83,7 @@ class MediaViewerActivity : ComponentActivity() {
             finish()
             return
         }
+        if (req.items.size == 1 && openSvgInstead(req.items[0])) return
         val settings = DataGraph.get(this).settings.settings
         setContent {
             val s by settings.collectAsState(initial = null)
@@ -173,6 +174,21 @@ class MediaViewerActivity : ComponentActivity() {
     }
 
     // A shared file: just that one, never deleted or edited.
+    // The photo viewer can't draw SVG; Hatch's HTML viewer can, so it goes there.
+    private fun openSvgInstead(entry: MediaEntry): Boolean {
+        val uri = intent?.data ?: return false
+        val svg = intent.type == "image/svg+xml" || entry.name.endsWith(".svg", ignoreCase = true)
+        if (!svg || intent.getStringExtra(MediaViewerLauncher.EXTRA_TOKEN) != null) return false
+        val text = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "image/svg+xml")
+            .setClass(this, TextViewerActivity::class.java)
+            .putExtra(TextViewerLauncher.EXTRA_HTML, true)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (runCatching { startActivity(text) }.isFailure) return false
+        finish()
+        return true
+    }
+
     private fun fromOtherApp(intent: Intent?): MediaViewerLauncher.Request? {
         val uri = intent?.data ?: return null
         val type = intent.type ?: contentResolver.getType(uri) ?: ""
