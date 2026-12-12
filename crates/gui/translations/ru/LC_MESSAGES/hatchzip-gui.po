@@ -76,6 +76,42 @@ msgstr "Все элементы извлечены."
 msgid "This archive is empty."
 msgstr "Этот архив пуст."
 
+msgid "The file names may read differently in another encoding. Pick one to open the archive with it."
+msgstr "В другой кодировке имена файлов могут читаться иначе. Выберите кодировку, чтобы открыть архив в ней."
+
+msgid "File name encoding"
+msgstr "Кодировка имён файлов"
+
+msgid "This archive is partially extracted, so its names keep the encoding the extraction began with."
+msgstr "Этот архив частично извлечён, поэтому его имена остаются в кодировке, с которой началось извлечение."
+
+msgid "Western, DOS (CP437)"
+msgstr "Западная, DOS (CP437)"
+
+msgid "Japanese (Shift JIS / CP932)"
+msgstr "Японская (Shift JIS / CP932)"
+
+msgid "Chinese Simplified (GBK)"
+msgstr "Китайская упрощённая (GBK)"
+
+msgid "Chinese Traditional (Big5)"
+msgstr "Китайская традиционная (Big5)"
+
+msgid "Korean (EUC-KR / CP949)"
+msgstr "Корейская (EUC-KR / CP949)"
+
+msgid "Cyrillic, DOS (CP866)"
+msgstr "Кириллица, DOS (CP866)"
+
+msgid "Cyrillic, Windows (CP1251)"
+msgstr "Кириллица, Windows (CP1251)"
+
+msgid "Unicode (UTF-8)"
+msgstr "Юникод (UTF-8)"
+
+msgid "The file names can't be read in that encoding, so they are still shown as before."
+msgstr "Имена файлов нельзя прочитать в этой кодировке, поэтому они показаны как прежде."
+
 msgid "Extract to"
 msgstr "Извлечь в"
 
@@ -348,6 +384,9 @@ msgstr "Остаток архива: {}"
 
 msgid "Waiting for disk"
 msgstr "Ожидание диска"
+
+msgid "Waiting for free space: free {} more to continue. Progress is saved."
+msgstr "Ожидание свободного места: освободите ещё {}, чтобы продолжить. Прогресс сохранён."
 
 msgid "{}/s, {} remaining"
 msgstr "{}/s, осталось: {}"
@@ -641,11 +680,17 @@ msgid "To see them, tick them once under Quick Actions, Customize… in Finder."
 msgstr "Чтобы они появились, один раз отметьте их в Finder: «Быстрые действия», «Настроить…»."
 
 #: ui/messages.slint
-msgid "Select RAR volume {}"
-msgstr "Выберите том RAR {}"
+msgid "Select part {}"
+msgstr "Выберите том {}"
 
-msgid "RAR volume {} is still missing. Reopen the archive to try again."
-msgstr "По-прежнему отсутствует том RAR {}. Откройте архив снова, чтобы повторить попытку."
+msgid "Part {} is still missing. Reopen the archive to try again."
+msgstr "По-прежнему отсутствует том {}. Откройте архив снова, чтобы повторить попытку."
+
+msgid "The file {} is not part {}. Reopen the archive and select that part."
+msgstr "Файл {0} не является томом {1}. Откройте архив снова и выберите этот том."
+
+msgid "The archive does not read whole without part {}. If it has that part, reopen the archive and select it."
+msgstr "Архив не читается целиком без тома {}. Если этот том есть, откройте архив снова и выберите его."
 
 msgid "Extraction complete except for the damaged entries."
 msgstr "Извлечение завершено, кроме повреждённых элементов."
@@ -826,3 +871,12 @@ msgstr "Просить о поддержке после большого изв�
 
 msgid "One line under the result after an extraction frees 5 GB or more, at most once every 30 days. It opens the sponsor page only when clicked."
 msgstr "Одна строка под результатом, когда извлечение освобождает 5 GB или больше, не чаще раза в 30 дней. Страница поддержки открывается только по щелчку."
+
+msgid "Open from archive…"
+msgstr "Открыть из архива…"
+
+msgid "Preparing a temporary copy…"
+msgstr "Подготовка временной копии…"
+
+msgid "Could not open a temporary copy. The archive was not changed."
+msgstr "Не удалось открыть временную копию. Архив не изменён."

@@ -172,7 +172,9 @@ pub fn hold_exclusive(file: File) -> io::Result<super::Exclusive> {
 }
 
 /// Whether `file` was opened for reading and writing, asked of the handle's
-/// own access rights without writing anything.
+/// own access rights without writing anything. A handle opened for
+/// appending is refused, as `fcntl` refuses one on Unix: it can write only
+/// at the end, and must not pass for one that only reads.
 pub fn opened_for_writing(file: &File) -> io::Result<bool> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::HANDLE;
@@ -182,6 +184,7 @@ pub fn opened_for_writing(file: &File) -> io::Result<bool> {
     const FILE_ACCESS_INFORMATION: i32 = 8;
     const FILE_READ_DATA: u32 = 0x1;
     const FILE_WRITE_DATA: u32 = 0x2;
+    const FILE_APPEND_DATA: u32 = 0x4;
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn NtQueryInformationFile(
@@ -209,6 +212,12 @@ pub fn opened_for_writing(file: &File) -> io::Result<bool> {
         return Err(io::Error::other(format!(
             "could not read the handle's access rights (status {result:#x})"
         )));
+    }
+    if access & FILE_APPEND_DATA != 0 && access & FILE_WRITE_DATA == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "it was opened for appending; open it for reading and writing",
+        ));
     }
     Ok(access & (FILE_READ_DATA | FILE_WRITE_DATA) == FILE_READ_DATA | FILE_WRITE_DATA)
 }
@@ -402,6 +411,20 @@ pub fn names(path: &Path, _meta: &fs::Metadata) -> io::Result<u64> {
         return Err(io::Error::last_os_error());
     }
     Ok(info.nNumberOfLinks.into())
+}
+
+/// Whether a failed hard link may fall back to a copy. Every error but an
+/// existing name always has here: FAT and exFAT drives fail in more than
+/// one way.
+pub fn no_hard_links(_e: &io::Error) -> bool {
+    true
+}
+
+/// Makes `out/link` a hard link to `out/target`. The engine has already
+/// refused a link on either path; Windows has no call that links through
+/// folder handles.
+pub fn hard_link_beneath(out: &Path, target: &Path, link: &Path) -> io::Result<()> {
+    fs::hard_link(out.join(target), out.join(link))
 }
 
 /// Removes the file or link `name` (components joined by `/`) below `root`
@@ -696,6 +719,40 @@ pub fn lost_metadata(path: &Path, meta: &fs::Metadata) -> io::Result<Vec<super::
     Ok(lost)
 }
 
+/// Whether the file system `file` is on keeps a file's ID for as long as
+/// the file lives: NTFS and ReFS do. FAT and exFAT have none, and the ID
+/// they report can change when a file is moved or the volume remounted.
+/// `None` for any other, which may be either.
+pub fn keeps_file_numbers(file: &File) -> io::Result<Option<bool>> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::GetVolumeInformationByHandleW;
+
+    let mut name = [0u16; 64];
+    // SAFETY: only the name buffer is asked for, with its length.
+    let ok = unsafe {
+        GetVolumeInformationByHandleW(
+            file.as_raw_handle(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            name.as_mut_ptr(),
+            name.len() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    let fs = String::from_utf16_lossy(&name[..len]);
+    Ok(match fs.as_str() {
+        "NTFS" | "ReFS" => Some(true),
+        "FAT" | "FAT32" | "exFAT" => Some(false),
+        _ => None,
+    })
+}
+
 /// The name of the file system `dir` is on, such as `NTFS` or `FAT32`.
 fn file_system_name(dir: &Path) -> Option<String> {
     use std::os::windows::fs::OpenOptionsExt;
@@ -949,6 +1006,12 @@ pub const DEFER_FILE_SYNC: bool = true;
 /// measured gain here.
 pub fn parallel_writers(_out: &Path) -> Option<usize> {
     None
+}
+
+/// Not needed here: each file and folder is flushed on its own, whatever
+/// file system it is on.
+pub fn mounts_below(_out: &Path) -> io::Result<Vec<std::path::PathBuf>> {
+    Ok(Vec::new())
 }
 
 /// Nothing to do: every file is flushed, by [`super::flush_files`] or as
@@ -1305,7 +1368,11 @@ pub fn create_symlink(link: &Path, target: &Path) -> io::Result<()> {
         ),
         _ => e,
     })?;
-    let written = io::Write::write_all(&mut file, text.as_bytes());
+    // Flushed before the rename, as an extracted file is, so a power cut
+    // can't leave the link's name on text that never reached the disk. The
+    // name itself is flushed by the caller.
+    let written = io::Write::write_all(&mut file, text.as_bytes())
+        .and_then(|()| super::flush_link_copy(&file));
     drop(file);
     if let Err(e) = written {
         let _ = fs::remove_file(&part);

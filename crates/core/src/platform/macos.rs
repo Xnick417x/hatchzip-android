@@ -11,14 +11,14 @@ pub(crate) use super::unix::file_link_count;
 pub use super::unix::{
     LINKS_COME_BACK, SYMLINKS, allocated_bytes, apply_mode, create_new_no_follow, create_symlink,
     create_symlink_new, device, file_identity, file_on_filesystem_of, flush_open, flush_renamed,
-    foreign_owner, hold_exclusive, is_locked, journal_save_orders_renames, link_count, local_parts,
-    local_time, meta_identity, mode_hides, name_problem, names, open_exclusive,
-    open_existing_no_follow, open_folder_no_follow, open_read_no_follow, open_source,
-    opened_for_writing, others_can_read, path_identity, path_len, read_at, read_at_uncached,
-    read_back_open, read_back_read, read_exact_at, remove_same, rename_flushed, same_file,
-    same_filesystem, set_len_now, set_mode_no_follow, shown_path, symlink_is_ours, sync_dir,
-    unlock_file, unlock_file_no_follow, unlock_folder, unread_cause, write_all_at, zip_link_target,
-    zip_mode,
+    foreign_owner, hard_link_beneath, hold_exclusive, is_locked, journal_save_orders_renames,
+    link_count, local_parts, local_time, meta_identity, mode_hides, name_problem, names,
+    no_hard_links, open_exclusive, open_existing_no_follow, open_folder_no_follow,
+    open_read_no_follow, open_source, opened_for_writing, others_can_read, path_identity, path_len,
+    read_at, read_at_uncached, read_back_open, read_back_read, read_exact_at, remove_same,
+    rename_flushed, same_file, same_filesystem, set_len_now, set_mode_no_follow, shown_path,
+    symlink_is_ours, sync_dir, unlock_file, unlock_file_no_follow, unlock_folder, unread_cause,
+    write_all_at, zip_link_target, zip_mode,
 };
 
 /// Renames `from` to `to`, failing with `AlreadyExists` instead of
@@ -336,6 +336,12 @@ pub fn stage_dir(dir: &Path, out: &Path) -> io::Result<()> {
     stage(&File::open(dir)?, out)
 }
 
+/// Not needed here: each file and folder is flushed on its own, whatever
+/// file system it is on.
+pub fn mounts_below(_out: &Path) -> io::Result<Vec<std::path::PathBuf>> {
+    Ok(Vec::new())
+}
+
 /// Makes durable everything staged for the batch in `out`: one
 /// `F_FULLFSYNC`, which `File::sync_all` issues here and which is the only
 /// call that gets data past the drive's own cache. It is asked of `out`
@@ -390,6 +396,27 @@ fn dir_case_sensitive(dir: &Path) -> Option<bool> {
         b"msdos" | b"exfat" => Some(false),
         _ => None,
     }
+}
+
+/// Whether the file system `file` is on keeps a file's number for as long
+/// as the file lives: `Some(true)` only for APFS and HFS+, whose numbers
+/// are on disk. FAT and exFAT have none of their own: the numbers are made
+/// up, and the same file can get another one after a remount. Network
+/// shares and FUSE mounts may hand out numbers of their own, and any other
+/// is not known: `None`, which the caller refuses.
+pub fn keeps_file_numbers(file: &File) -> io::Result<Option<bool>> {
+    // SAFETY: all zeros is a valid `statfs`, which the call fills.
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstatfs(file.as_raw_fd(), &mut st) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the kernel fills `f_fstypename` with a terminated name.
+    let kind = unsafe { std::ffi::CStr::from_ptr(st.f_fstypename.as_ptr()) };
+    Ok(match kind.to_bytes() {
+        b"msdos" | b"exfat" => Some(false),
+        b"apfs" | b"hfs" => Some(true),
+        _ => None,
+    })
 }
 
 fn block_size(file: &File) -> io::Result<u64> {

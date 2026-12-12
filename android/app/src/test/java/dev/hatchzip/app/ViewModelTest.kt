@@ -1,15 +1,21 @@
 package dev.hatchzip.app
 
 import androidx.lifecycle.ViewModelStore
+import dev.hatchzip.app.engine.Engine
+import dev.hatchzip.app.engine.EngineError
 import dev.hatchzip.app.engine.EngineResult
 import dev.hatchzip.app.engine.ErrorKind
 import dev.hatchzip.app.engine.FakeEngine
 import dev.hatchzip.app.ui.OrphanGrants
 import dev.hatchzip.app.engine.RunId
+import dev.hatchzip.app.engine.OpenedArchive
 import dev.hatchzip.app.engine.RunState
+import dev.hatchzip.app.engine.UnfinishedRun
 import dev.hatchzip.app.ui.CheckState
 import dev.hatchzip.app.ui.CheckViewModel
+import dev.hatchzip.app.ui.FolderAsk
 import dev.hatchzip.app.ui.HomeViewModel
+import dev.hatchzip.app.ui.Message
 import dev.hatchzip.app.ui.ProgressViewModel
 import dev.hatchzip.app.ui.StartedRun
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +53,7 @@ class ViewModelTest {
         clock = { dispatcher.scheduler.currentTime },
         bytesPerMilli = 40_000,
         failingNames = setOf("broken.zip"),
+        passwords = mapOf("secret.zip" to SECRET),
     )
 
     @Before
@@ -56,6 +63,7 @@ class ViewModelTest {
     fun tearDown() {
         store.clear()
         Dispatchers.resetMain()
+        GrantsInUse.clear()
     }
 
     private fun picked(fd: Int, name: String, size: Long, continuing: Boolean = false): PickedArchive {
@@ -109,6 +117,55 @@ class ViewModelTest {
         runCurrent()
         assertFalse(started)
         assertTrue(engine.listRuns().isEmpty())
+    }
+
+    @Test
+    fun checkAsksForThePasswordAgainAfterAWrongOneAndStartsWithTheRightOne() = runTest(dispatcher) {
+        val vm = check(picked(3, "secret.zip", 100 * MB), TestGrants())
+        runCurrent()
+        assertFalse((vm.state.value as CheckState.NeedsPassword).wrong)
+
+        vm.submitPassword("not it")
+        assertTrue((vm.state.value as CheckState.NeedsPassword).checking)
+        runCurrent()
+        val wrong = vm.state.value as CheckState.NeedsPassword
+        assertTrue(wrong.wrong)
+        assertFalse(wrong.checking)
+        assertTrue(engine.listRuns().isEmpty())
+
+        vm.submitPassword(SECRET)
+        runCurrent()
+        assertTrue((vm.state.value as CheckState.Ready).plan.fits)
+        var started: StartedRun? = null
+        vm.extract { started = it }
+        runCurrent()
+        assertNotNull("the run did not start: ${vm.state.value}", started)
+    }
+
+    @Test
+    fun aRunContinuedAfterTheProcessDiedAsksForThePasswordAgain() = runTest(dispatcher) {
+        val records = kotlin.io.path.createTempFile("runs", ".tsv").toFile().apply { delete() }
+        val passwords = mapOf("secret.zip" to SECRET)
+        val before = FakeEngine(descriptors, { free }, { dispatcher.scheduler.currentTime }, records = records, passwords = passwords)
+        descriptors.sizes[3] = 100 * MB
+        val opened = (before.open(3, "content://docs/secret.zip", "secret.zip") as EngineResult.Ok).value
+        val run = (before.start(opened.handle, PARENT, SECRET) as EngineResult.Ok).value
+        advanceTimeBy(1_000)
+        // The process dies here.
+
+        val after = FakeEngine(descriptors, { free }, { dispatcher.scheduler.currentTime }, records = records, passwords = passwords)
+        val again = picked(4, "secret.zip", 100 * MB, continuing = true)
+        val vm = store.create { CheckViewModel(after, TestGrants(again.uri), dispatcher, again, outputs) }
+        runCurrent()
+        assertFalse((vm.state.value as CheckState.NeedsPassword).wrong)
+
+        vm.submitPassword(SECRET)
+        runCurrent()
+        var started: StartedRun? = null
+        vm.extract { started = it }
+        runCurrent()
+        assertEquals(run, started?.run)
+        records.delete()
     }
 
     @Test
@@ -233,6 +290,45 @@ class ViewModelTest {
     }
 
     @Test
+    fun aFinishedRunHandsItsFilesToTheMediaScanner() = runTest(dispatcher) {
+        val grants = TestGrants("content://docs/photos.zip")
+        val out = kotlin.io.path.createTempDirectory("hatchzip-scan").toFile()
+        out.resolve("a/b").mkdirs()
+        out.resolve("a/b/c.jpg").writeText("photo")
+        out.resolve("d.txt").writeText("text")
+        val run = started(picked(3, "photos.zip", 100 * MB), grants).copy(outputDir = out.path)
+        val scanned = mutableListOf<List<String>>()
+        val runs = RunController(engine, grants, dispatcher, backgroundScope, scan = { scanned += it })
+        runs.adopt(run)
+        advanceTimeBy(5_000)
+        runCurrent()
+
+        assertEquals(RunState.Finished, runs.state.value?.progress?.state)
+        assertEquals(
+            listOf(setOf(out.resolve("a/b/c.jpg").path, out.resolve("d.txt").path)),
+            scanned.map { it.toSet() },
+        )
+        out.deleteRecursively()
+    }
+
+    @Test
+    fun aPausedRunIsNotScanned() = runTest(dispatcher) {
+        val grants = TestGrants("content://docs/photos.zip")
+        val run = started(picked(3, "photos.zip", 100 * MB), grants)
+        val scanned = mutableListOf<List<String>>()
+        val runs = RunController(engine, grants, dispatcher, backgroundScope, scan = { scanned += it })
+        runs.adopt(run)
+        advanceTimeBy(500)
+        runCurrent()
+        runs.pause()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(RunState.Paused, runs.state.value?.progress?.state)
+        assertTrue(scanned.isEmpty())
+    }
+
+    @Test
     fun progressRunsToTheEndThenReleasesEverything() = runTest(dispatcher) {
         val grants = TestGrants("content://docs/photos.zip")
         val run = started(picked(3, "photos.zip", 100 * MB), grants)
@@ -334,7 +430,7 @@ class ViewModelTest {
 
         assertTrue(home.state.value.runs.isEmpty())
         assertTrue(grants.held.isEmpty())
-        assertEquals("photos.zip is a normal archive again", home.state.value.message)
+        assertEquals(Message.Text(R.string.home_restored, listOf("photos.zip")), home.state.value.message)
         home.messageShown()
         assertNull(home.state.value.message)
     }
@@ -429,6 +525,80 @@ class ViewModelTest {
 
         assertTrue(home.state.value.runs.isEmpty())
         assertEquals(setOf("content://docs/photos.zip"), grants.held)
+    }
+
+    @Test
+    fun aPickedPartOfASplitSetAsksForItsFolder() = runTest(dispatcher) {
+        for (name in listOf("game.7z.001", "game.7z.003", "game.zip.002", "game.z01", "GAME.Z02")) {
+            assertTrue(name, isSplitSetPart(name))
+        }
+        for (name in listOf("game.7z", "game.zip", "report.001", "photos.2024.zip", ".z01", "game.part2.rar", "game.z001", "game.z00")) {
+            assertFalse(name, isSplitSetPart(name))
+        }
+        // Named like a split ZIP part no tool writes: said precisely.
+        assertTrue(isMisnamedSplitZipPart("game.z001"))
+        assertFalse(isMisnamedSplitZipPart("game.z01"))
+        assertFalse(isMisnamedSplitZipPart("game.z100"))
+
+        val grants = TestGrants()
+        val documents = TestDocumentOpener(grants, descriptors)
+        val home = home(grants, documents = documents)
+        runCurrent()
+        home.open("content://docs/game.7z.002", takeGrant = true, continuing = false)
+        runCurrent()
+        assertEquals(FolderAsk("game.7z.002", "content://docs/game.7z.002"), home.state.value.askFolder)
+        assertNull(home.state.value.opened)
+        // The volume's own grant and descriptor go back: one grant on the
+        // folder covers every volume.
+        assertTrue(grants.held.isEmpty())
+        assertEquals(listOf("content://docs/game.7z.002"), documents.discarded.map { it.uri })
+        home.folderChosen(null)
+        assertNull(home.state.value.askFolder)
+
+        // A whole archive goes straight to the Check screen.
+        home.open("content://docs/photos.zip", takeGrant = true, continuing = false)
+        runCurrent()
+        assertNull(home.state.value.askFolder)
+        assertNotNull(home.takeOpened())
+    }
+
+    @Test
+    fun aSplitSetInTheRootOfDownloadIsMovedIntoAFolderFirst() = runTest(dispatcher) {
+        assertEquals("Download", folderThePickerRefuses("/storage/emulated/0/Download/game.7z.001"))
+        assertEquals("the phone's storage", folderThePickerRefuses("/storage/emulated/0/game.z01"))
+        assertEquals("Android/data/x", folderThePickerRefuses("/storage/emulated/0/Android/data/x/game.7z.001"))
+        assertNull(folderThePickerRefuses("/storage/emulated/0/Download/game/game.7z.001"))
+        assertNull(folderThePickerRefuses(null))
+
+        val grants = TestGrants()
+        val inner = TestDocumentOpener(grants, descriptors)
+        var at = "/storage/emulated/0/Download"
+        val documents = object : DocumentOpener by inner {
+            override fun open(uri: String, takeGrant: Boolean, continuing: Boolean) =
+                inner.open(uri, takeGrant, continuing).let { it.copy(sharedPath = "$at/${it.displayName}") }
+        }
+        val home = store.create {
+            HomeViewModel(engine, grants, documents, OrphanGrants(engine, grants), dispatcher, treeRootsRefused = true)
+        }
+        runCurrent()
+        home.open("content://docs/game.7z.001", takeGrant = true, continuing = false)
+        runCurrent()
+        // The picker would refuse Download itself: no dead end, the person
+        // is told where to move the parts, and nothing is held.
+        assertNull(home.state.value.askFolder)
+        assertEquals(
+            Message.Text(R.string.split_move_parts, listOf("game.7z.001", "game")),
+            home.state.value.message,
+        )
+        assertTrue(grants.held.isEmpty())
+        assertEquals(listOf("content://docs/game.7z.001"), inner.discarded.map { it.uri })
+
+        // From a folder inside Download, the folder is asked for.
+        home.messageShown()
+        at = "/storage/emulated/0/Download/game"
+        home.open("content://docs/game.7z.001", takeGrant = true, continuing = false)
+        runCurrent()
+        assertEquals("game.7z.001", home.state.value.askFolder?.name)
     }
 
     @Test
@@ -568,5 +738,57 @@ class ViewModelTest {
 
         assertEquals(1, documents.discarded.size)
         assertEquals(setOf("content://docs/photos.zip"), grants.held)
+    }
+
+    @Test
+    fun aRunStoppedBeforeItBeganSaysNothingWasChanged() = runTest(dispatcher) {
+        var listed = listOf(
+            UnfinishedRun(RunId("r"), "photos.zip", "content://docs/photos.zip", "$PARENT/photos", 0, 0, finished = true, started = false, inPlace = true),
+        )
+        val stub = object : Engine by engine {
+            override fun listRuns() = listed
+
+            override fun finish(run: RunId): EngineResult<Unit> {
+                listed = emptyList()
+                return EngineResult.Ok(Unit)
+            }
+        }
+        val grants = TestGrants("content://docs/photos.zip")
+        val home = store.create { HomeViewModel(stub, grants, TestDocumentOpener(grants, descriptors), OrphanGrants(stub, grants), dispatcher) }
+        advanceUntilIdle()
+
+        assertTrue(home.state.value.runs.isEmpty())
+        assertEquals(Message.Text(R.string.home_closed_before_start, listOf("photos.zip")), home.state.value.message)
+        assertTrue(grants.held.isEmpty())
+    }
+
+    @Test
+    fun aReadErrorKeepsAnInPlaceRunAndOnlyALastingOneOffersToForget() = runTest(dispatcher) {
+        val run = UnfinishedRun(RunId("r"), "photos.zip", "content://docs/photos.zip", "$PARENT/photos", 1, 2, inPlace = true)
+        var kind = ErrorKind.Io
+        val stub = object : Engine by engine {
+            override fun listRuns() = listOf(run)
+
+            override fun open(fd: Int, documentUri: String, displayName: String, onPrimaryStorage: Boolean): EngineResult<OpenedArchive> =
+                EngineResult.Err(EngineError(kind, "reading the archive: busy"))
+        }
+        val grants = TestGrants("content://docs/photos.zip")
+        val home = store.create { HomeViewModel(stub, grants, TestDocumentOpener(grants, descriptors), OrphanGrants(stub, grants), dispatcher) }
+        advanceUntilIdle()
+
+        home.restore(run)
+        advanceUntilIdle()
+        assertNull(home.state.value.forgetting)
+        assertEquals(listOf(run), home.state.value.runs)
+        assertEquals(
+            Message.Failed(EngineError(ErrorKind.Io, "reading the archive: busy"), then = R.string.home_try_again_kept),
+            home.state.value.message,
+        )
+        assertEquals(setOf("content://docs/photos.zip"), grants.held)
+
+        kind = ErrorKind.NotInPlace
+        home.restore(run)
+        advanceUntilIdle()
+        assertEquals(run, home.state.value.forgetting)
     }
 }

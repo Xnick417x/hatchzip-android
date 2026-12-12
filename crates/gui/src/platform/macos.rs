@@ -20,6 +20,40 @@ use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandl
 
 use crate::drag::{Drag, Source};
 
+/// The preview directory belongs to this user and the file is read-only.
+pub(crate) fn new_preview_dir() -> std::io::Result<tempfile::TempDir> {
+    use std::os::unix::fs::PermissionsExt;
+
+    tempfile::Builder::new()
+        .prefix(crate::open_entry::PREVIEW_PREFIX)
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
+}
+
+pub(crate) fn mark_preview_readonly(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o400))
+}
+
+pub(crate) fn remove_preview_file(path: &Path) {
+    let _ = std::fs::remove_file(path);
+}
+
+pub(crate) fn open_preview(path: &Path) -> anyhow::Result<()> {
+    use anyhow::Context;
+
+    open::that_detached(path).context("opening the preview in its default app")
+}
+
+pub(crate) fn copy_download_mark(_archive: &Path, _entry: &Path) -> anyhow::Result<()> {
+    Ok(())
+}
+
+/// Characters an entry name can't hold here. Only `/` and NUL are special,
+/// and the path is already split on `/`, so `notes: 2024.txt` is a plain name.
+pub(crate) const NAME_REFUSED_CHARS: &[char] = &[];
+
 /// The settings switch, named after this system's file manager.
 pub const SHELL_MENU_NAME: super::ShellMenuName = super::ShellMenuName::Finder;
 
@@ -27,6 +61,13 @@ pub const SHELL_MENU_NAME: super::ShellMenuName = super::ShellMenuName::Finder;
 pub fn shell_menu() -> bool {
     true
 }
+
+/// Nothing registers the Quick Actions again when the app is updated, so
+/// the app adds the ones a newer version has when it starts.
+pub const REPAIRS_SHELL_MENU: bool = true;
+
+/// Whether stderr reaches the user, or at least a terminal or log.
+pub const HAS_CONSOLE: bool = true;
 
 /// The menu bar is the system's, at the top of the screen.
 pub const IN_WINDOW_MENU: bool = false;

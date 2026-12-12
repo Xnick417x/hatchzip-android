@@ -22,6 +22,8 @@ class FakeEngine(
      * Null keeps them in memory only.
      */
     private val records: File? = null,
+    /** Archives that are encrypted, by name, with the password that opens each. */
+    private val passwords: Map<String, String> = emptyMap(),
 ) : Engine {
     /** What the fake needs from a descriptor; the app passes Android's, tests a map. */
     interface Descriptors {
@@ -57,7 +59,12 @@ class FakeEngine(
         load()
     }
 
-    override fun open(fd: Int, documentUri: String, displayName: String): EngineResult<OpenedArchive> {
+    override fun open(
+        fd: Int,
+        documentUri: String,
+        displayName: String,
+        onPrimaryStorage: Boolean,
+    ): EngineResult<OpenedArchive> {
         val size = descriptors.size(fd)
         if (size < 0) {
             descriptors.close(fd)
@@ -70,8 +77,9 @@ class FakeEngine(
         }
     }
 
-    override fun plan(archive: ArchiveHandle, outputDir: String): EngineResult<SpacePlan> {
+    override fun plan(archive: ArchiveHandle, outputDir: String, password: String?): EngineResult<SpacePlan> {
         val a = synchronized(lock) { archives[archive.id] } ?: return unknownArchive()
+        passwordRefusal(a, password)?.let { return it }
         val done = synchronized(lock) { runFor(a.uri)?.let(::doneOf) } ?: 0L
         val remaining = a.size - done
         return EngineResult.Ok(
@@ -84,8 +92,9 @@ class FakeEngine(
         )
     }
 
-    override fun start(archive: ArchiveHandle, outputDir: String): EngineResult<RunId> = synchronized(lock) {
+    override fun start(archive: ArchiveHandle, outputDir: String, password: String?): EngineResult<RunId> = synchronized(lock) {
         val a = archives[archive.id] ?: return unknownArchive()
+        passwordRefusal(a, password)?.let { return it }
         val run = runFor(a.uri) ?: Run(RunId("run-${nextRun++}"), a.uri, a.name, outputDirFor(a, outputDir), a.size)
             .also { runs[it.id.id] = it }
         if (run.state == RunState.Running) return err(ErrorKind.Internal, "This run is already going")
@@ -94,6 +103,15 @@ class FakeEngine(
         run.startedAt = clock()
         save()
         EngineResult.Ok(run.id)
+    }
+
+    private fun passwordRefusal(a: Archive, password: String?): EngineResult.Err? {
+        val expected = passwords[a.name] ?: return null
+        return when (password) {
+            null -> err(ErrorKind.PasswordNeeded, "this archive is password protected")
+            expected -> null
+            else -> err(ErrorKind.WrongPassword, "incorrect password")
+        }
     }
 
     override fun progress(run: RunId): Progress = synchronized(lock) {
@@ -141,9 +159,17 @@ class FakeEngine(
             .map { UnfinishedRun(it.id, it.name, it.uri, it.outputDir, doneOf(it), it.total) }
     }
 
-    override fun restore(run: RunId): EngineResult<Unit> = synchronized(lock) {
+    override fun restore(run: RunId): EngineResult<Restored> = synchronized(lock) {
         val r = runs[run.id] ?: return err(ErrorKind.Internal, "No run ${run.id}")
         if (r.state == RunState.Running) return err(ErrorKind.Internal, "Pause the run before restoring it")
+        runs.remove(run.id)
+        save()
+        EngineResult.Ok(Restored.Rebuilt)
+    }
+
+    override fun forget(run: RunId): EngineResult<Unit> = synchronized(lock) {
+        val r = runs[run.id] ?: return err(ErrorKind.Internal, "No run ${run.id}")
+        if (r.state == RunState.Running) return err(ErrorKind.Internal, "Pause the run before forgetting it")
         runs.remove(run.id)
         save()
         EngineResult.Ok(Unit)
