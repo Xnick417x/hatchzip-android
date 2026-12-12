@@ -78,7 +78,6 @@
     <string name="archive_plan_error">స్థలాన్ని తనిఖీ చేయడం సాధ్యం కాలేదు</string>
     <string name="archive_plan_error_body">%1$s ఏదైనా మారే ముందు స్థలాన్ని మళ్లీ తనిఖీ చేస్తారు.</string>
     <string name="archive_plan_retry">మళ్లీ తనిఖీ చేయండి</string>
-    <string name="archive_plan_numbers">%1$s ఖాళీ కావాలి. ఇప్పుడు %2$s ఖాళీగా ఉంది, పూర్తయ్యాక %3$s ఖాళీగా ఉంటుంది.</string>
     <string name="archive_plan_keep_free">ఎల్లప్పుడూ కనీసం %1$s ఖాళీగా ఉంచబడుతుంది.</string>
     <string name="archive_note_other_volume">గమ్యం మరో స్టోరేజ్ వాల్యూమ్‌లో ఉంది, కాబట్టి ఆర్కైవ్ తిరిగి ఇచ్చే స్థలాన్ని దాని ఫైళ్లకు వాడలేము.</string>
     <string name="archive_note_solid">ఈ ఆర్కైవ్‌లోని కొంత భాగం ఒకే సాలిడ్ బ్లాక్, అది పూర్తిగా బయటికి వచ్చాకే దాని స్థలం ఖాళీ అవుతుంది.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">%1$sతో కంప్రెస్ చేయబడింది. దీన్ని డీకంప్రెస్ చేస్తే ఈ ఫైల్ వస్తుంది:</string>
     <string name="archive_layer_tar">TAR ఆర్కైవ్ · దీని ఫైళ్లను చూడటానికి నొక్కండి</string>
     <string name="archive_layer_file">డీకంప్రెస్ చేసిన తర్వాత దీనిలో ఉన్న ఫైల్</string>
+    <string name="archive_space_free_now">ఇప్పుడు ఖాళీ</string>
+    <string name="archive_space_in_place">అదే చోట</string>
+    <string name="archive_space_if_kept">ఉంచితే</string>
+    <string name="archive_plan_free_after">పూర్తయ్యాక %1$s ఖాళీ.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">పేరును ఇక్కడ రాయవచ్చు</item>
+        <item quantity="other">మొత్తం %d పేర్లను ఇక్కడ రాయవచ్చు</item>
+    </plurals>
 </resources>

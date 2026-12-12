@@ -78,7 +78,6 @@
     <string name="archive_plan_error">Der Platz konnte nicht geprüft werden</string>
     <string name="archive_plan_error_body">%1$s Der Platz wird erneut geprüft, bevor etwas geändert wird.</string>
     <string name="archive_plan_retry">Erneut prüfen</string>
-    <string name="archive_plan_numbers">Benötigt %1$s frei. Jetzt %2$s frei, am Ende %3$s frei.</string>
     <string name="archive_plan_keep_free">Lässt immer mindestens %1$s frei.</string>
     <string name="archive_note_other_volume">Das Ziel liegt auf einem anderen Speichermedium, daher kann der vom Archiv freigegebene Platz nicht für dessen Dateien wiederverwendet werden.</string>
     <string name="archive_note_solid">Ein Teil dieses Archivs ist ein Solid-Block, der erst freigegeben werden kann, wenn alles entpackt ist.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">Komprimiert mit %1$s. Beim Dekomprimieren erhältst du diese Datei:</string>
     <string name="archive_layer_tar">TAR-Archiv · tippen, um die Dateien anzuzeigen</string>
     <string name="archive_layer_file">Die in dieser Datei enthaltene Datei, nach dem Dekomprimieren</string>
+    <string name="archive_space_free_now">Jetzt frei</string>
+    <string name="archive_space_in_place">An Ort und Stelle</string>
+    <string name="archive_space_if_kept">Wenn behalten</string>
+    <string name="archive_plan_free_after">Am Ende %1$s frei.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Der Name kann hier geschrieben werden</item>
+        <item quantity="other">Alle %d Namen können hier geschrieben werden</item>
+    </plurals>
 </resources>

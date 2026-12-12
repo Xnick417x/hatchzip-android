@@ -86,7 +86,6 @@
     <string name="archive_plan_error">Не удалось проверить место</string>
     <string name="archive_plan_error_body">%1$s Место будет проверено ещё раз перед любыми изменениями.</string>
     <string name="archive_plan_retry">Проверить снова</string>
-    <string name="archive_plan_numbers">Нужно свободных: %1$s. Свободно сейчас: %2$s, после завершения: %3$s.</string>
     <string name="archive_plan_keep_free">Всегда остаётся свободным не менее %1$s.</string>
     <string name="archive_note_other_volume">Папка назначения находится на другом накопителе, поэтому место, освобождаемое архивом, нельзя использовать для его файлов.</string>
     <string name="archive_note_solid">Часть этого архива представляет собой один непрерывный блок, место из которого освобождается только после извлечения всего блока.</string>
@@ -164,4 +163,14 @@
     <string name="archive_layer_inside">Сжато с помощью %1$s. После распаковки получится этот файл:</string>
     <string name="archive_layer_tar">Архив TAR · нажмите, чтобы увидеть его файлы</string>
     <string name="archive_layer_file">Файл, который содержится в этом, после распаковки</string>
+    <string name="archive_space_free_now">Свободно сейчас</string>
+    <string name="archive_space_in_place">На месте</string>
+    <string name="archive_space_if_kept">Если сохранить</string>
+    <string name="archive_plan_free_after">После завершения свободно %1$s.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Имя можно записать сюда</item>
+        <item quantity="few">Все имена (%d) можно записать сюда</item>
+        <item quantity="many">Все имена (%d) можно записать сюда</item>
+        <item quantity="other">Все имена (%d) можно записать сюда</item>
+    </plurals>
 </resources>

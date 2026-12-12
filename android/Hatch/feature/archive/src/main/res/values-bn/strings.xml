@@ -78,7 +78,6 @@
     <string name="archive_plan_error">জায়গা পরীক্ষা করা যায়নি</string>
     <string name="archive_plan_error_body">%1$s কিছু বদলানোর আগে জায়গা আবার পরীক্ষা করা হবে।</string>
     <string name="archive_plan_retry">আবার পরীক্ষা করুন</string>
-    <string name="archive_plan_numbers">%1$s খালি জায়গা দরকার। এখন %2$s খালি, শেষ হলে %3$s খালি থাকবে।</string>
     <string name="archive_plan_keep_free">সবসময় অন্তত %1$s খালি রাখা হয়।</string>
     <string name="archive_note_other_volume">গন্তব্য অন্য একটি স্টোরেজ ভলিউমে, তাই আর্কাইভ থেকে ফিরে পাওয়া জায়গা এর ফাইলগুলির জন্য ব্যবহার করা যাবে না।</string>
     <string name="archive_note_solid">এই আর্কাইভের একটি অংশ একটি সলিড ব্লক, যার জায়গা পুরোটা বের হলেই কেবল খালি করা যায়।</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">%1$s দিয়ে কম্প্রেস করা। ডিকম্প্রেস করলে এই ফাইলটি পাওয়া যায়:</string>
     <string name="archive_layer_tar">TAR আর্কাইভ · এর ফাইলগুলি দেখতে ট্যাপ করুন</string>
     <string name="archive_layer_file">ডিকম্প্রেস করার পর এটির ভিতরে থাকা ফাইল</string>
+    <string name="archive_space_free_now">এখন খালি</string>
+    <string name="archive_space_in_place">একই জায়গায়</string>
+    <string name="archive_space_if_kept">রাখলে</string>
+    <string name="archive_plan_free_after">শেষে %1$s খালি থাকবে।</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">নামটি এখানে লেখা যাবে</item>
+        <item quantity="other">সব %dটি নাম এখানে লেখা যাবে</item>
+    </plurals>
 </resources>

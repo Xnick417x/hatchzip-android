@@ -40,10 +40,16 @@ abstract class WalkBase {
     // Extract, Extract here, then the panel's own Extract once it is shown and ready.
     protected fun extractHere() {
         tap("Extract")
+        // The destination row opens a menu; its Extract here is the lower one.
         tap("Extract here")
+        Thread.sleep(1_000)
+        if (device.hasObject(By.text("Extract to…"))) {
+            runCatching { device.findObjects(By.text("Extract here")).maxBy { it.visibleBounds.bottom }.click() }
+            Thread.sleep(1_000)
+        }
         val until = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < until) {
-            runCatching { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f) }
+            runCatching { panel()?.scroll(Direction.DOWN, 1f) }
             val button = device.findObjects(By.text("Extract")).maxByOrNull { it.visibleBounds.bottom }
             // The screen can redraw between finding the button and tapping it.
             val tapped = runCatching { button != null && button.isEnabled && button.visibleBounds.height() > 0 && button.click() == Unit }
@@ -81,9 +87,12 @@ abstract class WalkBase {
     // Scrolls the panel down when the text is below the visible area.
     protected fun scrollTo(text: String): UiObject2? {
         device.wait(Until.findObject(By.text(text)), 5_000)?.let { return it }
-        val list = device.findObject(By.scrollable(true)) ?: return null
+        val list = panel() ?: device.findObject(By.scrollable(true)) ?: return null
         return list.scrollUntil(Direction.DOWN, Until.findObject(By.text(text)))
     }
+
+    // The Extract sheet's own scrolling column, not the archive's list behind it.
+    private fun panel(): UiObject2? = device.findObject(By.scrollable(true).hasDescendant(By.text("Keep the archive")))
 
     protected fun screenTexts(): String {
         val dump = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()

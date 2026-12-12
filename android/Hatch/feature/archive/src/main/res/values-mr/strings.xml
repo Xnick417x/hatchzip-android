@@ -78,7 +78,6 @@
     <string name="archive_plan_error">जागा तपासता आली नाही</string>
     <string name="archive_plan_error_body">%1$s काहीही बदलण्यापूर्वी जागा पुन्हा तपासली जाईल.</string>
     <string name="archive_plan_retry">पुन्हा तपासा</string>
-    <string name="archive_plan_numbers">%1$s मोकळी जागा हवी. आता %2$s मोकळी आहे, पूर्ण झाल्यावर %3$s मोकळी असेल.</string>
     <string name="archive_plan_keep_free">नेहमी किमान %1$s मोकळी ठेवली जाते.</string>
     <string name="archive_note_other_volume">गंतव्य दुसऱ्या स्टोरेज व्हॉल्यूमवर आहे, त्यामुळे आर्काइव्हने परत दिलेली जागा त्याच्या फाइल्ससाठी वापरता येत नाही.</string>
     <string name="archive_note_solid">या आर्काइव्हचा काही भाग एक सॉलिड ब्लॉक आहे, ज्याची जागा तो पूर्ण बाहेर आल्यावरच मोकळी होऊ शकते.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">%1$s ने कॉम्प्रेस केलेले. डिकॉम्प्रेस केल्यावर ही फाइल मिळते:</string>
     <string name="archive_layer_tar">TAR आर्काइव्ह · त्यातील फाइल्स पाहण्यासाठी टॅप करा</string>
     <string name="archive_layer_file">डिकॉम्प्रेस केल्यावर यामध्ये असलेली फाइल</string>
+    <string name="archive_space_free_now">आता मोकळी</string>
+    <string name="archive_space_in_place">त्याच जागी</string>
+    <string name="archive_space_if_kept">ठेवल्यास</string>
+    <string name="archive_plan_free_after">पूर्ण झाल्यावर %1$s मोकळी.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">नाव इथे लिहिता येईल</item>
+        <item quantity="other">सर्व %d नावे इथे लिहिता येतील</item>
+    </plurals>
 </resources>

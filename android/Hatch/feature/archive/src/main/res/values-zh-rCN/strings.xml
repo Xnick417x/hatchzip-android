@@ -74,7 +74,6 @@
     <string name="archive_plan_error">无法检查空间</string>
     <string name="archive_plan_error_body">%1$s 在进行任何更改之前会再次检查空间。</string>
     <string name="archive_plan_retry">重新检查</string>
-    <string name="archive_plan_numbers">需要 %1$s 可用空间。当前可用 %2$s，完成后可用 %3$s。</string>
     <string name="archive_plan_keep_free">始终至少保留 %1$s 可用空间。</string>
     <string name="archive_note_other_volume">目标位于另一个存储卷上，因此压缩包释放出的空间无法用于存放其文件。</string>
     <string name="archive_note_solid">此压缩包的一部分是一个固实块，只有在其全部解出后才能释放空间。</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">已使用 %1$s 压缩。解压后会得到此文件：</string>
     <string name="archive_layer_tar">TAR 压缩包 · 点按查看其中的文件</string>
     <string name="archive_layer_file">此文件解压后所含的文件</string>
+    <string name="archive_space_free_now">当前可用</string>
+    <string name="archive_space_in_place">原地解压</string>
+    <string name="archive_space_if_kept">保留压缩包</string>
+    <string name="archive_plan_free_after">完成后可用 %1$s。</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">全部 %d 个名称均可写入此处</item>
+    </plurals>
 </resources>

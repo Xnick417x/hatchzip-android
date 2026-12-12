@@ -78,7 +78,6 @@
     <string name="archive_plan_error">جگہ چیک نہیں ہو سکی</string>
     <string name="archive_plan_error_body">%1$s کچھ بھی تبدیل ہونے سے پہلے جگہ دوبارہ چیک کی جاتی ہے۔</string>
     <string name="archive_plan_retry">دوبارہ چیک کریں</string>
-    <string name="archive_plan_numbers">%1$s خالی جگہ درکار ہے۔ ابھی %2$s خالی ہے، مکمل ہونے پر %3$s خالی ہوگی۔</string>
     <string name="archive_plan_keep_free">ہمیشہ کم از کم %1$s خالی چھوڑتا ہے۔</string>
     <string name="archive_note_other_volume">منزل کسی دوسرے اسٹوریج والیوم پر ہے، اس لیے آرکائیو سے خالی ہونے والی جگہ اس کی فائلوں کے لیے دوبارہ استعمال نہیں ہو سکتی۔</string>
     <string name="archive_note_solid">اس آرکائیو کا ایک حصہ ایک سالڈ بلاک ہے، جو پورا باہر آنے کے بعد ہی خالی کیا جا سکتا ہے۔</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">%1$s سے کمپریس کیا گیا۔ اسے ڈی کمپریس کرنے سے یہ فائل ملتی ہے:</string>
     <string name="archive_layer_tar">TAR آرکائیو · اس کی فائلیں دیکھنے کے لیے ٹیپ کریں</string>
     <string name="archive_layer_file">وہ فائل جو یہ رکھتی ہے، ڈی کمپریس ہونے کے بعد</string>
+    <string name="archive_space_free_now">ابھی خالی</string>
+    <string name="archive_space_in_place">اسی جگہ</string>
+    <string name="archive_space_if_kept">رکھنے پر</string>
+    <string name="archive_plan_free_after">مکمل ہونے پر %1$s خالی۔</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">نام یہاں لکھا جا سکتا ہے</item>
+        <item quantity="other">تمام %d نام یہاں لکھے جا سکتے ہیں</item>
+    </plurals>
 </resources>

@@ -89,7 +89,6 @@
     <string name="archive_plan_error">The space couldn\'t be checked</string>
     <string name="archive_plan_error_body">%1$s The space is checked again before anything changes.</string>
     <string name="archive_plan_retry">Check again</string>
-    <string name="archive_plan_numbers">Needs %1$s free. %2$s free now, %3$s free when done.</string>
     <string name="archive_plan_keep_free">Always leaves at least %1$s free.</string>
     <string name="archive_note_other_volume">The destination is on another storage volume, so the space the archive gives back can\'t be reused for its files.</string>
     <string name="archive_note_solid">Part of this archive is one solid block, which can only be freed once all of it is out.</string>
@@ -175,4 +174,12 @@
     <string name="archive_layer_inside">Compressed with %1$s. Decompressing it gives this file:</string>
     <string name="archive_layer_tar">TAR archive · tap to see its files</string>
     <string name="archive_layer_file">The file this one holds, once decompressed</string>
+    <string name="archive_space_free_now">Free now</string>
+    <string name="archive_space_in_place">In place</string>
+    <string name="archive_space_if_kept">If kept</string>
+    <string name="archive_plan_free_after">%1$s free when done.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">The name can be written here</item>
+        <item quantity="other">All %d names can be written here</item>
+    </plurals>
 </resources>

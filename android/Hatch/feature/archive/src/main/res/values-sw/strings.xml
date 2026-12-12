@@ -78,7 +78,6 @@
     <string name="archive_plan_error">Nafasi haikuweza kukaguliwa</string>
     <string name="archive_plan_error_body">%1$s Nafasi hukaguliwa tena kabla ya chochote kubadilishwa.</string>
     <string name="archive_plan_retry">Kagua tena</string>
-    <string name="archive_plan_numbers">Inahitaji %1$s bila malipo. %2$s ziko wazi sasa, %3$s zitakuwa wazi ikikamilika.</string>
     <string name="archive_plan_keep_free">Daima huacha angalau %1$s wazi.</string>
     <string name="archive_note_other_volume">Mahali pa kuelekea ni kwenye hifadhi nyingine, kwa hivyo nafasi inayorudishwa na kumbukumbu haiwezi kutumika kwa faili zake.</string>
     <string name="archive_note_solid">Sehemu ya kumbukumbu hii ni kizuizi kimoja thabiti, ambacho kinaweza kuachiliwa tu baada ya kutolewa chote.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">Imebanwa kwa %1$s. Kuipanua kunatoa faili hii:</string>
     <string name="archive_layer_tar">Kumbukumbu ya TAR · gusa ili kuona faili zake</string>
     <string name="archive_layer_file">Faili iliyomo humu, baada ya kupanuliwa</string>
+    <string name="archive_space_free_now">Wazi sasa</string>
+    <string name="archive_space_in_place">Mahali pake</string>
+    <string name="archive_space_if_kept">Ikihifadhiwa</string>
+    <string name="archive_plan_free_after">%1$s wazi baada ya kumaliza.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Jina linaweza kuandikwa hapa</item>
+        <item quantity="other">Majina yote %d yanaweza kuandikwa hapa</item>
+    </plurals>
 </resources>

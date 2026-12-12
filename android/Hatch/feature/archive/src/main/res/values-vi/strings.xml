@@ -74,7 +74,6 @@
     <string name="archive_plan_error">Không thể kiểm tra dung lượng</string>
     <string name="archive_plan_error_body">%1$s Dung lượng sẽ được kiểm tra lại trước khi có bất kỳ thay đổi nào.</string>
     <string name="archive_plan_retry">Kiểm tra lại</string>
-    <string name="archive_plan_numbers">Cần trống %1$s. Hiện trống %2$s, khi xong sẽ trống %3$s.</string>
     <string name="archive_plan_keep_free">Luôn chừa trống ít nhất %1$s.</string>
     <string name="archive_note_other_volume">Đích đến nằm trên một ổ lưu trữ khác, nên dung lượng mà tập tin lưu trữ nhả ra không thể dùng lại cho các tệp của nó.</string>
     <string name="archive_note_solid">Một phần của tập tin lưu trữ này là một khối liền (solid), chỉ có thể giải phóng khi toàn bộ khối đã được lấy ra.</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">Được nén bằng %1$s. Giải nén sẽ cho ra tệp này:</string>
     <string name="archive_layer_tar">Tập tin lưu trữ TAR · nhấn để xem các tệp của nó</string>
     <string name="archive_layer_file">Tệp mà tệp này chứa, sau khi giải nén</string>
+    <string name="archive_space_free_now">Trống hiện tại</string>
+    <string name="archive_space_in_place">Tại chỗ</string>
+    <string name="archive_space_if_kept">Nếu giữ lại</string>
+    <string name="archive_plan_free_after">Còn trống %1$s khi xong.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">Có thể ghi cả %d tên vào đây</item>
+    </plurals>
 </resources>

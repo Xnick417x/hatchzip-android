@@ -74,7 +74,6 @@
     <string name="archive_plan_error">空き容量を確認できませんでした</string>
     <string name="archive_plan_error_body">%1$s 変更を行う前に、空き容量が再度確認されます。</string>
     <string name="archive_plan_retry">再確認</string>
-    <string name="archive_plan_numbers">%1$s の空きが必要です。現在 %2$s、完了時は %3$s の空きになります。</string>
     <string name="archive_plan_keep_free">常に %1$s 以上の空きを確保します。</string>
     <string name="archive_note_other_volume">展開先は別のストレージ ボリュームにあるため、アーカイブから解放された容量をそのファイルに再利用できません。</string>
     <string name="archive_note_solid">このアーカイブの一部は単一のソリッド ブロックで、すべてを取り出した後でなければ容量を解放できません。</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">%1$s で圧縮されています。展開すると次のファイルになります:</string>
     <string name="archive_layer_tar">TAR アーカイブ · タップして中のファイルを表示</string>
     <string name="archive_layer_file">このファイルを展開した後に得られるファイル</string>
+    <string name="archive_space_free_now">現在の空き</string>
+    <string name="archive_space_in_place">その場で</string>
+    <string name="archive_space_if_kept">残す場合</string>
+    <string name="archive_plan_free_after">完了後の空き %1$s。</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">%d 個の名前すべてをここに書き込めます</item>
+    </plurals>
 </resources>

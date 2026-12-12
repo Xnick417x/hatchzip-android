@@ -74,7 +74,6 @@
     <string name="archive_plan_error">無法檢查空間</string>
     <string name="archive_plan_error_body">%1$s 在進行任何變更之前會再次檢查空間。</string>
     <string name="archive_plan_retry">重新檢查</string>
-    <string name="archive_plan_numbers">需要 %1$s 可用空間。目前可用 %2$s，完成後可用 %3$s。</string>
     <string name="archive_plan_keep_free">一律至少保留 %1$s 可用空間。</string>
     <string name="archive_note_other_volume">目的地位於另一個儲存空間磁碟區，因此壓縮檔釋出的空間無法用來存放其檔案。</string>
     <string name="archive_note_solid">這個壓縮檔的一部分是單一緊密區塊，必須等到全部解出後才能釋出空間。</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">已使用 %1$s 壓縮。解壓縮後會得到這個檔案：</string>
     <string name="archive_layer_tar">TAR 壓縮檔 · 輕觸即可查看其中的檔案</string>
     <string name="archive_layer_file">這個檔案解壓縮後所含的檔案</string>
+    <string name="archive_space_free_now">目前可用</string>
+    <string name="archive_space_in_place">原地解壓</string>
+    <string name="archive_space_if_kept">保留壓縮檔</string>
+    <string name="archive_plan_free_after">完成後可用 %1$s。</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">全部 %d 個名稱都可寫入此處</item>
+    </plurals>
 </resources>

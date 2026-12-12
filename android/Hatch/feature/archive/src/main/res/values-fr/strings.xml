@@ -82,7 +82,6 @@
     <string name="archive_plan_error">Impossible de vérifier l\'espace</string>
     <string name="archive_plan_error_body">%1$s L\'espace est revérifié avant toute modification.</string>
     <string name="archive_plan_retry">Vérifier à nouveau</string>
-    <string name="archive_plan_numbers">Nécessite %1$s libres. %2$s libres actuellement, %3$s libres à la fin.</string>
     <string name="archive_plan_keep_free">Laisse toujours au moins %1$s libres.</string>
     <string name="archive_note_other_volume">La destination se trouve sur un autre volume de stockage ; l\'espace libéré par l\'archive ne peut donc pas être réutilisé pour ses fichiers.</string>
     <string name="archive_note_solid">Une partie de cette archive est un bloc solide, qui ne peut être libéré qu\'une fois tout extrait.</string>
@@ -159,4 +158,13 @@
     <string name="archive_layer_inside">Compressé avec %1$s. Sa décompression donne ce fichier :</string>
     <string name="archive_layer_tar">Archive TAR · appuyez pour voir ses fichiers</string>
     <string name="archive_layer_file">Le fichier contenu dans celui-ci, une fois décompressé</string>
+    <string name="archive_space_free_now">Libre maintenant</string>
+    <string name="archive_space_in_place">Sur place</string>
+    <string name="archive_space_if_kept">Si conservée</string>
+    <string name="archive_plan_free_after">%1$s libres à la fin.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Le nom peut être écrit ici</item>
+        <item quantity="many">Les %d noms peuvent être écrits ici</item>
+        <item quantity="other">Les %d noms peuvent être écrits ici</item>
+    </plurals>
 </resources>

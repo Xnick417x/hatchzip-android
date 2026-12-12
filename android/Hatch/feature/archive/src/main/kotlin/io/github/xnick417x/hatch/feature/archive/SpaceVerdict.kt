@@ -32,6 +32,8 @@ data class SpaceVerdict(
     val free: Long,
     val freeAfter: Long,
     val keepFree: Long,
+    val inPlaceNeeds: Long,
+    val normalNeeds: Long,
     val notes: List<SpaceNote>,
     val offer: ModeOffer?,
 )
@@ -63,6 +65,8 @@ fun spaceVerdict(plan: SpacePlan, inPlaceAllowed: Boolean = true): SpaceVerdict 
         free = plan.free,
         freeAfter = plan.freeAfter,
         keepFree = plan.keepFree,
+        inPlaceNeeds = plan.inPlaceNeeds,
+        normalNeeds = plan.normalNeeds,
         notes = notes,
         offer = offer,
     )

@@ -74,7 +74,6 @@
     <string name="archive_plan_error">ไม่สามารถตรวจสอบพื้นที่ได้</string>
     <string name="archive_plan_error_body">%1$s จะตรวจสอบพื้นที่อีกครั้งก่อนมีการเปลี่ยนแปลงใดๆ</string>
     <string name="archive_plan_retry">ตรวจสอบอีกครั้ง</string>
-    <string name="archive_plan_numbers">ต้องมีพื้นที่ว่าง %1$s ตอนนี้ว่าง %2$s เมื่อเสร็จจะว่าง %3$s</string>
     <string name="archive_plan_keep_free">เหลือพื้นที่ว่างอย่างน้อย %1$s เสมอ</string>
     <string name="archive_note_other_volume">ปลายทางอยู่ในพื้นที่เก็บข้อมูลอื่น พื้นที่ที่ไฟล์บีบอัดคืนมาจึงนำไปใช้กับไฟล์ของมันไม่ได้</string>
     <string name="archive_note_solid">บางส่วนของไฟล์บีบอัดนี้เป็นบล็อกแบบ solid ซึ่งจะคืนพื้นที่ได้เมื่อแตกไฟล์ออกมาทั้งหมดแล้วเท่านั้น</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">บีบอัดด้วย %1$s เมื่อคลายการบีบอัดจะได้ไฟล์นี้:</string>
     <string name="archive_layer_tar">ไฟล์บีบอัด TAR · แตะเพื่อดูไฟล์ในนั้น</string>
     <string name="archive_layer_file">ไฟล์ที่อยู่ข้างใน เมื่อคลายการบีบอัดแล้ว</string>
+    <string name="archive_space_free_now">ว่างตอนนี้</string>
+    <string name="archive_space_in_place">ในที่เดิม</string>
+    <string name="archive_space_if_kept">ถ้าเก็บไว้</string>
+    <string name="archive_plan_free_after">ว่าง %1$s เมื่อเสร็จ</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">เขียนชื่อทั้ง %d ชื่อที่นี่ได้</item>
+    </plurals>
 </resources>

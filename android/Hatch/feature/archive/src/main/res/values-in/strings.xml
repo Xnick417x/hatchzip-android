@@ -74,7 +74,6 @@
     <string name="archive_plan_error">Ruang tidak dapat diperiksa</string>
     <string name="archive_plan_error_body">%1$s Ruang diperiksa lagi sebelum ada yang diubah.</string>
     <string name="archive_plan_retry">Periksa lagi</string>
-    <string name="archive_plan_numbers">Memerlukan %1$s kosong. Sekarang %2$s kosong, setelah selesai %3$s kosong.</string>
     <string name="archive_plan_keep_free">Selalu menyisakan minimal %1$s kosong.</string>
     <string name="archive_note_other_volume">Tujuan berada di volume penyimpanan lain, sehingga ruang yang dikembalikan arsip tidak dapat dipakai untuk file-nya.</string>
     <string name="archive_note_solid">Sebagian arsip ini berupa satu blok solid, yang hanya dapat dibebaskan setelah seluruhnya dikeluarkan.</string>
@@ -149,4 +148,11 @@
     <string name="archive_layer_inside">Dikompresi dengan %1$s. Mendekompresinya menghasilkan file ini:</string>
     <string name="archive_layer_tar">Arsip TAR · ketuk untuk melihat file-nya</string>
     <string name="archive_layer_file">File yang dimuat file ini, setelah didekompresi</string>
+    <string name="archive_space_free_now">Kosong sekarang</string>
+    <string name="archive_space_in_place">Di tempat</string>
+    <string name="archive_space_if_kept">Jika disimpan</string>
+    <string name="archive_plan_free_after">%1$s kosong setelah selesai.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="other">Semua %d nama dapat ditulis di sini</item>
+    </plurals>
 </resources>

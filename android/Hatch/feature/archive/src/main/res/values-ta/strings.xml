@@ -78,7 +78,6 @@
     <string name="archive_plan_error">இடத்தைச் சரிபார்க்க முடியவில்லை</string>
     <string name="archive_plan_error_body">%1$s எதையும் மாற்றும் முன் இடம் மீண்டும் சரிபார்க்கப்படும்.</string>
     <string name="archive_plan_retry">மீண்டும் சரிபார்</string>
-    <string name="archive_plan_numbers">%1$s காலி இடம் தேவை. இப்போது %2$s காலி, முடிந்ததும் %3$s காலி.</string>
     <string name="archive_plan_keep_free">எப்போதும் குறைந்தது %1$s காலியாக விடப்படும்.</string>
     <string name="archive_note_other_volume">சேருமிடம் வேறொரு சேமிப்பக வட்டில் உள்ளதால், காப்பகம் விடுவிக்கும் இடத்தை அதன் கோப்புகளுக்கு மீண்டும் பயன்படுத்த முடியாது.</string>
     <string name="archive_note_solid">இந்தக் காப்பகத்தின் ஒரு பகுதி ஒரே திண்மத் தொகுதியாக உள்ளது, அது முழுவதும் வெளியே வந்த பிறகே விடுவிக்க முடியும்.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">சுருக்கப்பட்ட முறை: %1$s. இதை விரிக்கும்போது கிடைக்கும் கோப்பு:</string>
     <string name="archive_layer_tar">TAR காப்பகம் · அதன் கோப்புகளைக் காணத் தட்டவும்</string>
     <string name="archive_layer_file">இது கொண்டிருக்கும் கோப்பு, விரிக்கப்பட்ட பிறகு</string>
+    <string name="archive_space_free_now">இப்போது காலி</string>
+    <string name="archive_space_in_place">அதே இடத்தில்</string>
+    <string name="archive_space_if_kept">வைத்திருந்தால்</string>
+    <string name="archive_plan_free_after">முடிந்ததும் %1$s காலி.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">பெயரை இங்கே எழுதலாம்</item>
+        <item quantity="other">அனைத்து %d பெயர்களையும் இங்கே எழுதலாம்</item>
+    </plurals>
 </resources>

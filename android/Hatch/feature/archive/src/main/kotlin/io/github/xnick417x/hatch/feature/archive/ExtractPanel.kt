@@ -1,18 +1,20 @@
 package io.github.xnick417x.hatch.feature.archive
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
@@ -24,19 +26,31 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,11 +64,11 @@ import io.github.xnick417x.hatch.ui.components.rememberFormats
 
 // Where to, how and whether it fits, or how to continue.
 @Composable
-fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifier = Modifier) {
+fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifier = Modifier, showHeader: Boolean = true) {
     val info = state.info ?: return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (info.state) {
-            ArchiveState.FRESH -> FreshPanel(state, info, actions)
+            ArchiveState.FRESH -> FreshPanel(state, info, actions, showHeader)
             ArchiveState.RESUME -> ResumePanel(state, info, actions)
             ArchiveState.ORPHAN -> OrphanPanel(state, actions)
         }
@@ -62,42 +76,16 @@ fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifie
 }
 
 @Composable
-private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, actions: PanelActions) {
+private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, actions: PanelActions, showHeader: Boolean) {
     val opts = state.options ?: return
     val a = actions.actions
-    PanelTitle(stringResource(R.string.archive_extract_to))
-    Column(Modifier.selectableGroup()) {
-        if (opts.hereAvailable) {
-            ChoiceRow(
-                title = stringResource(R.string.archive_dest_here),
-                detail = stringResource(R.string.archive_dest_here_loose, pretty(opts.hereOutput)),
-                selected = opts.destination == Destination.HERE,
-                onClick = { a.setDestination(Destination.HERE) },
-            )
+    if (showHeader) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large) {
+            ArchiveHeader(info, compact = true, modifier = Modifier.padding(12.dp))
         }
-        ChoiceRow(
-            title = stringResource(R.string.archive_dest_new, opts.newFolder.substringAfterLast('/')),
-            detail = pretty(opts.newFolder),
-            selected = opts.destination == Destination.NEW_FOLDER,
-            onClick = { a.setDestination(Destination.NEW_FOLDER) },
-        )
-        val custom = opts.customFolder
-        ChoiceRow(
-            title = stringResource(R.string.archive_dest_choose),
-            detail = custom?.let { pretty(it) } ?: stringResource(R.string.archive_dest_choose_hint),
-            selected = opts.destination == Destination.CUSTOM,
-            onClick = { if (custom == null) actions.pickFolder() else a.setDestination(Destination.CUSTOM) },
-            trailing = if (custom != null) {
-                {
-                    TextButton(onClick = actions.pickFolder) {
-                        Text(stringResource(R.string.archive_dest_change))
-                    }
-                }
-            } else {
-                null
-            },
-        )
     }
+    PanelTitle(stringResource(R.string.archive_extract_to))
+    DestinationMenu(opts, onChoose = a.setDestination, onPick = actions.pickFolder)
 
     // Switches right under destinations, so it fits a phone.
     Column {
@@ -126,6 +114,8 @@ private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, act
     }
 
     VerdictCard(state.plan, state.verdict, onRetry = a.retryPlan, onOffer = a.acceptOffer)
+    // The engine refuses unwritable names when it opens the archive, so these passed.
+    if (info.fileCount > 0) NamesLine(info.fileCount)
     if (!state.hasAccess) AllFilesAccessCard()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,14 +193,22 @@ private fun VerdictCard(
     onOffer: (ModeOffer) -> Unit,
 ) {
     val formats = rememberFormats()
+    // While checking, the last numbers stay up, so the sheet doesn't jump in size.
+    var last by remember { mutableStateOf<SpaceVerdict?>(null) }
+    if (verdict != null && !plan.loading) last = verdict
+    val shown = if (plan.loading) last else verdict
     when {
-        plan.loading -> StatusCard(
+        plan.loading && shown == null -> StatusCard(
             icon = null,
             title = stringResource(R.string.archive_plan_checking),
             container = MaterialTheme.colorScheme.surfaceContainerHigh,
             content = MaterialTheme.colorScheme.onSurface,
             progress = true,
-        )
+        ) {
+            SpaceDetails(null)
+            // Holds the room the keep-free line takes once the numbers are in.
+            Text("")
+        }
         plan.error != null -> StatusCard(
             icon = Icons.Outlined.WarningAmber,
             title = stringResource(R.string.archive_plan_error),
@@ -220,23 +218,23 @@ private fun VerdictCard(
             Text(stringResource(R.string.archive_plan_error_body, plan.error).trim())
             TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.archive_plan_retry)) }
         }
-        verdict != null -> StatusCard(
-            icon = if (verdict.fits) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
-            title = stringResource(if (verdict.fits) R.string.archive_plan_fits else R.string.archive_plan_no_fit),
-            container = if (verdict.fits) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
-            content = if (verdict.fits) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+        shown != null -> StatusCard(
+            icon = if (shown.fits) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
+            title = stringResource(
+                when {
+                    plan.loading -> R.string.archive_plan_checking
+                    shown.fits -> R.string.archive_plan_fits
+                    else -> R.string.archive_plan_no_fit
+                },
+            ),
+            container = if (shown.fits) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+            content = if (shown.fits) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
+            progress = plan.loading,
         ) {
-            Text(
-                stringResource(
-                    R.string.archive_plan_numbers,
-                    formats.size(verdict.needed),
-                    formats.size(verdict.free),
-                    formats.size(verdict.freeAfter),
-                ),
-            )
-            if (verdict.keepFree > 0) Text(stringResource(R.string.archive_plan_keep_free, formats.size(verdict.keepFree)))
-            verdict.notes.forEach { note -> NoteText(note, verdict.fits) }
-            verdict.offer?.let { offer ->
+            SpaceDetails(shown)
+            if (shown.keepFree > 0) Text(stringResource(R.string.archive_plan_keep_free, formats.size(shown.keepFree)))
+            shown.notes.forEach { note -> NoteText(note, shown.fits) }
+            shown.offer?.takeIf { !plan.loading }?.let { offer ->
                 OutlinedButton(onClick = { onOffer(offer) }, modifier = Modifier.align(Alignment.End)) {
                     Text(
                         stringResource(
@@ -250,6 +248,31 @@ private fun VerdictCard(
             }
         }
     }
+}
+
+// Bar, the three figures and free when done; dashes until the first check ends.
+@Composable
+private fun SpaceDetails(verdict: SpaceVerdict?) {
+    val formats = rememberFormats()
+    val dash = "–"
+    if (verdict != null) SpaceBar(verdict) else SpaceBarEmpty()
+    Row(Modifier.fillMaxWidth()) {
+        SpaceFigure(stringResource(R.string.archive_space_free_now), verdict?.let { formats.size(it.free) } ?: dash, Modifier.weight(1f))
+        SpaceFigure(stringResource(R.string.archive_space_in_place), verdict?.let { formats.size(it.inPlaceNeeds) } ?: dash, Modifier.weight(1f))
+        SpaceFigure(stringResource(R.string.archive_space_if_kept), verdict?.let { formats.size(it.normalNeeds) } ?: dash, Modifier.weight(1f))
+    }
+    Text(stringResource(R.string.archive_plan_free_after, verdict?.let { formats.size(it.freeAfter) } ?: dash))
+}
+
+@Composable
+private fun SpaceBarEmpty() {
+    LinearProgressIndicator(
+        progress = { 0f },
+        modifier = Modifier.fillMaxWidth().height(10.dp),
+        color = LocalContentColor.current,
+        trackColor = LocalContentColor.current.copy(alpha = 0.2f),
+        drawStopIndicator = {},
+    )
 }
 
 @Composable
@@ -310,40 +333,110 @@ private fun StatusCard(
     }
 }
 
+// One row naming the chosen destination; tapping it lists the three.
 @Composable
-private fun PanelTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+private fun DestinationMenu(opts: ExtractOptions, onChoose: (Destination) -> Unit, onPick: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val custom = opts.customFolder
+    val here = if (opts.hereAvailable) {
+        Triple(Destination.HERE, stringResource(R.string.archive_dest_here), stringResource(R.string.archive_dest_here_loose, pretty(opts.hereOutput)))
+    } else {
+        null
+    }
+    val choices = listOfNotNull(
+        here,
+        Triple(
+            Destination.NEW_FOLDER,
+            stringResource(R.string.archive_dest_new, opts.newFolder.substringAfterLast('/')),
+            pretty(opts.newFolder),
+        ),
+        Triple(
+            Destination.CUSTOM,
+            stringResource(R.string.archive_dest_choose),
+            custom?.let { pretty(it) } ?: stringResource(R.string.archive_dest_choose_hint),
+        ),
+    )
+    val chosen = choices.firstOrNull { it.first == opts.destination } ?: choices.first()
+    var rowWidth by remember { mutableIntStateOf(0) }
+    Box {
+        OutlinedCard(onClick = { open = true }, modifier = Modifier.fillMaxWidth().onSizeChanged { rowWidth = it.width }) {
+            Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(chosen.second, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                    Text(
+                        chosen.third,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
+                }
+                if (opts.destination == Destination.CUSTOM && custom != null) {
+                    TextButton(onClick = onPick) { Text(stringResource(R.string.archive_dest_change)) }
+                }
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        val menuWidth = with(LocalDensity.current) { rowWidth.toDp() }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.width(menuWidth)) {
+            choices.forEach { (dest, title, detail) ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(title, style = MaterialTheme.typography.bodyLarge)
+                            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { RadioButton(selected = dest == opts.destination, onClick = null) },
+                    onClick = {
+                        open = false
+                        if (dest == Destination.CUSTOM && custom == null) onPick() else onChoose(dest)
+                    },
+                )
+            }
+        }
+    }
+}
+
+// What the run needs against what is free; full when it doesn't fit.
+@Composable
+private fun SpaceBar(verdict: SpaceVerdict) {
+    val share = if (verdict.free <= 0) 1f else (verdict.needed.toFloat() / verdict.free).coerceIn(0.02f, 1f)
+    LinearProgressIndicator(
+        progress = { if (verdict.fits) share else 1f },
+        modifier = Modifier.fillMaxWidth().height(10.dp),
+        color = LocalContentColor.current,
+        trackColor = LocalContentColor.current.copy(alpha = 0.2f),
+        drawStopIndicator = {},
+    )
 }
 
 @Composable
-private fun ChoiceRow(
-    title: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+private fun SpaceFigure(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current.copy(alpha = 0.8f))
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+// Every name in the archive can be created where it is going.
+@Composable
+private fun NamesLine(count: Long) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.MiddleEllipsis,
+                pluralStringResource(R.plurals.archive_names_ok, count.toPluralCount(), count),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
-        if (trailing != null) trailing()
     }
+}
+
+@Composable
+private fun PanelTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable

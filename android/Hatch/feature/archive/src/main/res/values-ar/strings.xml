@@ -94,7 +94,6 @@
     <string name="archive_plan_error">تعذّر التحقق من المساحة</string>
     <string name="archive_plan_error_body">%1$s يتم التحقق من المساحة مرة أخرى قبل تغيير أي شيء.</string>
     <string name="archive_plan_retry">التحقق مرة أخرى</string>
-    <string name="archive_plan_numbers">يتطلب %1$s من المساحة الفارغة. المتاح الآن %2$s، وسيتوفر %3$s عند الانتهاء.</string>
     <string name="archive_plan_keep_free">يترك دائمًا %1$s على الأقل فارغة.</string>
     <string name="archive_note_other_volume">الوجهة موجودة على وحدة تخزين أخرى، لذا لا يمكن إعادة استخدام المساحة التي يُخليها الأرشيف لملفاته.</string>
     <string name="archive_note_solid">جزء من هذا الأرشيف كتلة صلبة واحدة، ولا يمكن تحرير مساحتها إلا بعد استخراجها كلها.</string>
@@ -174,4 +173,16 @@
     <string name="archive_layer_inside">مضغوط بواسطة %1$s. يؤدي فك ضغطه إلى هذا الملف:</string>
     <string name="archive_layer_tar">أرشيف TAR · انقر لعرض ملفاته</string>
     <string name="archive_layer_file">الملف الذي يحتوي عليه هذا الملف، بعد فك الضغط</string>
+    <string name="archive_space_free_now">المتاح الآن</string>
+    <string name="archive_space_in_place">في مكانه</string>
+    <string name="archive_space_if_kept">عند الإبقاء</string>
+    <string name="archive_plan_free_after">%1$s متاحة عند الانتهاء.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="zero">يمكن كتابة كل الأسماء (%d) هنا</item>
+        <item quantity="one">يمكن كتابة الاسم هنا</item>
+        <item quantity="two">يمكن كتابة كل الأسماء (%d) هنا</item>
+        <item quantity="few">يمكن كتابة كل الأسماء (%d) هنا</item>
+        <item quantity="many">يمكن كتابة كل الأسماء (%d) هنا</item>
+        <item quantity="other">يمكن كتابة كل الأسماء (%d) هنا</item>
+    </plurals>
 </resources>

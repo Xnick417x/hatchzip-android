@@ -82,7 +82,6 @@
     <string name="archive_plan_error">No se pudo comprobar el espacio</string>
     <string name="archive_plan_error_body">%1$s El espacio se vuelve a comprobar antes de cambiar nada.</string>
     <string name="archive_plan_retry">Comprobar de nuevo</string>
-    <string name="archive_plan_numbers">Necesita %1$s libres. Ahora hay %2$s libres; al terminar habrá %3$s libres.</string>
     <string name="archive_plan_keep_free">Siempre deja al menos %1$s libres.</string>
     <string name="archive_note_other_volume">El destino está en otro volumen de almacenamiento, por lo que el espacio que libera el archivo comprimido no se puede reutilizar para sus archivos.</string>
     <string name="archive_note_solid">Una parte de este archivo comprimido es un bloque sólido, que solo se puede liberar cuando todo ha salido.</string>
@@ -159,4 +158,13 @@
     <string name="archive_layer_inside">Comprimido con %1$s. Al descomprimirlo se obtiene este archivo:</string>
     <string name="archive_layer_tar">Archivo TAR · toca para ver sus archivos</string>
     <string name="archive_layer_file">El archivo que contiene este, una vez descomprimido</string>
+    <string name="archive_space_free_now">Libre ahora</string>
+    <string name="archive_space_in_place">En el sitio</string>
+    <string name="archive_space_if_kept">Si se conserva</string>
+    <string name="archive_plan_free_after">%1$s libres al terminar.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">El nombre se puede escribir aquí</item>
+        <item quantity="many">Los %d nombres se pueden escribir aquí</item>
+        <item quantity="other">Los %d nombres se pueden escribir aquí</item>
+    </plurals>
 </resources>

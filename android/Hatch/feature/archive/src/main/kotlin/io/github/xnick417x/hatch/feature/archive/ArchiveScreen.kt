@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -49,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -58,8 +63,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.xnick417x.hatch.data.DataGraph
 import io.github.xnick417x.hatch.engine.ArchiveEntry
 import io.github.xnick417x.hatch.engine.ArchiveState
@@ -389,7 +394,7 @@ fun ArchiveContent(
                             ) {
                                 state.info?.let { ArchiveHeader(it, compact = layout.isShortLandscape) }
                                 HorizontalDivider(Modifier.padding(vertical = 16.dp))
-                                ExtractPanel(state = state, actions = panelActions)
+                                ExtractPanel(state = state, actions = panelActions, showHeader = false)
                             }
                         }
                     } else {
@@ -407,10 +412,14 @@ fun ArchiveContent(
 
         if (showSummary && sheetOpen) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            // Kept below the status bar: a full-height sheet slides up behind it as it opens.
+            val bars = WindowInsets.systemBars.asPaddingValues()
+            val maxSheet = LocalConfiguration.current.screenHeightDp.dp - bars.calculateTopPadding() - bars.calculateBottomPadding() - 48.dp
             ModalBottomSheet(onDismissRequest = { sheetOpen = false }, sheetState = sheetState) {
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(max = maxSheet)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 16.dp),

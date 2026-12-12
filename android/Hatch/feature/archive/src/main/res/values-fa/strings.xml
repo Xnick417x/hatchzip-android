@@ -78,7 +78,6 @@
     <string name="archive_plan_error">فضا بررسی نشد</string>
     <string name="archive_plan_error_body">%1$s پیش از هر تغییر، فضا دوباره بررسی می‌شود.</string>
     <string name="archive_plan_retry">بررسی مجدد</string>
-    <string name="archive_plan_numbers">به %1$s فضای خالی نیاز دارد. اکنون %2$s خالی است، پس از پایان %3$s خالی خواهد بود.</string>
     <string name="archive_plan_keep_free">همیشه دست‌کم %1$s خالی می‌گذارد.</string>
     <string name="archive_note_other_volume">مقصد روی حافظهٔ دیگری است، بنابراین فضایی که بایگانی آزاد می‌کند برای فایل‌های آن قابل استفادهٔ مجدد نیست.</string>
     <string name="archive_note_solid">بخشی از این بایگانی یک بلوک یکپارچه (solid) است که فقط پس از بیرون آمدن کامل آن آزاد می‌شود.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">با %1$s فشرده شده است. با باز کردن فشرده‌سازی آن این فایل به دست می‌آید:</string>
     <string name="archive_layer_tar">بایگانی TAR · برای دیدن فایل‌هایش بزنید</string>
     <string name="archive_layer_file">فایلی که این فایل در بر دارد، پس از بازکردن فشرده‌سازی</string>
+    <string name="archive_space_free_now">آزاد اکنون</string>
+    <string name="archive_space_in_place">در جا</string>
+    <string name="archive_space_if_kept">با نگه‌داشتن</string>
+    <string name="archive_plan_free_after">پس از پایان %1$s آزاد است.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">نام را می‌توان اینجا نوشت</item>
+        <item quantity="other">همه %d نام را می‌توان اینجا نوشت</item>
+    </plurals>
 </resources>

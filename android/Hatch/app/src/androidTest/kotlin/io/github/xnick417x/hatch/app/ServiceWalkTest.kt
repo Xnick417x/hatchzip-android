@@ -46,20 +46,25 @@ class ServiceWalkTest : WalkBase() {
 
     @Test
     fun timeoutPauses() {
-        fresh()
+        // Set before the archive is made, so the system has picked it up by the run.
+        shell("device_config set_sync_disabled_for_tests persistent")
         shell("device_config put activity_manager data_sync_fgs_timeout_duration 5000")
+        fresh()
         try {
             openArchive(archive, "application/zip")
             extractHere()
             waitForOutput()
             device.pressHome()
-            assertTrue("The service was never stopped by the timeout", waitFor(60_000) { !serviceRunning() })
+            // Android ends the foreground service; the stopped service record may linger a while.
+            val stopped = waitFor(60_000) { !serviceInForeground() }
+            assertTrue("Still in the foreground after the timeout: ${services()}", stopped)
             val size = archive.length()
             Thread.sleep(5_000)
             assertTrue("The archive is gone: the run finished before the timeout", archive.exists())
             assertEquals("The run went on after the timeout", size, archive.length())
         } finally {
             shell("device_config delete activity_manager data_sync_fgs_timeout_duration")
+            shell("device_config set_sync_disabled_for_tests none")
         }
         openArchive(archive, "application/zip")
         tap("Continue")
@@ -80,8 +85,9 @@ class ServiceWalkTest : WalkBase() {
         if (!ok) fail("Nothing was extracted. On screen: ${screenTexts()}")
     }
 
-    private fun serviceRunning() =
-        "ServiceRecord" in shell("dumpsys activity services $pkg/io.github.xnick417x.hatch.engine.ExtractionService")
+    private fun services() = shell("dumpsys activity services $pkg/io.github.xnick417x.hatch.engine.ExtractionService")
+
+    private fun serviceInForeground() = "isForeground=true" in services()
 
     private fun waitFor(millis: Long, check: () -> Boolean): Boolean {
         val until = System.currentTimeMillis() + millis

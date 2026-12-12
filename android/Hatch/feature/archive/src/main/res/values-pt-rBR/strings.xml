@@ -82,7 +82,6 @@
     <string name="archive_plan_error">Não foi possível verificar o espaço</string>
     <string name="archive_plan_error_body">%1$s O espaço é verificado novamente antes de alterar qualquer coisa.</string>
     <string name="archive_plan_retry">Verificar novamente</string>
-    <string name="archive_plan_numbers">Precisa de %1$s livres. Agora há %2$s livres; ao terminar, haverá %3$s livres.</string>
     <string name="archive_plan_keep_free">Sempre deixa pelo menos %1$s livres.</string>
     <string name="archive_note_other_volume">O destino está em outro volume de armazenamento, então o espaço liberado pelo arquivo compactado não pode ser reutilizado para os arquivos dele.</string>
     <string name="archive_note_solid">Parte deste arquivo compactado é um bloco sólido, que só pode ser liberado depois que tudo sair.</string>
@@ -159,4 +158,13 @@
     <string name="archive_layer_inside">Compactado com %1$s. Ao descompactá-lo, você obtém este arquivo:</string>
     <string name="archive_layer_tar">Arquivo TAR · toque para ver os arquivos dele</string>
     <string name="archive_layer_file">O arquivo contido neste, depois de descompactado</string>
+    <string name="archive_space_free_now">Livre agora</string>
+    <string name="archive_space_in_place">No lugar</string>
+    <string name="archive_space_if_kept">Se mantido</string>
+    <string name="archive_plan_free_after">%1$s livres ao terminar.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">O nome pode ser gravado aqui</item>
+        <item quantity="many">Todos os %d nomes podem ser gravados aqui</item>
+        <item quantity="other">Todos os %d nomes podem ser gravados aqui</item>
+    </plurals>
 </resources>

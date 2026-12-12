@@ -78,7 +78,6 @@
     <string name="archive_plan_error">Hindi masuri ang espasyo</string>
     <string name="archive_plan_error_body">%1$s Susuriing muli ang espasyo bago may baguhin.</string>
     <string name="archive_plan_retry">Suriin ulit</string>
-    <string name="archive_plan_numbers">Kailangan ng %1$s na libre. %2$s ang libre ngayon, %3$s ang libre pagkatapos.</string>
     <string name="archive_plan_keep_free">Palaging nag-iiwan ng hindi bababa sa %1$s na libre.</string>
     <string name="archive_note_other_volume">Nasa ibang storage volume ang destinasyon, kaya hindi magagamit ang espasyong ibinabalik ng archive para sa mga file nito.</string>
     <string name="archive_note_solid">Ang bahagi ng archive na ito ay isang solid block, na mababakante lang kapag lumabas na ang lahat ng laman nito.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">Na-compress gamit ang %1$s. Kapag na-decompress, ito ang file na lalabas:</string>
     <string name="archive_layer_tar">TAR archive · i-tap para makita ang mga file nito</string>
     <string name="archive_layer_file">Ang file na laman nito, kapag na-decompress</string>
+    <string name="archive_space_free_now">Bakante ngayon</string>
+    <string name="archive_space_in_place">Sa lugar</string>
+    <string name="archive_space_if_kept">Kung itatabi</string>
+    <string name="archive_plan_free_after">%1$s ang bakante pagkatapos.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Maisusulat dito ang pangalan</item>
+        <item quantity="other">Maisusulat dito ang lahat ng %d pangalan</item>
+    </plurals>
 </resources>

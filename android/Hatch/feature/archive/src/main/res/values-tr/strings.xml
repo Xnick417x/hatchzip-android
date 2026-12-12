@@ -78,7 +78,6 @@
     <string name="archive_plan_error">Alan denetlenemedi</string>
     <string name="archive_plan_error_body">%1$s Herhangi bir şey değişmeden önce alan yeniden denetlenir.</string>
     <string name="archive_plan_retry">Yeniden denetle</string>
-    <string name="archive_plan_numbers">%1$s boş alan gerekir. Şu an %2$s boş, bittiğinde %3$s boş olacak.</string>
     <string name="archive_plan_keep_free">Her zaman en az %1$s boş bırakır.</string>
     <string name="archive_note_other_volume">Hedef başka bir depolama biriminde, bu yüzden arşivin geri verdiği alan dosyaları için yeniden kullanılamaz.</string>
     <string name="archive_note_solid">Bu arşivin bir kısmı tek bir katı blok; ancak tamamı çıkarıldığında boşaltılabilir.</string>
@@ -154,4 +153,12 @@
     <string name="archive_layer_inside">%1$s ile sıkıştırılmış. Açıldığında bu dosya elde edilir:</string>
     <string name="archive_layer_tar">TAR arşivi · dosyalarını görmek için dokunun</string>
     <string name="archive_layer_file">Bunun içerdiği dosya, açıldıktan sonra</string>
+    <string name="archive_space_free_now">Şu an boş</string>
+    <string name="archive_space_in_place">Yerinde</string>
+    <string name="archive_space_if_kept">Saklanırsa</string>
+    <string name="archive_plan_free_after">Bitince %1$s boş.</string>
+    <plurals name="archive_names_ok">
+        <item quantity="one">Ad buraya yazılabilir</item>
+        <item quantity="other">%d adın tümü buraya yazılabilir</item>
+    </plurals>
 </resources>
