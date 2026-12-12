@@ -414,7 +414,7 @@ fun ArchiveContent(
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             // Kept below the status bar: a full-height sheet slides up behind it as it opens.
             val bars = WindowInsets.systemBars.asPaddingValues()
-            val maxSheet = LocalConfiguration.current.screenHeightDp.dp - bars.calculateTopPadding() - bars.calculateBottomPadding() - 48.dp
+            val maxSheet = (LocalConfiguration.current.screenHeightDp.dp - bars.calculateTopPadding() - bars.calculateBottomPadding() - 48.dp).coerceAtLeast(160.dp)
             ModalBottomSheet(onDismissRequest = { sheetOpen = false }, sheetState = sheetState) {
                 Column(
                     Modifier
@@ -422,7 +422,7 @@ fun ArchiveContent(
                         .heightIn(max = maxSheet)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = 8.dp),
                 ) {
                     ExtractPanel(state = state, actions = panelActions)
                 }

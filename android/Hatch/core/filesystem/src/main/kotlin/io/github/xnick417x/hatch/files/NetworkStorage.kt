@@ -43,6 +43,10 @@ class UntrustedHostKeyException(
     val fingerprint: String,
     val keyType: String,
     val changed: Boolean,
+    // The address that answered, the key trusted before, and the certificate.
+    val address: String = "",
+    val previous: String = "",
+    val certificate: CertificateFacts? = null,
 ) : java.io.IOException(
     if (changed) {
         "This server's identity key has changed. If you didn't change the server, someone may be intercepting the connection."
@@ -84,14 +88,19 @@ internal class TrustedHostKeyRepository(private val trusted: String) : HostKeyRe
     }
 }
 
+// Who an FTPS certificate names, who signed it, and when it ends.
+class CertificateFacts(val subject: String, val issuer: String, val validUntil: Long)
+
 // FTPS: accepts only the trusted certificate, like the SFTP check.
 internal class PinnedCertificateTrustManager(private val trusted: String) : javax.net.ssl.X509TrustManager {
     @Volatile var offeredFingerprint: String? = null
+    @Volatile var offeredFacts: CertificateFacts? = null
 
     override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
         val leaf = chain?.firstOrNull() ?: throw java.security.cert.CertificateException("The server sent no certificate.")
         val fingerprint = TrustedHostKeyRepository.sshFingerprint(leaf.encoded)
         offeredFingerprint = fingerprint
+        offeredFacts = CertificateFacts(leaf.subjectX500Principal.name, leaf.issuerX500Principal.name, leaf.notAfter.time)
         if (trusted.isEmpty() || trusted != fingerprint) throw java.security.cert.CertificateException("Untrusted server certificate.")
     }
 
@@ -187,34 +196,44 @@ internal class IdleLogins<L : Any>(private val name: String, private val alive: 
     @Synchronized
     private fun pop(key: String): Idle<L>? = idle[key]?.removeLastOrNull()
 
-    @Synchronized
+    // A full pool closes the login outside the lock: logout can take a while.
     fun give(key: String, link: L) {
+        if (!keep(key, link)) close(link)
+    }
+
+    @Synchronized
+    private fun keep(key: String, link: L): Boolean {
         val links = idle.getOrPut(key) { ArrayDeque() }
-        if (links.size >= PER_SERVER) {
-            close(link)
-            return
-        }
+        if (links.size >= PER_SERVER) return false
         links.addLast(Idle(link, System.currentTimeMillis()))
         if (sweeper == null) {
             sweeper = java.util.Timer(name, true).apply {
                 schedule(object : java.util.TimerTask() { override fun run() = sweep() }, IDLE_MS / 2, IDLE_MS / 2)
             }
         }
+        return true
     }
 
     fun close(link: L) {
         runCatching { closer(link) }
     }
 
-    @Synchronized
     private fun sweep() {
+        expired().forEach(::close)
+    }
+
+    // Takes old logins out under the lock; they are closed after.
+    @Synchronized
+    private fun expired(): List<L> {
         val now = System.currentTimeMillis()
-        idle.values.forEach { links -> links.removeAll { (now - it.since >= IDLE_MS).also { old -> if (old) close(it.link) } } }
+        val old = mutableListOf<L>()
+        idle.values.forEach { links -> links.removeAll { (now - it.since >= IDLE_MS).also { gone -> if (gone) old += it.link } } }
         idle.values.removeAll { it.isEmpty() }
         if (idle.isEmpty()) {
             sweeper?.cancel()
             sweeper = null
         }
+        return old
     }
 
     companion object {
@@ -223,7 +242,7 @@ internal class IdleLogins<L : Any>(private val name: String, private val alive: 
 
         // Any change to address, login or trusted key makes a new login.
         fun keyOf(s: NetworkServer): String = listOf(
-            s.id, s.protocol, s.host.trim(), s.effectivePort, s.username, s.password, s.privateKeyPath, s.hostKey,
+            s.id, s.protocol, s.host.trim(), s.homeHost.trim(), s.effectivePort, s.username, s.password, s.privateKeyPath, s.hostKey,
             s.anonymous, s.passiveMode, s.implicitTls,
         ).joinToString("\u0000")
     }
@@ -565,7 +584,7 @@ class NetworkRepository {
         withContext(Dispatchers.IO) {
             runCatching {
                 val clean = name.trim()
-                require(clean.isNotEmpty() && !clean.contains('/')) { "Invalid folder name." }
+                require(clean.isNotEmpty() && clean != "." && clean != ".." && clean.none { it == '/' || it == '\r' || it == '\n' || it == '\u0000' }) { "Invalid folder name." }
                 val target = RemotePaths.join(parentDir, clean)
                 when (server.protocol) {
                     NetworkProtocol.SFTP -> withSftp(server) { sftp ->
@@ -586,7 +605,7 @@ class NetworkRepository {
         withContext(Dispatchers.IO) {
             runCatching {
                 val clean = newName.trim()
-                require(clean.isNotEmpty() && !clean.contains('/')) { "Invalid name." }
+                require(clean.isNotEmpty() && clean != "." && clean != ".." && clean.none { it == '/' || it == '\r' || it == '\n' || it == '\u0000' }) { "Invalid name." }
                 val normOld = RemotePaths.normalize(oldPath)
                 val parent = RemotePaths.parent(normOld) ?: "/"
                 val target = RemotePaths.join(parent, clean)
@@ -717,12 +736,10 @@ class NetworkRepository {
                 if (out.exists()) out.delete()
                 when (server.protocol) {
                     NetworkProtocol.SFTP -> withSftp(server) { sftp ->
-                        BufferedOutputStream(FileOutputStream(out)).use { output ->
-                            sftp.get(item.path, output)
-                        }
+                        intoFile(out) { output -> sftp.get(item.path, output) }
                     }
                     NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
-                        BufferedOutputStream(FileOutputStream(out)).use { output ->
+                        intoFile(out) { output ->
                             if (!ftp.retrieveFile(item.path, output)) {
                                 throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
                             }
@@ -760,13 +777,25 @@ class NetworkRepository {
 
     // Downloads a whole remote file to [out].
     internal fun downloadTo(server: NetworkServer, path: String, out: File) {
-        BufferedOutputStream(FileOutputStream(out)).use { output ->
+        intoFile(out) { output ->
             when (server.protocol) {
                 NetworkProtocol.SFTP -> withSftp(server) { sftp -> sftp.get(path, output) }
                 NetworkProtocol.FTP, NetworkProtocol.FTPS -> withFtp(server) { ftp ->
                     if (!ftp.retrieveFile(path, output)) throw java.io.IOException(ftp.replyString?.trim() ?: "Download failed.")
                 }
             }
+        }
+    }
+
+    // Written under a temp name, then renamed: a dropped link leaves no half file.
+    private inline fun intoFile(out: File, write: (java.io.OutputStream) -> Unit) {
+        out.parentFile?.mkdirs()
+        val part = File(out.parentFile, ".${UUID.randomUUID()}.hatch-part")
+        try {
+            BufferedOutputStream(FileOutputStream(part)).use(write)
+            if (!part.renameTo(out)) throw java.io.IOException("Could not save ${out.name}.")
+        } finally {
+            if (part.exists()) part.delete()
         }
     }
 
@@ -912,6 +941,7 @@ class NetworkRepository {
         client.defaultTimeout = IO_TIMEOUT_MS
         client.bufferSize = 64 * 1024
         client.isRemoteVerificationEnabled = false
+        var at = host
         try {
             try {
                 try {
@@ -919,13 +949,17 @@ class NetworkRepository {
                 } catch (e: java.io.IOException) {
                     if (host == mainHost || pinned?.offeredFingerprint != null) throw e
                     ServerAddresses.homeFailed(server)
+                    at = mainHost
                     client.connect(mainHost, server.effectivePort)
                 }
             } catch (e: java.io.IOException) {
                 // Unknown or changed certificate: ask before sending the login.
                 val offered = pinned?.offeredFingerprint
                 if (offered != null && offered != server.hostKey) {
-                    throw UntrustedHostKeyException(offered, "TLS certificate", changed = server.hostKey.isNotEmpty())
+                    throw UntrustedHostKeyException(
+                        offered, "TLS certificate", changed = server.hostKey.isNotEmpty(),
+                        address = at, previous = server.hostKey, certificate = pinned?.offeredFacts,
+                    )
                 }
                 throw e
             }
@@ -1012,7 +1046,10 @@ class NetworkRepository {
             } catch (e: JSchException) {
                 val offered = hostKeys.offeredFingerprint
                 if (offered != null && offered != server.hostKey) {
-                    throw UntrustedHostKeyException(offered, hostKeys.offeredType.orEmpty(), changed = server.hostKey.isNotEmpty())
+                    throw UntrustedHostKeyException(
+                        offered, hostKeys.offeredType.orEmpty(), changed = server.hostKey.isNotEmpty(),
+                        address = session.host.orEmpty(), previous = server.hostKey,
+                    )
                 }
                 val msg = e.message.orEmpty()
                 if (msg.startsWith("Auth") || msg.contains("authentication failures", ignoreCase = true)) {
@@ -1184,10 +1221,7 @@ class NetworkRepository {
 
     private fun downloadSftpItem(sftp: ChannelSftp, remotePath: String, isDir: Boolean, outFile: File) {
         if (!isDir) {
-            outFile.parentFile?.mkdirs()
-            BufferedOutputStream(FileOutputStream(outFile)).use { out ->
-                sftp.get(remotePath, out)
-            }
+            intoFile(outFile) { out -> sftp.get(remotePath, out) }
             return
         }
         outFile.mkdirs()
@@ -1198,8 +1232,7 @@ class NetworkRepository {
 
     private fun downloadFtpItem(ftp: FTPClient, remotePath: String, isDir: Boolean, outFile: File) {
         if (!isDir) {
-            outFile.parentFile?.mkdirs()
-            BufferedOutputStream(FileOutputStream(outFile)).use { out ->
+            intoFile(outFile) { out ->
                 if (!ftp.retrieveFile(remotePath, out)) {
                     throw java.io.IOException(ftp.replyString?.trim() ?: "Could not download ${outFile.name}.")
                 }
@@ -1274,7 +1307,10 @@ class NetworkRepository {
     }
 }
 
-private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+// At most [max] bytes; null if there was more, whatever a header said.
+fun java.io.InputStream.readCapped(max: Int): ByteArray? = readNBytesCompat(max + 1).takeIf { it.size <= max }
+
+internal fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream(minOf(max, 64 * 1024))
     val buf = ByteArray(16 * 1024)
     while (out.size() < max) {
@@ -1287,7 +1323,7 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
 
 // A server name with a slash or ".." would land outside the folder.
 internal fun safeRemoteName(name: String): String {
-    if (name.isEmpty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') || name.contains('\u0000')) {
+    if (name.isEmpty() || name == "." || name == ".." || name.any { it == '/' || it == '\\' || it == '\u0000' || it == '\r' || it == '\n' }) {
         throw java.io.IOException("The server sent an unsafe file name: $name")
     }
     return name

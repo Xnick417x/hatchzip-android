@@ -111,6 +111,11 @@ class MediaViewerActivity : ComponentActivity() {
                 }
                 var closing by remember { mutableStateOf(false) }
                 var deleteTarget by remember { mutableStateOf<String?>(null) }
+                // A cancelled delete keeps the viewer open, even for the last photo.
+                fun cancelDelete() {
+                    deleteTarget = null
+                    closing = false
+                }
                 // Close and delete arrive together; wait for the delete.
                 LaunchedEffect(closing, deleteTarget, systemDeletePending) {
                     if (closing && deleteTarget == null && !systemDeletePending) finish()
@@ -128,7 +133,7 @@ class MediaViewerActivity : ComponentActivity() {
                     // Another app's file can't be trashed, so always ask.
                     if (isContentSource(path)) {
                         AlertDialog(
-                            onDismissRequest = { deleteTarget = null },
+                            onDismissRequest = { cancelDelete() },
                             title = { Text(stringResource(R.string.media_delete_permanent_title)) },
                             text = { Text(stringResource(R.string.media_delete_permanent_body, req.items.firstOrNull { it.path == path }?.name ?: "")) },
                             confirmButton = {
@@ -137,24 +142,24 @@ class MediaViewerActivity : ComponentActivity() {
                                     askSystemToDelete(Uri.parse(path))
                                 }) { Text(stringResource(R.string.browser_delete_confirm)) }
                             },
-                            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.browser_cancel)) } },
+                            dismissButton = { TextButton(onClick = { cancelDelete() }) { Text(stringResource(R.string.browser_cancel)) } },
                         )
                         return@let
                     }
-                    val useTrash = s?.useTrash != false
+                    val files = FilesGraph.get(this@MediaViewerActivity)
+                    // Where there's no trash, it says delete, since that's what happens.
+                    val trashable = s?.useTrash != false && files.trash.supports(path)
                     AlertDialog(
-                        onDismissRequest = { deleteTarget = null },
-                        title = { Text(stringResource(if (useTrash) R.string.browser_trash_confirm else R.string.browser_delete_confirm)) },
+                        onDismissRequest = { cancelDelete() },
+                        title = { Text(stringResource(if (trashable) R.string.browser_trash_confirm else R.string.browser_delete_confirm)) },
                         text = { Text(path.substringAfterLast('/')) },
                         confirmButton = {
                             TextButton(onClick = {
-                                val files = FilesGraph.get(this@MediaViewerActivity)
-                                val trashable = useTrash && files.trash.supports(path)
                                 files.operations.enqueue(if (trashable) FileOperation.Trash(listOf(path)) else FileOperation.Delete(listOf(path)))
                                 deleteTarget = null
-                            }) { Text(stringResource(if (useTrash) R.string.browser_trash_confirm else R.string.browser_delete_confirm)) }
+                            }) { Text(stringResource(if (trashable) R.string.browser_trash_confirm else R.string.browser_delete_confirm)) }
                         },
-                        dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.browser_cancel)) } },
+                        dismissButton = { TextButton(onClick = { cancelDelete() }) { Text(stringResource(R.string.browser_cancel)) } },
                     )
                 }
             }
@@ -173,7 +178,6 @@ class MediaViewerActivity : ComponentActivity() {
         const val STATE_TOKEN = "media_viewer_token"
     }
 
-    // A shared file: just that one, never deleted or edited.
     // The photo viewer can't draw SVG; Hatch's HTML viewer can, so it goes there.
     private fun openSvgInstead(entry: MediaEntry): Boolean {
         val uri = intent?.data ?: return false

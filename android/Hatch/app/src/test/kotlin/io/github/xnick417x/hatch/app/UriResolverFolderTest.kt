@@ -31,7 +31,7 @@ class UriResolverFolderTest {
 
     @Test
     fun aFileUriOfAFolderIsThatFolder() {
-        val dir = File(tmp.root, "shown").apply { mkdirs() }
+        val dir = File(Environment.getExternalStorageDirectory(), "shown").apply { mkdirs() }
         assertEquals(dir.path, UriResolver.folderOf(context, Uri.fromFile(dir)))
     }
 
@@ -57,7 +57,7 @@ class UriResolverFolderTest {
 
     @Test
     fun pathsAreNormalised() {
-        val dir = File(tmp.root, "shown").apply { mkdirs() }
+        val dir = File(Environment.getExternalStorageDirectory(), "shown").apply { mkdirs() }
         File(dir, "inner").mkdirs()
         assertEquals(dir.path, UriResolver.folderOf(context, Uri.fromFile(File(dir, "inner/.."))))
     }
@@ -67,6 +67,15 @@ class UriResolverFolderTest {
         val own = context.filesDir.apply { mkdirs() }
         assertNull(UriResolver.folderOf(context, Uri.fromFile(own)))
         assertNull(UriResolver.folderOf(context, Uri.fromFile(File(context.applicationInfo.dataDir))))
+    }
+
+    @Test
+    fun foldersOutsideSharedStorageAreNotShown() {
+        val outside = File(tmp.root, "outside").apply { mkdirs() }
+        assertNull(UriResolver.folderOf(context, Uri.fromFile(outside)))
+        assertNull(UriResolver.folderOf(context, Uri.fromFile(File("/proc"))))
+        val appData = File(Environment.getExternalStorageDirectory(), "Android/data/some.app").apply { mkdirs() }
+        assertNull(UriResolver.folderOf(context, Uri.fromFile(appData)))
     }
 
     @Test

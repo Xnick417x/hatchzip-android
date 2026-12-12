@@ -197,7 +197,8 @@ class TextViewerActivity : ComponentActivity() {
                             // Unknown size: read up to the limit, then read-only.
                             val buffer = java.io.ByteArrayOutputStream()
                             val chunk = ByteArray(64 * 1024)
-                            contentResolver.openInputStream(uri)?.use { input ->
+                            val stream = contentResolver.openInputStream(uri) ?: error("Can't read this file.")
+                            stream.use { input ->
                                 while (buffer.size() <= MAX_EDITOR_BYTES) {
                                     val n = input.read(chunk)
                                     if (n <= 0) break

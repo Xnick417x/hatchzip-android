@@ -69,4 +69,8 @@
     <string name="ui_large_text_discard_yes">Keluar</string>
     <string name="ui_large_text_cant_encode">File ini berupa teks %1$s, yang tidak dapat memuat sebagian karakter ini.</string>
     <string name="ui_large_text_utf16">File teks UTF-16 ini terlalu besar untuk dibuka di sini. Buka dengan aplikasi lain.</string>
+    <string name="ui_name_empty">Masukkan nama.</string>
+    <string name="ui_name_slash">Nama tidak boleh berisi /.</string>
+    <string name="ui_folder_read_failed">Folder ini tidak dapat dibaca.</string>
+    <string name="ui_create_failed">Tidak dapat dibuat di sini.</string>
 </resources>

@@ -206,7 +206,7 @@ class LocalFileRepository(
                     found++
                     if (found >= limit) break
                 }
-                if (child.isDirectory && !Files.isSymbolicLink(child.toPath()) && !isOtherAppsData(child)) {
+                if (child.isDirectory && !LocalOperationsRepository.isLink(child) && !isOtherAppsData(child)) {
                     queue.add(child)
                 }
             }

@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">వెళ్లిపోండి</string>
     <string name="ui_large_text_cant_encode">ఈ ఫైల్ %1$s టెక్స్ట్, ఇందులో ఈ అక్షరాల్లో కొన్ని ఇమడవు.</string>
     <string name="ui_large_text_utf16">ఈ UTF-16 టెక్స్ట్ ఫైల్ ఇక్కడ తెరవడానికి చాలా పెద్దది. దీన్ని మరో యాప్‌లో తెరవండి.</string>
+    <string name="ui_name_empty">పేరును నమోదు చేయండి.</string>
+    <string name="ui_name_slash">పేర్లలో / ఉండకూడదు.</string>
+    <string name="ui_folder_read_failed">ఈ ఫోల్డర్‌ను చదవలేకపోయాము.</string>
+    <string name="ui_create_failed">దీన్ని ఇక్కడ సృష్టించలేకపోయాము.</string>
 </resources>

@@ -59,6 +59,9 @@ data class Settings(
     // Remembered extract destination and folder; null if none.
     val extractDestination: String? = null,
     val extractFolder: String? = null,
+    // The destination and folder of the last extract, the panel's next start.
+    val lastExtractDestination: String? = null,
+    val lastExtractFolder: String? = null,
     // Photo previews in FTP and SFTP folders download a little.
     val remoteThumbnails: Boolean = true,
     // Thumbnail and icon size in the grid, from 0 (extra small) to 3 (large).
@@ -120,6 +123,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         val thumbs = booleanPreferencesKey("thumbnails")
         val extractDest = stringPreferencesKey("extract_destination")
         val extractFolder = stringPreferencesKey("extract_folder")
+        val lastExtractDest = stringPreferencesKey("last_extract_destination")
+        val lastExtractFolder = stringPreferencesKey("last_extract_folder")
         val remoteThumbs = booleanPreferencesKey("remote_thumbnails")
         val grid = intPreferencesKey("grid_size")
         val listSize = intPreferencesKey("list_size")
@@ -165,6 +170,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             showThumbnails = p[K.thumbs] ?: d.showThumbnails,
             extractDestination = p[K.extractDest],
             extractFolder = p[K.extractFolder],
+            lastExtractDestination = p[K.lastExtractDest],
+            lastExtractFolder = p[K.lastExtractFolder],
             remoteThumbnails = p[K.remoteThumbs] ?: d.remoteThumbnails,
             gridSize = (p[K.grid] ?: d.gridSize).coerceIn(0, 3),
             listSize = (p[K.listSize] ?: d.listSize).coerceIn(0, 3),
@@ -212,6 +219,8 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
             p[K.thumbs] = n.showThumbnails
             if (n.extractDestination != null) p[K.extractDest] = n.extractDestination else p.remove(K.extractDest)
             if (n.extractFolder != null) p[K.extractFolder] = n.extractFolder else p.remove(K.extractFolder)
+            if (n.lastExtractDestination != null) p[K.lastExtractDest] = n.lastExtractDestination else p.remove(K.lastExtractDest)
+            if (n.lastExtractFolder != null) p[K.lastExtractFolder] = n.lastExtractFolder else p.remove(K.lastExtractFolder)
             p[K.remoteThumbs] = n.remoteThumbnails
             p[K.grid] = n.gridSize.coerceIn(0, 3)
             p[K.listSize] = n.listSize.coerceIn(0, 3)
@@ -539,6 +548,8 @@ class DataStoreNetworkServerStore(
     }
 
     private suspend fun encryptPlainPasswords() {
+        // Keystore down: plain passwords stay as they are until the next start.
+        if (runCatching { cipher.encrypt("probe") }.isFailure) return
         store.edit { p ->
             val servers = storedServers(p)
             if (servers.any { it.password.isNotEmpty() && !AesGcmSecretCipher.isEncrypted(it.password) }) {

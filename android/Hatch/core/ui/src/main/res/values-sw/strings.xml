@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">Ondoka</string>
     <string name="ui_large_text_cant_encode">Faili hii ni maandishi ya %1$s, ambayo hayawezi kubeba baadhi ya herufi hizi.</string>
     <string name="ui_large_text_utf16">Faili hii ya maandishi ya UTF-16 ni kubwa mno kufunguliwa hapa. Ifungue kwa programu nyingine.</string>
+    <string name="ui_name_empty">Weka jina.</string>
+    <string name="ui_name_slash">Majina hayawezi kuwa na /.</string>
+    <string name="ui_folder_read_failed">Folda hii haikuweza kusomwa.</string>
+    <string name="ui_create_failed">Haikuweza kuundwa hapa.</string>
 </resources>

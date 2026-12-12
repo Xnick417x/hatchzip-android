@@ -49,7 +49,8 @@ object RemoteThumbnails {
             }
         }
         if (item.size > MAX_FULL_BYTES) return null
-        val temp = File(dir, "download-" + out.name)
+        // Unique, so two loads of one picture can't share a file.
+        val temp = File(dir, "download-${java.util.UUID.randomUUID()}")
         try {
             // Capped while reading, since a server can list a file smaller than it is.
             val bytes = network.readHead(server, item.path, (MAX_FULL_BYTES + 1).toInt())
@@ -70,9 +71,13 @@ object RemoteThumbnails {
     private fun save(bmp: Bitmap, out: File): File {
         val scale = EDGE_PX.toFloat() / maxOf(bmp.width, bmp.height)
         val small = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
-        val temp = File(out.parentFile, out.name + ".part")
-        temp.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        temp.renameTo(out)
+        val temp = File(out.parentFile, "${out.name}.${java.util.UUID.randomUUID()}.part")
+        try {
+            val written = temp.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            if (!written || !temp.renameTo(out)) throw java.io.IOException("preview not saved")
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
         return out
     }
 

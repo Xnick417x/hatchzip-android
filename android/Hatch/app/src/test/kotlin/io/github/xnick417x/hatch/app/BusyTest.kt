@@ -94,4 +94,12 @@ class BusyTest {
         val t = task("/d/Download/MyGame-v1.2.zip", "/d/Download", writes = "/d/Download/MyGame")
         assertTrue(Busy.touches(t, "/d/Download/mygame"))
     }
+
+    @Test
+    fun sharedStorageFoldersMatchInAnyCase() {
+        val t = task("/storage/emulated/0/Download/game.zip", "/storage/emulated/0/Games/game")
+        assertTrue(Busy.touches(t, "/storage/emulated/0/games/GAME/level1.dat"))
+        assertTrue(Busy.touches(t, "/storage/emulated/0/download/GAME.zip"))
+        assertFalse(Busy.touches(t, "/storage/emulated/0/Games/other"))
+    }
 }

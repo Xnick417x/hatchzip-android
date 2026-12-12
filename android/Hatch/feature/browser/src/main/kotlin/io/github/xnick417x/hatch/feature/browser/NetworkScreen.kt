@@ -201,7 +201,8 @@ fun NetworkScreen(
                                         }
                                     },
                                     onFailure = { err ->
-                                        snackbar.showFastSnackbar(err.message ?: msgSpaceFailed)
+                                        // A key to confirm: opening the server asks for it.
+                                        if (err is UntrustedHostKeyException) onOpenServer(server.id) else snackbar.showFastSnackbar(err.message ?: msgSpaceFailed)
                                     },
                                 )
                             }
@@ -223,7 +224,8 @@ fun NetworkScreen(
             onSave = { saved ->
                 creatingServer = false
                 editingServer = null
-                scope.launch {
+                // App-wide, so leaving the screen right after Save can't cut the save short.
+                NetworkJobs.scope.launch {
                     data.networkServers.save(saved)
                     files.network.probeSpace(saved).getOrNull()?.let { space ->
                         data.networkServers.updateSpace(saved.id, space.usedBytes, space.freeBytes, space.totalBytes)
@@ -244,7 +246,7 @@ fun NetworkScreen(
             confirm = stringResource(R.string.browser_delete_confirm),
             onConfirm = {
                 deletingServer = null
-                scope.launch { data.networkServers.remove(target.id) }
+                NetworkJobs.scope.launch { data.networkServers.remove(target.id) }
             },
             onDismiss = { deletingServer = null },
             dismiss = stringResource(R.string.browser_cancel),
@@ -256,7 +258,7 @@ fun NetworkScreen(
             initial = ftpConfig,
             onSave = { updated ->
                 editingFtp = false
-                scope.launch {
+                NetworkJobs.scope.launch {
                     data.networkServers.saveLocalFtpConfig(updated)
                     if (ftpStatus.running) {
                         files.localFtp.stop()
@@ -709,6 +711,13 @@ private fun ServerEditorDialog(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        // A saved password this phone can't read: say so, or saving looks like it kept it.
+                        isError = initial.passwordUnreadable && password.isEmpty(),
+                        supportingText = if (initial.passwordUnreadable && password.isEmpty()) {
+                            { Text(stringResource(R.string.browser_network_password_unreadable)) }
+                        } else {
+                            null
+                        },
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
                                 Icon(
@@ -726,6 +735,7 @@ private fun ServerEditorDialog(
                         onValueChange = { privateKeyPath = it },
                         label = { Text(stringResource(R.string.browser_network_field_key)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
@@ -804,8 +814,10 @@ private fun LocalFtpConfigDialog(
     var portText by remember(initial) { mutableStateOf(initial.port.toString()) }
     var anonymous by remember(initial) { mutableStateOf(initial.anonymous) }
     var username by remember(initial) { mutableStateOf(initial.username.ifBlank { "Hatch" }) }
-    // Shown only with dual Wi-Fi, to pick the computer's network.
-    val addresses = remember { runCatching { LocalFtpServer.findLanIpAddresses() }.getOrDefault(emptyList()) }
+    // Shown only with dual Wi-Fi, to pick the computer's network; read off the main thread.
+    val addresses by androidx.compose.runtime.produceState(emptyList<String>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { LocalFtpServer.findLanIpAddresses() }.getOrDefault(emptyList()) }
+    }
     var preferredAddress by remember(initial) { mutableStateOf(initial.preferredAddress) }
     var password by remember(initial) { mutableStateOf(initial.password) }
     var showFtpPassword by remember { mutableStateOf(false) }
@@ -862,8 +874,8 @@ private fun LocalFtpConfigDialog(
                             }
                         },
                         // A protected server needs a password; empty lets anyone in.
-                        isError = password.isEmpty(),
-                        supportingText = if (password.isEmpty()) {
+                        isError = password.isBlank(),
+                        supportingText = if (password.isBlank()) {
                             { Text(stringResource(R.string.browser_network_ftp_password_required)) }
                         } else {
                             null
@@ -910,7 +922,7 @@ private fun LocalFtpConfigDialog(
         },
         confirmButton = {
             Button(
-                enabled = anonymous || password.isNotEmpty(),
+                enabled = anonymous || password.isNotBlank(),
                 onClick = {
                     val port = portText.toIntOrNull()?.coerceIn(1024, 65535) ?: 2121
                     onSave(
@@ -970,7 +982,7 @@ internal fun HostKeyTrustDialog(
                 Text(
                     stringResource(
                         if (untrusted.changed) R.string.browser_network_hostkey_changed_body else R.string.browser_network_hostkey_new_body,
-                        host,
+                        untrusted.address.ifBlank { host },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (untrusted.changed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -981,11 +993,33 @@ internal fun HostKeyTrustDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                untrusted.certificate?.let { cert ->
+                    val until = remember(cert.validUntil) {
+                        java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(cert.validUntil))
+                    }
+                    Text(stringResource(R.string.browser_network_cert_subject, cert.subject), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.browser_network_cert_issuer, cert.issuer), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(R.string.browser_network_cert_until, until),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (cert.validUntil < System.currentTimeMillis()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 Text(
                     untrusted.fingerprint,
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                 )
+                // A changed key shows the one trusted before, to compare.
+                if (untrusted.changed && untrusted.previous.isNotBlank()) {
+                    Text(stringResource(R.string.browser_network_hostkey_previous), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        untrusted.previous,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {

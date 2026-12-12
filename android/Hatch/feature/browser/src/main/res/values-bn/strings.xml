@@ -361,6 +361,10 @@
     <string name="browser_network_hostkey_changed_title">সার্ভারের পরিচয় বদলে গেছে</string>
     <string name="browser_network_hostkey_changed_body">%1$s-এর আইডেন্টিটি কি আপনি যেটি বিশ্বাস করেছিলেন তার থেকে আলাদা। সার্ভার আবার ইনস্টল বা বদল করা না হলে কেউ কানেকশনে আড়ি পাতছে হতে পারে।</string>
     <string name="browser_network_hostkey_type">কি-এর ধরন: %1$s</string>
+    <string name="browser_network_hostkey_previous">আগে বিশ্বাস করা:</string>
+    <string name="browser_network_cert_subject">যাকে দেওয়া: %1$s</string>
+    <string name="browser_network_cert_issuer">প্রদানকারী: %1$s</string>
+    <string name="browser_network_cert_until">বৈধ: %1$s পর্যন্ত</string>
     <string name="browser_network_hostkey_trust">বিশ্বাস করুন</string>
     <string name="browser_network_hostkey_trust_new">নতুন কি বিশ্বাস করুন</string>
     <string name="browser_network_hostkey_cancel">বাতিল করুন</string>
@@ -493,4 +497,5 @@
     <string name="browser_network_ftp_address_auto">স্বয়ংক্রিয়</string>
     <string name="browser_pack_xapk_bad_name">ফাইলের নামে / বা \\ থাকতে পারবে না এবং ডট দিয়ে শুরু করা যাবে না।</string>
     <string name="browser_media_save_rotation_failed">এই ভিডিওর রোটেশন সেভ করা যায়নি।</string>
+    <string name="browser_props_exact_bytes">%1$s বাইট</string>
 </resources>

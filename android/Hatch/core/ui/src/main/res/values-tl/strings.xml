@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">Umalis</string>
     <string name="ui_large_text_cant_encode">Ang file na ito ay %1$s text, na hindi kayang maglaman ng ilan sa mga character na ito.</string>
     <string name="ui_large_text_utf16">Masyadong malaki ang UTF-16 text file na ito para buksan dito. Buksan ito gamit ang ibang app.</string>
+    <string name="ui_name_empty">Maglagay ng pangalan.</string>
+    <string name="ui_name_slash">Hindi maaaring maglaman ng / ang mga pangalan.</string>
+    <string name="ui_folder_read_failed">Hindi mabasa ang folder na ito.</string>
+    <string name="ui_create_failed">Hindi ito magawa rito.</string>
 </resources>

@@ -494,8 +494,9 @@ class AndroidAppStorageRepository(
 
     fun revokeTree(uriStr: String) {
         val uri = runCatching { uriStr.toUri() }.getOrNull() ?: return
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching { app.contentResolver.releasePersistableUriPermission(uri, flags) }
+        // One at a time: a read-only grant has no write part to release.
+        runCatching { app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        runCatching { app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     fun rootDocumentId(treeUri: String): String =
@@ -532,7 +533,9 @@ class AndroidAppStorageRepository(
                     val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else -1L
                     val modified = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
                     val flags = if (flagsIdx >= 0 && !cursor.isNull(flagsIdx)) cursor.getInt(flagsIdx) else 0
-                    val canWrite = (flags and (DocumentsContract.Document.FLAG_SUPPORTS_WRITE or DocumentsContract.Document.FLAG_SUPPORTS_DELETE)) != 0
+                    val writeFlags = DocumentsContract.Document.FLAG_SUPPORTS_WRITE or DocumentsContract.Document.FLAG_SUPPORTS_DELETE or
+                        (if (isDir) DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE else 0)
+                    val canWrite = (flags and writeFlags) != 0
                     val docUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
                     items += SafItem(
                         uri = docUri.toString(),
@@ -807,7 +810,12 @@ class AndroidAppStorageRepository(
     }
 
     private suspend fun exportRecursive(treeUri: String, item: SafItem, parent: File): File {
-        val target = File(parent, item.name)
+        // Another app names its files; a name with a path can't leave the folder.
+        val name = item.name
+        if (name.isEmpty() || name == "." || name == ".." || name.any { it == '/' || it == '\\' || it == '\u0000' }) {
+            throw IOException("Unsafe name: $name")
+        }
+        val target = File(parent, name)
         if (item.isDirectory) {
             if (!target.exists() && !target.mkdirs()) throw IOException("Could not create ${target.name}.")
             val children = list(treeUri, item.documentId, showHidden = true).getOrThrow()

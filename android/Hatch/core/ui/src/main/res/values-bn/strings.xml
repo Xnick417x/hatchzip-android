@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">বেরিয়ে যান</string>
     <string name="ui_large_text_cant_encode">এই ফাইলটি %1$s টেক্সট, যেখানে এর কিছু অক্ষর রাখা যায় না।</string>
     <string name="ui_large_text_utf16">এই UTF-16 টেক্সট ফাইলটি এখানে খোলার জন্য খুব বড়। এটি অন্য অ্যাপে খুলুন।</string>
+    <string name="ui_name_empty">একটি নাম লিখুন।</string>
+    <string name="ui_name_slash">নামে / থাকতে পারবে না।</string>
+    <string name="ui_folder_read_failed">এই ফোল্ডারটি পড়া যায়নি।</string>
+    <string name="ui_create_failed">এখানে এটি তৈরি করা যায়নি।</string>
 </resources>

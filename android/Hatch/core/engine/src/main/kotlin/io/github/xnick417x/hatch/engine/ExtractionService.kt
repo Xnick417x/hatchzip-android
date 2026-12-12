@@ -58,7 +58,8 @@ class ExtractionService : Service() {
         val id = if (archive != null) graph.tasks.idOf(archive, fallback) ?: return else fallback
         when (action) {
             ACTION_PAUSE -> graph.tasks.pause(id)
-            ACTION_RESUME -> graph.tasks.resume(id)
+            // An old notification can't run a task that has since finished.
+            ACTION_RESUME -> if (graph.tasks.tasks.value.firstOrNull { it.id == id }?.canResume == true) graph.tasks.resume(id)
             ACTION_PAUSE_ALL -> graph.tasks.pauseAll()
         }
     }
@@ -268,7 +269,8 @@ class ExtractionService : Service() {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             foreground = false
         }
-        stopSelf(latestStartId)
+        // A timeout must stop the service whatever start came in after.
+        if (force) stopSelf() else stopSelf(latestStartId)
     }
 
     override fun onDestroy() {

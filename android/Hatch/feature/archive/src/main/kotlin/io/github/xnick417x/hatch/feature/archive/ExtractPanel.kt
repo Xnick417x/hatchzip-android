@@ -66,7 +66,8 @@ import io.github.xnick417x.hatch.ui.components.rememberFormats
 @Composable
 fun ExtractPanel(state: ArchiveUiState, actions: PanelActions, modifier: Modifier = Modifier, showHeader: Boolean = true) {
     val info = state.info ?: return
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Tight gaps, so Extract stays in view without scrolling on a phone.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (info.state) {
             ArchiveState.FRESH -> FreshPanel(state, info, actions, showHeader)
             ArchiveState.RESUME -> ResumePanel(state, info, actions)
@@ -81,7 +82,7 @@ private fun ColumnScope.FreshPanel(state: ArchiveUiState, info: ArchiveInfo, act
     val a = actions.actions
     if (showHeader) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.large) {
-            ArchiveHeader(info, compact = true, modifier = Modifier.padding(12.dp))
+            ArchiveHeader(info, compact = true, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
     }
     PanelTitle(stringResource(R.string.archive_extract_to))
@@ -294,7 +295,7 @@ private fun NoteText(note: SpaceNote, fits: Boolean) {
     }
     Row(verticalAlignment = Alignment.Top) {
         Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.padding(top = 2.dp).size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -311,7 +312,7 @@ private fun StatusCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (progress) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
@@ -326,7 +327,7 @@ private fun StatusCard(
             }
             if (body != null) {
                 androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                    androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodySmall,
                 ) { body() }
             }
         }
@@ -423,7 +424,7 @@ private fun SpaceFigure(label: String, value: String, modifier: Modifier) {
 @Composable
 private fun NamesLine(count: Long) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Text(
                 pluralStringResource(R.plurals.archive_names_ok, count.toPluralCount(), count),
@@ -452,8 +453,7 @@ private fun SwitchRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(vertical = 2.dp),
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {

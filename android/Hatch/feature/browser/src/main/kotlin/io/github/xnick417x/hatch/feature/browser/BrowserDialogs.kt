@@ -656,7 +656,7 @@ internal fun PropertiesContent(
             total == null -> stringResource(R.string.browser_props_counting)
             state.counting -> "${formats.size(total)}, ${stringResource(R.string.browser_props_counting)}"
             single != null && !single.isDirectory && total > 1024L ->
-                "${formats.size(total)} (${java.text.NumberFormat.getIntegerInstance().format(total)} bytes)"
+                "${formats.size(total)} (${stringResource(R.string.browser_props_exact_bytes, java.text.NumberFormat.getIntegerInstance().format(total))})"
             else -> formats.size(total)
         }
         PropRow(stringResource(R.string.browser_props_size), sizeText)

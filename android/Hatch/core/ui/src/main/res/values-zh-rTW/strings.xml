@@ -69,4 +69,8 @@
     <string name="ui_large_text_discard_yes">離開</string>
     <string name="ui_large_text_cant_encode">這個檔案是 %1$s 文字，無法包含其中的部分字元。</string>
     <string name="ui_large_text_utf16">這個 UTF-16 文字檔太大，無法在此開啟。請改用其他應用程式開啟。</string>
+    <string name="ui_name_empty">請輸入名稱。</string>
+    <string name="ui_name_slash">名稱不能包含 /。</string>
+    <string name="ui_folder_read_failed">無法讀取此資料夾。</string>
+    <string name="ui_create_failed">無法在此處建立。</string>
 </resources>

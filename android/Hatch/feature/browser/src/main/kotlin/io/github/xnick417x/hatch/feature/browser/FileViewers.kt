@@ -96,11 +96,12 @@ object QuickExtract {
     }
 }
 
-// A shared file:// path: shared storage only, never /data.
+// A shared file:// path: under /storage, never an app's own data folder.
 internal fun isSharedStoragePath(path: String?): Boolean {
     if (path.isNullOrEmpty()) return false
     val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
-    return !real.startsWith("/data/") && real != "/data"
+    return real.startsWith("/storage/") && !real.contains("/Android/data/") && !real.contains("/Android/obb/") &&
+        !real.endsWith("/Android/data") && !real.endsWith("/Android/obb")
 }
 
 // Another app's file name, made safe as one file name.

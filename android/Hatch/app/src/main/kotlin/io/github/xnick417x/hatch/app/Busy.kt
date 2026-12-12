@@ -34,11 +34,12 @@ object Busy {
         }
     }
 
-    // Whether [path] is [root] or inside it.
+    // Whether [path] is [root] or inside it; shared storage ignores case.
     fun within(path: String, root: String, ignoreCase: Boolean = false): Boolean {
         val p = File(path).absolutePath.replace('\\', '/').trimEnd('/')
         val r = File(root).absolutePath.replace('\\', '/').trimEnd('/')
-        return p.equals(r, ignoreCase) || p.startsWith("$r/", ignoreCase)
+        val anyCase = ignoreCase || p.startsWith("/storage/")
+        return p.equals(r, anyCase) || p.startsWith("$r/", anyCase)
     }
 
     private fun sameFolder(a: String, b: String) = within(a, b) && within(b, a)

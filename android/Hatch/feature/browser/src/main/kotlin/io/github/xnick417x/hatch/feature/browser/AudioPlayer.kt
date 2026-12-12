@@ -613,7 +613,7 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
             }
         }
         val art = remember(now.art) { now.art?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-        // Paused, the bar swipes away to stop; playing, it stays.
+        // Swiping the bar away stops the music, playing or paused.
         var swipe by remember { mutableFloatStateOf(0f) }
         var barWidth by remember { mutableFloatStateOf(1f) }
         androidx.compose.material3.Surface(
@@ -625,7 +625,6 @@ fun MiniPlayerBar(modifier: Modifier = Modifier) {
                 .alpha(1f - (kotlin.math.abs(swipe) / barWidth).coerceIn(0f, 0.8f))
                 .draggable(
                     orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
-                    enabled = !now.playing,
                     // Follows the finger; a fifth of the width or a flick dismisses.
                     state = androidx.compose.foundation.gestures.rememberDraggableState { delta -> swipe += delta },
                     onDragStopped = { velocity ->

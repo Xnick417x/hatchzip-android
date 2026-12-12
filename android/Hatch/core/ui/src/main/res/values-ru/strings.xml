@@ -72,4 +72,8 @@
     <string name="ui_large_text_discard_yes">Выйти</string>
     <string name="ui_large_text_cant_encode">Этот файл в кодировке %1$s, которая не поддерживает некоторые из этих символов.</string>
     <string name="ui_large_text_utf16">Этот текстовый файл в кодировке UTF-16 слишком велик, чтобы открыть его здесь. Откройте его в другом приложении.</string>
+    <string name="ui_name_empty">Введите название.</string>
+    <string name="ui_name_slash">Название не может содержать /.</string>
+    <string name="ui_folder_read_failed">Не удалось прочитать эту папку.</string>
+    <string name="ui_create_failed">Не удалось создать здесь.</string>
 </resources>

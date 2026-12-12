@@ -200,21 +200,22 @@ private fun saveLocalEditorFile(path: String, content: String): Result<Unit> = r
     val target = File(path)
     val parent = target.parentFile
     val bytes = content.toByteArray(Charsets.UTF_8)
-    val tmp = if (parent != null) File(parent, ".${target.name}.hatch-edit") else null
-    if (tmp != null) {
-        try {
-            // Synced before replacing, so a power cut can't empty the file.
-            FileOutputStream(tmp).use { out ->
-                out.write(bytes)
-                out.fd.sync()
-            }
-            if (tmp.renameTo(target)) return@runCatching
-        } catch (_: Exception) {
-        } finally {
-            if (tmp.exists()) runCatching { tmp.delete() }
-        }
+    if (parent == null) {
+        target.writeBytes(bytes)
+        return@runCatching
     }
-    target.writeBytes(bytes)
+    // A short unique name, so long names and two saves can't clash.
+    val tmp = File(parent, ".${java.util.UUID.randomUUID()}.hatch-edit")
+    try {
+        // Synced before replacing, so a power cut can't empty the file.
+        FileOutputStream(tmp).use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(target)) throw java.io.IOException("Could not save ${target.name}.")
+    } finally {
+        if (tmp.exists()) runCatching { tmp.delete() }
+    }
 }
 
 @Composable
@@ -245,6 +246,9 @@ fun FileEditorDialog(
     var saving by remember(source.key) { mutableStateOf(false) }
     var confirmDiscard by remember(source.key) { mutableStateOf(false) }
     var overflowOpen by remember(source.key) { mutableStateOf(false) }
+    val vScroll = rememberScrollState()
+    val hScroll = rememberScrollState()
+    var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
 
     val dirty = loaded != null && loaded?.error == null && value.text != savedText
     val matches = remember(value.text, findQuery, showFind) {
@@ -301,6 +305,11 @@ fun FileEditorDialog(
         matchIndex = safe
         val pos = matches[safe]
         value = value.copy(selection = TextRange(pos, (pos + findQuery.length).coerceAtMost(value.text.length)))
+        // The editor isn't focused while Find is, so it is scrolled to the match here.
+        val shown = layout ?: return
+        val at = pos.coerceAtMost(shown.layoutInput.text.length)
+        scope.launch { vScroll.animateScrollTo((shown.getLineTop(shown.getLineForOffset(at)) - 200f).toInt().coerceAtLeast(0)) }
+        if (!wordWrap) scope.launch { hScroll.animateScrollTo((shown.getHorizontalPosition(at, true) - 100f).toInt().coerceAtLeast(0)) }
     }
 
     Dialog(
@@ -534,8 +543,6 @@ fun FileEditorDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    val vScroll = rememberScrollState()
-                    val hScroll = rememberScrollState()
                     val editorModifier = if (wordWrap) {
                         Modifier.fillMaxSize().verticalScroll(vScroll).padding(16.dp)
                     } else {
@@ -553,6 +560,7 @@ fun FileEditorDialog(
                                 color = MaterialTheme.colorScheme.onSurface,
                             ),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            onTextLayout = { layout = it },
                             modifier = editorModifier,
                         )
                         ScrollStateFastScrollbar(vScroll, Modifier.align(Alignment.TopEnd))
@@ -619,7 +627,8 @@ private fun HtmlViewerPane(
                 settings.javaScriptEnabled = false
                 // Offline for real: a page can't fetch anything from the internet.
                 settings.blockNetworkLoads = true
-                settings.allowFileAccess = true
+                // Pictures beside the page load; a page shown from "/" gets none.
+                settings.allowFileAccess = baseDir.trimEnd('/').isNotEmpty()
                 settings.allowContentAccess = false
                 @Suppress("DEPRECATION")
                 settings.allowFileAccessFromFileURLs = false
@@ -629,16 +638,26 @@ private fun HtmlViewerPane(
                 settings.displayZoomControls = false
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                val root = runCatching { java.io.File(baseDir).canonicalPath }.getOrDefault("/").trimEnd('/') + "/"
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        val url = request?.url ?: return false
-                        if (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto") {
+                        val url = request?.url ?: return true
+                        // Only a tap opens a link; a page can't redirect on its own.
+                        if (request?.hasGesture() == true && (url.scheme == "http" || url.scheme == "https" || url.scheme == "mailto")) {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             }
-                            return true
                         }
-                        return false
+                        return true
+                    }
+
+                    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
+                        val url = request?.url ?: return null
+                        if (url.scheme != "file") return null
+                        // Files only from the page's own folder, never elsewhere.
+                        val real = runCatching { java.io.File(url.path.orEmpty()).canonicalPath }.getOrNull()
+                        if (real != null && root != "/" && real.startsWith(root)) return null
+                        return android.webkit.WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
                 }
                 webViewRef.value = this

@@ -41,11 +41,12 @@ internal data class PropertiesState(
         get() {
             val list = items ?: return null
             val files = list.filterNot { it.isDirectory }.sumOf { it.size }
-            val hasFolders = list.any { it.isDirectory }
+            val hasFolders = list.any { it.isDirectory && !it.isSymlink }
             return if (hasFolders) files + (stats?.bytes ?: 0) else files
         }
 
-    val counting: Boolean get() = items?.any { it.isDirectory } == true && stats?.done != true
+    // Linked folders are never walked, so they don't keep it counting.
+    val counting: Boolean get() = items?.any { it.isDirectory && !it.isSymlink } == true && stats?.done != true
 }
 
 // Properties work, owned by the ViewModel to survive rotation.

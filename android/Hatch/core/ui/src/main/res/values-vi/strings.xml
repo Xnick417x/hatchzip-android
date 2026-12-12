@@ -69,4 +69,8 @@
     <string name="ui_large_text_discard_yes">Thoát</string>
     <string name="ui_large_text_cant_encode">Tệp này là văn bản %1$s, không thể chứa một số ký tự trong số này.</string>
     <string name="ui_large_text_utf16">Tệp văn bản UTF-16 này quá lớn để mở ở đây. Hãy mở bằng ứng dụng khác.</string>
+    <string name="ui_name_empty">Hãy nhập tên.</string>
+    <string name="ui_name_slash">Tên không được chứa /.</string>
+    <string name="ui_folder_read_failed">Không thể đọc thư mục này.</string>
+    <string name="ui_create_failed">Không thể tạo ở đây.</string>
 </resources>

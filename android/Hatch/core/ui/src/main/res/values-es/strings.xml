@@ -71,4 +71,8 @@
     <string name="ui_large_text_discard_yes">Salir</string>
     <string name="ui_large_text_cant_encode">Este archivo es de texto %1$s, que no admite algunos de estos caracteres.</string>
     <string name="ui_large_text_utf16">Este archivo de texto UTF-16 es demasiado grande para abrirlo aquí. Ábrelo con otra app.</string>
+    <string name="ui_name_empty">Introduce un nombre.</string>
+    <string name="ui_name_slash">Los nombres no pueden contener /.</string>
+    <string name="ui_folder_read_failed">No se pudo leer esta carpeta.</string>
+    <string name="ui_create_failed">No se pudo crear aquí.</string>
 </resources>

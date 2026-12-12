@@ -189,16 +189,15 @@
             android:name="io.github.xnick417x.hatch.app.QuickExtractActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:taskAffinity=""
             android:label="@string/quick_extract_label"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <!-- No noHistory: leaving it would cancel a slow copy. It closes itself when done. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
-                <data android:scheme="file" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/x-7z-compressed" />

@@ -79,15 +79,18 @@ class TaskPromptViewModel(private val tasks: TaskRepository) : ViewModel() {
 
     fun cancelPassword(taskId: Long) = tasks.answerPassword(taskId, null)
 
-    fun confirmReplace() {
+    // Only the prompt still shown is answered, never the one after it.
+    fun confirmReplace(shown: TaskPrompt.Replace? = null) {
         val prompt = tasks.prompt.value as? TaskPrompt.Replace ?: return
+        if (shown != null && shown !== prompt) return
         val answer = buildReplaceAnswer(prompt.question, currentDraft(prompt))
         draft.value = null
         tasks.answerReplace(prompt.taskId, answer)
     }
 
-    fun cancelReplace() {
+    fun cancelReplace(shown: TaskPrompt.Replace? = null) {
         val prompt = tasks.prompt.value as? TaskPrompt.Replace ?: return
+        if (shown != null && shown !== prompt) return
         draft.value = null
         tasks.answerReplace(prompt.taskId, null)
     }

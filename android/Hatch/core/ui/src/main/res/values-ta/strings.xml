@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">வெளியேறு</string>
     <string name="ui_large_text_cant_encode">இந்தக் கோப்பு %1$s உரை, இதில் இந்த எழுத்துகளில் சிலவற்றைக் கொள்ள முடியாது.</string>
     <string name="ui_large_text_utf16">இந்த UTF-16 உரைக் கோப்பு இங்கே திறக்க முடியாத அளவு பெரியது. வேறொரு ஆப்ஸில் திறக்கவும்.</string>
+    <string name="ui_name_empty">ஒரு பெயரை உள்ளிடவும்.</string>
+    <string name="ui_name_slash">பெயர்களில் / இருக்கக்கூடாது.</string>
+    <string name="ui_folder_read_failed">இந்தக் கோப்புறையைப் படிக்க முடியவில்லை.</string>
+    <string name="ui_create_failed">இதை இங்கே உருவாக்க முடியவில்லை.</string>
 </resources>

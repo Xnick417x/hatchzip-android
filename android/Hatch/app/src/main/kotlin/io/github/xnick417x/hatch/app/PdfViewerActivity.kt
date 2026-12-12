@@ -87,7 +87,6 @@ import io.github.xnick417x.hatch.ui.theme.HatchZipTheme
 import io.github.xnick417x.hatch.ui.theme.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -97,7 +96,8 @@ import kotlinx.coroutines.withContext
 class PdfViewerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val uri = intent?.data
+        // A file:// link must be shared storage, never a private folder.
+        val uri = intent?.data?.takeUnless { it.scheme == "file" && !UriResolver.isSharedPath(it.path) }
         val settings = DataGraph.get(this).settings.settings
         setContent {
             val s by settings.collectAsState(initial = null)
@@ -199,8 +199,13 @@ private class PdfDocument(private val fd: ParcelFileDescriptor, password: String
     val pageCount: Int = renderer.pageCount
 
     // Page aspect ratios, read once so the list can lay out early.
-    val ratios: List<Float> = List(pageCount) { i ->
-        renderer.openPage(i).use { p -> if (p.height > 0) p.width.toFloat() / p.height else 0.75f }
+    val ratios: List<Float> = try {
+        List(pageCount) { i ->
+            renderer.openPage(i).use { p -> if (p.height > 0 && p.width > 0) p.width.toFloat() / p.height else 0.75f }
+        }
+    } catch (e: Exception) {
+        runCatching { renderer.close() }
+        throw e
     }
 
     suspend fun render(index: Int, widthPx: Int): Bitmap = lock.withLock {
@@ -260,26 +265,31 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
     }
     LaunchedEffect(uri, password) {
         load = PdfLoad.Loading
+        val caller = coroutineContext[kotlinx.coroutines.Job]
         // A PDF that opens after the screen left is closed, not leaked.
         val opened = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             if (uri == null) return@withContext PdfLoad.Failed(R.string.pdf_cannot_open)
-            var fd: ParcelFileDescriptor? = null
-            try {
-                fd = context.contentResolver.openFileDescriptor(uri, "r") ?: return@withContext PdfLoad.Failed(R.string.pdf_cannot_open)
+            val fd = try {
+                context.contentResolver.openFileDescriptor(uri, "r")
+            } catch (_: Exception) {
+                null
+            } ?: return@withContext PdfLoad.Failed(R.string.pdf_cannot_open)
+            val result = try {
                 PdfLoad.Ready(PdfDocument(fd, password))
             } catch (_: SecurityException) {
-                runCatching { fd?.close() }
+                runCatching { fd.close() }
                 // Locked: Android 15+ opens it with its password, older can't.
                 if (android.os.Build.VERSION.SDK_INT >= 35) PdfLoad.NeedsPassword(wrong = password != null) else PdfLoad.Failed(R.string.pdf_protected)
             } catch (_: Exception) {
-                runCatching { fd?.close() }
+                runCatching { fd.close() }
                 PdfLoad.Failed(R.string.pdf_damaged)
             }
-        }
-        if (!isActive) {
-            (opened as? PdfLoad.Ready)?.doc?.close()
-            return@LaunchedEffect
-        }
+            if (caller?.isActive == false) {
+                (result as? PdfLoad.Ready)?.doc?.close()
+                return@withContext null
+            }
+            result
+        } ?: return@LaunchedEffect
         load = opened
     }
     DisposableEffect(load) {
@@ -331,7 +341,7 @@ private fun PdfViewer(uri: Uri?, nameOf: (Uri) -> String, onShare: (Uri) -> Unit
                             Icon(Icons.Outlined.Print, contentDescription = stringResource(R.string.pdf_print))
                         }
                     }
-                    if (uri != null) {
+                    if (uri != null && load is PdfLoad.Ready) {
                         IconButton(onClick = { onShare(uri) }) {
                             Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.pdf_share))
                         }

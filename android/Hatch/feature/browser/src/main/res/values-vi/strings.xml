@@ -329,6 +329,10 @@
     <string name="browser_network_hostkey_changed_title">Danh tính máy chủ đã thay đổi</string>
     <string name="browser_network_hostkey_changed_body">Khóa nhận dạng của %1$s khác với khóa bạn đã tin cậy. Nếu máy chủ không được cài lại hay thay đổi, có thể ai đó đang chặn kết nối.</string>
     <string name="browser_network_hostkey_type">Loại khóa: %1$s</string>
+    <string name="browser_network_hostkey_previous">Đã tin cậy trước đây:</string>
+    <string name="browser_network_cert_subject">Cấp cho: %1$s</string>
+    <string name="browser_network_cert_issuer">Cấp bởi: %1$s</string>
+    <string name="browser_network_cert_until">Có hiệu lực đến: %1$s</string>
     <string name="browser_network_hostkey_trust">Tin cậy</string>
     <string name="browser_network_hostkey_trust_new">Tin cậy khóa mới</string>
     <string name="browser_network_hostkey_cancel">Hủy</string>
@@ -460,4 +464,5 @@
     <string name="browser_network_ftp_address_auto">Tự động</string>
     <string name="browser_pack_xapk_bad_name">Tên tệp không được chứa / hoặc \\, hoặc bắt đầu bằng dấu chấm.</string>
     <string name="browser_media_save_rotation_failed">Không thể lưu góc xoay của video này.</string>
+    <string name="browser_props_exact_bytes">%1$s byte</string>
 </resources>

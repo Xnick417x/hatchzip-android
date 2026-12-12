@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // One archive: open, browse and extract; closed before tasks run.
@@ -86,6 +87,9 @@ class ArchiveViewModel(
     private var searchJob: Job? = null
     private var planJob: Job? = null
     private var plannedFor: PlanInput? = null
+
+    // This screen's own file previews, removed when it closes.
+    private val previewDirs = java.util.concurrent.CopyOnWriteArrayList<File>()
 
     // What "beside the archive" creates, once the top is listed.
     private var hereResult: String? = null
@@ -142,7 +146,9 @@ class ArchiveViewModel(
             when (result) {
                 is OpenResult.Opened -> {
                     // A task may have started for this archive while it was being read.
-                    if (activeTask(tasks.tasks.value) != null) {
+                    if (!isActive) {
+                        result.session.close()
+                    } else if (activeTask(tasks.tasks.value) != null) {
                         result.session.close()
                         onTasks(tasks.tasks.value)
                     } else if (!visible) {
@@ -340,7 +346,9 @@ class ArchiveViewModel(
         if (_state.value.extractingEntry != null) return
         viewModelScope.launch {
             _state.update { it.copy(extractingEntry = entry.name) }
-            val dir = File(cacheDir, "archive_preview").apply { mkdirs() }
+            // Each preview gets its own folder, cleared when this screen closes.
+            val dir = File(cacheDir, "archive_preview/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+            previewDirs += dir
             val dest = File(dir, safeEntryName(entry.name))
             val result = s.extractEntry(entry.path, dest.path)
             _state.update { it.copy(extractingEntry = null) }
@@ -395,16 +403,19 @@ class ArchiveViewModel(
             val dir = File(cacheDir, "archive_export").apply { mkdirs() }
             val tmp = File(dir, safeEntryName(entry.name))
             if (tmp.exists()) runCatching { tmp.deleteRecursively() }
-            val extracted = if (entry.dir) {
-                s.extractFolder(entry.path, tmp.path).map { tmp.path }
-            } else {
-                s.extractEntry(entry.path, tmp.path)
+            val res = try {
+                val extracted = if (entry.dir) {
+                    s.extractFolder(entry.path, tmp.path).map { tmp.path }
+                } else {
+                    s.extractEntry(entry.path, tmp.path)
+                }
+                extracted.fold(
+                    onSuccess = { appStorage.importLocalPaths(treeUri, parentDocId, listOf(tmp.path), move = true) },
+                    onFailure = { Result.failure(it) },
+                )
+            } finally {
+                if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             }
-            val res = extracted.fold(
-                onSuccess = { appStorage.importLocalPaths(treeUri, parentDocId, listOf(tmp.path), move = true) },
-                onFailure = { Result.failure(it) },
-            )
-            if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             _state.update { it.copy(extractingEntry = null) }
             res.fold(
                 onSuccess = { _effects.send(ArchiveEffect.Message("Extracted ${entry.name}")) },
@@ -433,16 +444,19 @@ class ArchiveViewModel(
             val dir = File(cacheDir, "archive_net_export").apply { mkdirs() }
             val tmp = File(dir, safeEntryName(entry.name))
             if (tmp.exists()) runCatching { tmp.deleteRecursively() }
-            val extracted = if (entry.dir) {
-                s.extractFolder(entry.path, tmp.path).map { tmp.path }
-            } else {
-                s.extractEntry(entry.path, tmp.path)
+            val res = try {
+                val extracted = if (entry.dir) {
+                    s.extractFolder(entry.path, tmp.path).map { tmp.path }
+                } else {
+                    s.extractEntry(entry.path, tmp.path)
+                }
+                extracted.fold(
+                    onSuccess = { network.uploadLocalPaths(server, destPath, listOf(tmp.path), move = true) },
+                    onFailure = { Result.failure(it) },
+                )
+            } finally {
+                if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             }
-            val res = extracted.fold(
-                onSuccess = { network.uploadLocalPaths(server, destPath, listOf(tmp.path), move = true) },
-                onFailure = { Result.failure(it) },
-            )
-            if (tmp.exists()) runCatching { tmp.deleteRecursively() }
             _state.update { it.copy(extractingEntry = null) }
             res.fold(
                 onSuccess = { _effects.send(ArchiveEffect.Message("Extracted ${entry.name}")) },
@@ -491,9 +505,10 @@ class ArchiveViewModel(
         val forced = info.inPlaceRefusal != null
         // Extract here is always offered.
         val hereAvailable = true
-        // This screen's choice, else the remembered one.
-        val custom = savedState.get<String>(KEY_FOLDER) ?: s.extractFolder
-        val saved = (savedState.get<String>(KEY_DESTINATION) ?: s.extractDestination)?.let { n -> Destination.entries.firstOrNull { it.name == n } }
+        // This screen's choice, else the remembered one, else the last one used.
+        val custom = (savedState.get<String>(KEY_FOLDER) ?: s.extractFolder ?: s.lastExtractFolder)?.takeIf { File(it).isDirectory }
+        val saved = (savedState.get<String>(KEY_DESTINATION) ?: s.extractDestination ?: s.lastExtractDestination)
+            ?.let { n -> Destination.entries.firstOrNull { it.name == n } }
         val destination = when {
             saved == Destination.HERE && hereAvailable -> Destination.HERE
             saved == Destination.CUSTOM && custom != null -> Destination.CUSTOM
@@ -609,23 +624,29 @@ class ArchiveViewModel(
                 here = false,
             )
         }
-        if (opts.remember && info.state == ArchiveState.FRESH) {
-            viewModelScope.launch {
+        // One write, finished even when the screen closes at once.
+        if (info.state == ArchiveState.FRESH) {
+            viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
                 runCatching {
                     settings.update {
-                        it.copy(
-                            extractDestination = opts.destination.name,
-                            extractFolder = opts.customFolder,
-                            keepArchive = if (opts.keepForced) it.keepArchive else opts.keepArchive,
-                            openWhenDone = opts.openWhenDone,
+                        val last = it.copy(
+                            lastExtractDestination = opts.destination.name,
+                            lastExtractFolder = opts.customFolder ?: it.lastExtractFolder,
                         )
+                        when {
+                            opts.remember -> last.copy(
+                                extractDestination = opts.destination.name,
+                                extractFolder = opts.customFolder,
+                                keepArchive = if (opts.keepForced) it.keepArchive else opts.keepArchive,
+                                openWhenDone = opts.openWhenDone,
+                            )
+                            // Unticking Remember and extracting forgets the remembered choice too.
+                            it.extractDestination != null -> last.copy(extractDestination = null, extractFolder = null)
+                            else -> last
+                        }
                     }
                 }
             }
-        }
-        // Unticking Remember and extracting forgets the remembered choice too.
-        if (!opts.remember && info.state == ArchiveState.FRESH && currentSettings?.extractDestination != null) {
-            viewModelScope.launch { runCatching { settings.update { it.copy(extractDestination = null, extractFolder = null) } } }
         }
         // Opens the output only if asked; else Settings decides.
         if (info.state == ArchiveState.FRESH) io.github.xnick417x.hatch.engine.OpenWhenDone.set(info.primary, opts.openWhenDone)
@@ -760,6 +781,9 @@ class ArchiveViewModel(
 
     override fun onCleared() {
         closeSession()
+        // Previews may hold decrypted files; none outlive the screen.
+        val dirs = previewDirs.toList()
+        if (dirs.isNotEmpty()) Thread { dirs.forEach { it.deleteRecursively() } }.start()
         super.onCleared()
     }
 

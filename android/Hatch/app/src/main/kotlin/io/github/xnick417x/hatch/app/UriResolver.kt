@@ -56,11 +56,14 @@ object UriResolver {
 
     private val STORAGE_ALIASES = listOf("/sdcard", "/mnt/sdcard", "/storage/self/primary", "/mnt/user/0/primary")
 
-    // Shared storage, never a private app folder under /data.
+    // Shared storage only: under /storage, never an app's own data folder.
     fun isSharedPath(path: String?): Boolean {
         if (path.isNullOrEmpty()) return false
         val real = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
-        return real != "/data" && !real.startsWith("/data/")
+        val primary = runCatching { Environment.getExternalStorageDirectory().canonicalPath }.getOrNull()
+        val shared = real.startsWith("/storage/") || (primary != null && (real == primary || real.startsWith("$primary/")))
+        return shared && !real.contains("/Android/data/") && !real.contains("/Android/obb/") &&
+            !real.endsWith("/Android/data") && !real.endsWith("/Android/obb")
     }
 
     // The path behind [uri] when one can be found without copying.
@@ -94,7 +97,8 @@ object UriResolver {
         if (authority == "media" || authority.startsWith("media")) return dataColumn(context, uri)
         // Some file managers put the path in their own provider URIs.
         uri.path?.let { p ->
-            val candidates = listOf(p, p.substringAfter("/root"), p.substringAfter("/external_files").let { "${Environment.getExternalStorageDirectory().path}$it" })
+            val external = p.substringAfter("/external_files", "").takeIf { it.isNotEmpty() }?.let { Environment.getExternalStorageDirectory().path + it }
+            val candidates = listOfNotNull(p, p.substringAfter("/root"), external)
             candidates.firstOrNull { it.startsWith("/storage/") && File(it).isFile }?.let { return it }
         }
         return dataColumn(context, uri)
@@ -121,18 +125,16 @@ object UriResolver {
                     }
                 }
                 else -> uri.path?.let { p ->
-                    listOf(p, p.substringAfter("/root"), Environment.getExternalStorageDirectory().path + p.substringAfter("/external_files"))
+                    val external = p.substringAfter("/external_files", "").takeIf { it.isNotEmpty() }?.let { Environment.getExternalStorageDirectory().path + it }
+                    listOfNotNull(p, p.substringAfter("/root"), external)
                         .firstOrNull { it.startsWith("/storage/") && File(it).isDirectory }
                 } ?: runCatching { pathOf(context, uri) }.getOrNull()
             }
             else -> null
         } ?: return null
         val dir = File(path).normalize()
-        if (!dir.isDirectory) return null
-        // HatchZip's private files are not for browsing.
-        val own = runCatching { File(context.applicationInfo.dataDir).canonicalFile }.getOrNull()
-        val real = runCatching { dir.canonicalFile }.getOrNull() ?: return null
-        if (own != null && generateSequence(real) { it.parentFile }.any { it == own }) return null
+        // Private files, Hatch's or any app's, are not for browsing.
+        if (!dir.isDirectory || !isSharedPath(dir.path)) return null
         return dir.path
     }
 
@@ -159,6 +161,7 @@ object UriResolver {
         if (colon < 0) return null
         val volume = docId.substring(0, colon)
         val rest = docId.substring(colon + 1)
+        if (volume.isEmpty() || '/' in volume || volume == "." || volume == "..") return null
         val root = if (volume.equals("primary", ignoreCase = true)) primaryRoot else "/storage/$volume"
         return if (rest.isEmpty()) root else "$root/$rest"
     }
@@ -173,8 +176,10 @@ object UriResolver {
     // Downloads hides paths; same name and size means same file.
     private fun downloadsByName(context: Context, uri: Uri): String? {
         val (name, size) = nameAndSize(context, uri) ?: return null
+        // One plain name of a known size, else the match can't be trusted.
+        if (size == null || name != safeName(name)) return null
         val f = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), name)
-        return f.path.takeIf { f.isFile && (size == null || f.length() == size) }
+        return f.path.takeIf { f.isFile && f.length() == size }
     }
 
     private fun nameAndSize(context: Context, uri: Uri): Pair<String, Long?>? = runCatching {
@@ -216,7 +221,11 @@ object UriResolver {
     fun safeName(name: String): String {
         val base = name.substringAfterLast('/').substringAfterLast('\\').trim()
         val cleaned = base.map { if (it in "\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("")
-        return cleaned.trimStart('.').ifEmpty { "archive" }.take(200)
+        val name = cleaned.trimStart('.').ifEmpty { "archive" }
+        if (name.length <= 200) return name
+        // Cut from the middle, so .zip or .tar.gz stays on the end.
+        val ext = name.substringAfter('.', "").takeLast(20).let { if (it.isEmpty()) "" else ".$it" }
+        return name.take(200 - ext.length) + ext
     }
 
     private fun Cursor.stringAt(column: String): String? {

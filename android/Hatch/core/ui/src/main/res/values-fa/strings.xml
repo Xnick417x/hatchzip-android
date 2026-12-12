@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">خروج</string>
     <string name="ui_large_text_cant_encode">این فایل متن %1$s است و نمی‌تواند برخی از این نویسه‌ها را در خود جای دهد.</string>
     <string name="ui_large_text_utf16">این فایل متنی UTF-16 برای باز شدن در اینجا بسیار بزرگ است. آن را با برنامهٔ دیگری باز کنید.</string>
+    <string name="ui_name_empty">یک نام وارد کنید.</string>
+    <string name="ui_name_slash">نام‌ها نمی‌توانند / داشته باشند.</string>
+    <string name="ui_folder_read_failed">این پوشه خوانده نشد.</string>
+    <string name="ui_create_failed">ساختن آن در اینجا ممکن نشد.</string>
 </resources>

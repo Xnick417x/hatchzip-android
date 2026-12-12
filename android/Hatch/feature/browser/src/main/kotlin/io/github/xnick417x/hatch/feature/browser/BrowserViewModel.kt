@@ -255,6 +255,11 @@ internal class BrowserViewModel(
                     }
                     raw = emptyList()
                     rawPath = p
+                    // A bookmarked file here can't open: lift its cover now, not after 15 seconds.
+                    if (BrowseMemory.localFileToOpen?.let(::parentOf) == p) {
+                        BrowseMemory.localFileToOpen = null
+                        BookmarkReturn.giveUp()
+                    }
                     _state.update { s ->
                         if (s.path != p) return@update s
                         s.copy(
@@ -517,16 +522,24 @@ internal class BrowserViewModel(
     }
 
     private fun launch(p: String) {
-        if (deps.launcher.open(p)) BookmarkReturn.fileClosed() else show(BrowserMessage.NoAppToOpen(p))
+        if (deps.launcher.open(p)) {
+            BookmarkReturn.fileClosed()
+        } else {
+            // Nothing opened: lift a bookmark's cover so the reason shows.
+            BookmarkReturn.disarm()
+            show(BrowserMessage.NoAppToOpen(p))
+        }
     }
 
     fun openArchive(p: String) {
         if (!deps.engineAvailable) {
+            BookmarkReturn.disarm()
             show(BrowserMessage.EngineUnavailable)
             return
         }
         // The engine can't read LZ4; one-stream files open as their layer.
         if (Archives.formatOf(nameOf(p)) == "TAR.LZ4") {
+            BookmarkReturn.disarm()
             requestExtractTo(listOf(p), start = null)
             return
         }

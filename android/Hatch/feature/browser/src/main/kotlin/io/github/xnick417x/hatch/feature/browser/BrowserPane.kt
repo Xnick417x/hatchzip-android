@@ -312,6 +312,7 @@ internal fun BrowserPane(
             onOpenAsArchive = { p -> vm.openArchive(p) },
             onExtracted = { msg ->
                 xapkTarget.value = null
+                BookmarkReturn.fileClosed()
                 vm.refresh(silent = true)
                 uiScope.launch { snackbar.showFastSnackbar(msg) }
             },

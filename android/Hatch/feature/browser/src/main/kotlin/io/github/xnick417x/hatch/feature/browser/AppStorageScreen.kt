@@ -275,6 +275,10 @@ internal fun AppStoragePane(
         }
     }
     val canGoUp = stack.size > 1
+    // A second quick Back can't empty the trail.
+    fun goUp() {
+        if (stack.size > 1) stack = stack.dropLast(1)
+    }
     val selecting = selection.isNotEmpty()
     val selectedItems = remember(items, selection) { items.filter { it.documentId in selection } }
     val allSelectedWritable = remember(selectedItems) { selectedItems.isNotEmpty() && selectedItems.all { it.canWrite } }
@@ -311,48 +315,52 @@ internal fun AppStoragePane(
         }
     }
 
+    // App-wide, so leaving the screen can't stop a copy halfway; messages use the screen's scope.
     val performTransfer: (List<SafItem>, StorageDestination, Boolean, () -> Unit) -> Unit = { targets, dest, move, onDone ->
-        scope.launch {
+        NetworkJobs.scope.launch {
             busy = true
-            val res = when (dest) {
-                is StorageDestination.Local -> repo.exportItemsToLocal(treeUri, targets, dest.path, move)
-                is StorageDestination.AppStorage -> {
-                    if (move && dest.treeUri == treeUri && dest.documentId == current?.first) {
-                        Result.failure(IllegalArgumentException("Already in this folder."))
-                    } else {
-                        repo.transferSafItems(treeUri, targets, dest.treeUri, dest.documentId, move)
+            try {
+                val res = when (dest) {
+                    is StorageDestination.Local -> LocalTransfers.holding(listOf(dest.path)) { repo.exportItemsToLocal(treeUri, targets, dest.path, move) }
+                    is StorageDestination.AppStorage -> {
+                        if (move && dest.treeUri == treeUri && dest.documentId == current?.first) {
+                            Result.failure(IllegalArgumentException("Already in this folder."))
+                        } else {
+                            repo.transferSafItems(treeUri, targets, dest.treeUri, dest.documentId, move)
+                        }
+                    }
+                    is StorageDestination.Network -> {
+                        val server = filesGraph.network.findServer(dest.serverId)
+                        if (server == null) {
+                            Result.failure(IllegalArgumentException("Server not found."))
+                        } else {
+                            filesGraph.network.importFromAppStorage(
+                                server,
+                                dest.path,
+                                treeUri,
+                                targets,
+                                move,
+                                repo,
+                                context.cacheDir,
+                            )
+                        }
                     }
                 }
-                is StorageDestination.Network -> {
-                    val server = filesGraph.network.findServer(dest.serverId)
-                    if (server == null) {
-                        Result.failure(IllegalArgumentException("Server not found."))
-                    } else {
-                        filesGraph.network.importFromAppStorage(
-                            server,
-                            dest.path,
-                            treeUri,
-                            targets,
-                            move,
-                            repo,
-                            context.cacheDir,
-                        )
-                    }
-                }
+                res.fold(
+                    onSuccess = {
+                        selection = emptySet()
+                        if (move) {
+                            repo.invalidateFolderSizes(treeUri)
+                            reloadKey++
+                        }
+                        onDone()
+                        scope.launch { snackbar.showFastSnackbar(if (move) msgMoved else msgCopied) }
+                    },
+                    onFailure = { err -> scope.launch { snackbar.showFastSnackbar(err.message ?: "Transfer failed.") } },
+                )
+            } finally {
+                busy = false
             }
-            res.fold(
-                onSuccess = {
-                    selection = emptySet()
-                    if (move) {
-                        repo.invalidateFolderSizes(treeUri)
-                        reloadKey++
-                    }
-                    onDone()
-                    snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
-                },
-                onFailure = { snackbar.showFastSnackbar(it.message ?: "Transfer failed.") },
-            )
-            busy = false
         }
     }
 
@@ -535,7 +543,7 @@ internal fun AppStoragePane(
         if (selecting) {
             selection = emptySet()
         } else {
-            stack = stack.dropLast(1)
+            goUp()
         }
     }
 
@@ -782,7 +790,7 @@ internal fun AppStoragePane(
                                 },
                                 navigationIcon = {
                                     if (!embeddedDualPane || canGoUp) {
-                                        IconButton(onClick = { if (canGoUp) stack = stack.dropLast(1) else onBack() }) {
+                                        IconButton(onClick = { if (canGoUp) goUp() else onBack() }) {
                                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.browser_back))
                                         }
                                     }
@@ -1053,43 +1061,47 @@ internal fun AppStoragePane(
                     ExtendedFloatingActionButton(
                         onClick = {
                             val move = activeClip.mode == ClipMode.CUT
-                            scope.launch {
+                            // App-wide and locked like the file list's copies; leaving can't cut it short.
+                            NetworkJobs.scope.launch {
                                 busy = true
-                                val result = when (val src = activeClip.source) {
-                                    is ClipSource.Local -> repo.importLocalPaths(treeUri, parentId, src.paths, move)
-                                    is ClipSource.AppStorage -> {
-                                        if (move && src.treeUri == treeUri && src.parentDocId == parentId) {
-                                            Result.failure(IllegalArgumentException("Already in this folder."))
-                                        } else {
-                                            repo.transferSafItems(src.treeUri, src.items, treeUri, parentId, move)
+                                try {
+                                    val result = when (val src = activeClip.source) {
+                                        is ClipSource.Local -> LocalTransfers.holding(src.paths) { repo.importLocalPaths(treeUri, parentId, src.paths, move) }
+                                        is ClipSource.AppStorage -> {
+                                            if (move && src.treeUri == treeUri && src.parentDocId == parentId) {
+                                                Result.failure(IllegalArgumentException("Already in this folder."))
+                                            } else {
+                                                repo.transferSafItems(src.treeUri, src.items, treeUri, parentId, move)
+                                            }
+                                        }
+                                        is ClipSource.Network -> {
+                                            val server = filesGraph.network.findServer(src.serverId)
+                                            if (server == null) {
+                                                Result.failure(IllegalArgumentException("Server not found."))
+                                            } else {
+                                                filesGraph.network.exportToAppStorage(
+                                                    server,
+                                                    src.items,
+                                                    treeUri,
+                                                    parentId,
+                                                    move,
+                                                    repo,
+                                                    context.cacheDir,
+                                                )
+                                            }
                                         }
                                     }
-                                    is ClipSource.Network -> {
-                                        val server = filesGraph.network.findServer(src.serverId)
-                                        if (server == null) {
-                                            Result.failure(IllegalArgumentException("Server not found."))
-                                        } else {
-                                            filesGraph.network.exportToAppStorage(
-                                                server,
-                                                src.items,
-                                                treeUri,
-                                                parentId,
-                                                move,
-                                                repo,
-                                                context.cacheDir,
-                                            )
-                                        }
-                                    }
+                                    result.fold(
+                                        onSuccess = {
+                                            clipboard.pasted()
+                                            reloadKey++
+                                            scope.launch { snackbar.showFastSnackbar(if (move) msgMoved else msgCopied) }
+                                        },
+                                        onFailure = { err -> scope.launch { snackbar.showFastSnackbar(err.message ?: "Paste failed.") } },
+                                    )
+                                } finally {
+                                    busy = false
                                 }
-                                result.fold(
-                                    onSuccess = {
-                                        clipboard.pasted()
-                                        reloadKey++
-                                        snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
-                                    },
-                                    onFailure = { snackbar.showFastSnackbar(it.message ?: "Paste failed.") },
-                                )
-                                busy = false
                             }
                         },
                         icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
@@ -1156,7 +1168,7 @@ internal fun AppStoragePane(
                                     iconSize = rowIconSize,
                                     horizontalPadding = rowHorizontalPadding,
                                     iconGap = rowIconGap,
-                                    onClick = { stack = stack.dropLast(1) },
+                                    onClick = { goUp() },
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )
                             }
@@ -1228,7 +1240,7 @@ internal fun AppStoragePane(
                                     ) {
                                         if (showParentRow) {
                                             item(key = "parent-up") {
-                                                ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { stack = stack.dropLast(1) })
+                                                ParentFolderGridCell(cellSize = cell, compact = compact, onClick = { goUp() })
                                             }
                                         }
                                         items(folder.items, key = { it.documentId }) { item ->
@@ -1268,7 +1280,7 @@ internal fun AppStoragePane(
                                                     iconSize = dualIconSize,
                                                     horizontalPadding = 8.dp,
                                                     iconGap = 10.dp,
-                                                    onClick = { stack = stack.dropLast(1) },
+                                                    onClick = { goUp() },
                                                 )
                                             }
                                         }
@@ -1330,7 +1342,7 @@ internal fun AppStoragePane(
                                                     iconSize = rowIconSize,
                                                     horizontalPadding = rowHorizontalPadding,
                                                     iconGap = rowIconGap,
-                                                    onClick = { stack = stack.dropLast(1) },
+                                                    onClick = { goUp() },
                                                 )
                                             }
                                         }

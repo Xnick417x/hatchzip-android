@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -423,6 +424,9 @@ internal fun RemoteBrowserPane(
             onSuccess = { listed ->
                 RemoteListings.put(listingKey, listed)
                 items = listed.sortedWith(sortComparator)
+                // Items gone after a refresh can't stay selected.
+                val present = listed.mapTo(HashSet()) { it.path }
+                if (selection.any { it !in present }) selection = selection.filterTo(HashSet()) { it in present }
                 listedPath = targetPath
                 val cached = HashMap<String, RemoteFolderSummary>()
                 for (entry in listed) {
@@ -921,37 +925,42 @@ internal fun RemoteBrowserPane(
                             val move = activeClip.mode == ClipMode.CUT
                             transferScope.launch {
                                 busyJobs++
-                                val res = when (val src = activeClip.source) {
-                                    is ClipSource.Local -> files.network.uploadLocalPaths(srv, activePath, src.paths, move)
-                                    is ClipSource.AppStorage -> files.network.importFromAppStorage(
-                                        srv,
-                                        activePath,
-                                        src.treeUri,
-                                        src.items,
-                                        move,
-                                        files.appStorage,
-                                        context.cacheDir,
-                                    )
-                                    is ClipSource.Network -> {
-                                        val srcSrv = files.network.findServer(src.serverId)
-                                        if (srcSrv == null) {
-                                            Result.failure(IllegalArgumentException("Source server not found."))
-                                        } else if (move && srcSrv.id == srv.id && RemotePaths.normalize(src.parentPath) == RemotePaths.normalize(activePath)) {
-                                            Result.failure(IllegalArgumentException("Already in this folder."))
-                                        } else {
-                                            files.network.transferRemoteItems(srcSrv, src.items, srv, activePath, move, context.cacheDir)
+                                try {
+                                    val res = when (val src = activeClip.source) {
+                                        // Phone files stay locked while they upload, as from the file list.
+                                        is ClipSource.Local -> LocalTransfers.holding(src.paths) { files.network.uploadLocalPaths(srv, activePath, src.paths, move) }
+                                        is ClipSource.AppStorage -> files.network.importFromAppStorage(
+                                            srv,
+                                            activePath,
+                                            src.treeUri,
+                                            src.items,
+                                            move,
+                                            files.appStorage,
+                                            context.cacheDir,
+                                        )
+                                        is ClipSource.Network -> {
+                                            val srcSrv = files.network.findServer(src.serverId)
+                                            if (srcSrv == null) {
+                                                Result.failure(IllegalArgumentException("Source server not found."))
+                                            } else if (move && srcSrv.id == srv.id && RemotePaths.normalize(src.parentPath) == RemotePaths.normalize(activePath)) {
+                                                Result.failure(IllegalArgumentException("Already in this folder."))
+                                            } else {
+                                                files.network.transferRemoteItems(srcSrv, src.items, srv, activePath, move, context.cacheDir)
+                                            }
                                         }
                                     }
+                                    res.fold(
+                                        onSuccess = {
+                                            clipboard.pasted()
+                                            reloadKey++
+                                            // On the screen's own scope: once it has gone, no message waits forever.
+                                            scope.launch { snackbar.showFastSnackbar(if (move) msgMoved else msgCopied) }
+                                        },
+                                        onFailure = { err -> scope.launch { snackbar.showFastSnackbar(err.message ?: "Paste failed.") } },
+                                    )
+                                } finally {
+                                    busyJobs--
                                 }
-                                res.fold(
-                                    onSuccess = {
-                                        clipboard.pasted()
-                                        reloadKey++
-                                        snackbar.showFastSnackbar(if (move) msgMoved else msgCopied)
-                                    },
-                                    onFailure = { snackbar.showFastSnackbar(it.message ?: "Paste failed.") },
-                                )
-                                busyJobs--
                             }
                         },
                         icon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
@@ -1005,31 +1014,35 @@ internal fun RemoteBrowserPane(
                     }
                     when {
                         folder.loading -> DelayedLoadingPane(text = stringResource(R.string.browser_network_connecting))
-                        folder.error != null -> EmptyState(
-                            icon = Icons.Outlined.ErrorOutline,
-                            title = stringResource(R.string.browser_error_title),
-                            body = folder.error.orEmpty(),
-                            modifier = Modifier.fillMaxSize(),
-                            action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
-                        )
-                        folder.items.isEmpty() -> Column(Modifier.fillMaxSize()) {
-                            if (showParentRow) {
-                                ParentFolderRow(
-                                    minHeight = metrics.minHeight,
-                                    verticalPadding = metrics.verticalPadding,
-                                    iconSize = rowIconSize,
-                                    horizontalPadding = rowHorizontalPadding,
-                                    iconGap = rowIconGap,
-                                    onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        folder.error != null -> Pullable {
+                            EmptyState(
+                                icon = Icons.Outlined.ErrorOutline,
+                                title = stringResource(R.string.browser_error_title),
+                                body = folder.error.orEmpty(),
+                                modifier = Modifier.fillMaxSize(),
+                                action = { Button(onClick = { reloadKey++ }) { Text(stringResource(R.string.browser_retry)) } },
+                            )
+                        }
+                        folder.items.isEmpty() -> Pullable {
+                            Column(Modifier.fillMaxSize()) {
+                                if (showParentRow) {
+                                    ParentFolderRow(
+                                        minHeight = metrics.minHeight,
+                                        verticalPadding = metrics.verticalPadding,
+                                        iconSize = rowIconSize,
+                                        horizontalPadding = rowHorizontalPadding,
+                                        iconGap = rowIconGap,
+                                        onClick = { RemotePaths.parent(activePath)?.let { currentPath = it } },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                    )
+                                }
+                                EmptyState(
+                                    icon = Icons.Outlined.FolderOpen,
+                                    title = stringResource(R.string.browser_empty_title),
+                                    body = stringResource(R.string.browser_network_empty_folder),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                 )
                             }
-                            EmptyState(
-                                icon = Icons.Outlined.FolderOpen,
-                                title = stringResource(R.string.browser_empty_title),
-                                body = stringResource(R.string.browser_network_empty_folder),
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
                         }
                         else -> Box(Modifier.fillMaxSize()) {
                             val titleStyle = when {
@@ -1853,9 +1866,23 @@ private fun RemoteThumb(server: NetworkServer?, item: RemoteFileItem, size: andr
     }
 }
 
+// A screen-high scrolling area, so pull to refresh works on empty and error screens too.
+@Composable
+private fun Pullable(content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = maxHeight
+        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(height)) { content() }
+        }
+    }
+}
+
 // Server transfers live here, so leaving doesn't cancel them.
 internal object NetworkJobs {
-    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    // A stray error in one transfer is dropped, not a crash of the app.
+    val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> },
+    )
 }
 
 // Copies to App Storage or a server, with phone files locked.
@@ -1865,6 +1892,17 @@ internal object LocalTransfers {
 
     fun touches(path: String): Boolean = active.values.any { paths ->
         paths.any { p -> path == p || path.startsWith("$p/") || p.startsWith("$path/") }
+    }
+
+    // Holds [paths] while [block] runs in the caller's own coroutine.
+    suspend fun <T> holding(paths: List<String>, block: suspend () -> T): T {
+        val id = ids.incrementAndGet()
+        active[id] = paths
+        try {
+            return block()
+        } finally {
+            active.remove(id)
+        }
     }
 
     fun run(paths: List<String>, block: suspend () -> Unit) {

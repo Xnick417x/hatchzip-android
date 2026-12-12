@@ -184,7 +184,7 @@ object XapkCodec {
 
             val iconEntry = byLower["icon.png"] ?: byLower["icon.webp"] ?: byLower["icon.jpg"]
             val iconBytes = iconEntry?.takeIf { it.size in 1..MAX_ICON_BYTES }?.let { entry ->
-                zip.getInputStream(entry).use { it.readBytes() }
+                zip.getInputStream(entry).use { it.readCapped(MAX_ICON_BYTES) }
             }
 
             val apkMap = linkedMapOf<String, Pair<String, ZipEntry>>()
@@ -562,7 +562,8 @@ object XapkCodec {
     private fun readJsonObject(zip: ZipFile, entry: ZipEntry?): JsonObject? {
         if (entry == null || entry.size > MAX_MANIFEST_BYTES) return null
         return runCatching {
-            val text = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val bytes = zip.getInputStream(entry).use { it.readCapped(MAX_MANIFEST_BYTES) } ?: return null
+            val text = String(bytes, Charsets.UTF_8)
             json.parseToJsonElement(text).jsonObject
         }.getOrNull()
     }

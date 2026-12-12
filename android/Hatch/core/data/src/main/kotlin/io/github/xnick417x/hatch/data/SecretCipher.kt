@@ -2,7 +2,6 @@ package io.github.xnick417x.hatch.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.security.keystore.StrongBoxUnavailableException
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -68,7 +67,8 @@ object KeystoreSecretKey {
         (keyStore.getKey(ALIAS, null) as? SecretKey)?.let { return it }
         return try {
             generate(strongBox = true)
-        } catch (_: StrongBoxUnavailableException) {
+        } catch (_: Exception) {
+            // Some phones throw other errors than StrongBoxUnavailable here.
             generate(strongBox = false)
         }
     }

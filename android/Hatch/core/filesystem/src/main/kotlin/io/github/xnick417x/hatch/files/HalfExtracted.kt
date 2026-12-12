@@ -2,7 +2,6 @@ package io.github.xnick417x.hatch.files
 
 import io.github.xnick417x.hatch.engine.Archives
 import java.io.File
-import java.nio.file.Files
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
@@ -52,7 +51,7 @@ object HalfExtracted {
             for (c in children) {
                 if (++seen > limit) return true
                 if (c.isFile && c.name.endsWith(JOURNAL) && matters(c)) return true
-                if (c.isDirectory && !Files.isSymbolicLink(c.toPath())) queue.add(c)
+                if (c.isDirectory && !LocalOperationsRepository.isLink(c)) queue.add(c)
             }
         }
         return false

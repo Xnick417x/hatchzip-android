@@ -74,4 +74,8 @@
     <string name="ui_large_text_discard_yes">مغادرة</string>
     <string name="ui_large_text_cant_encode">هذا الملف نصه بترميز %1$s، ولا يمكنه استيعاب بعض هذه الأحرف.</string>
     <string name="ui_large_text_utf16">ملف النص UTF-16 هذا كبير جدًا بحيث لا يمكن فتحه هنا. افتحه باستخدام تطبيق آخر.</string>
+    <string name="ui_name_empty">أدخل اسمًا.</string>
+    <string name="ui_name_slash">لا يمكن أن تحتوي الأسماء على /.</string>
+    <string name="ui_folder_read_failed">تعذّرت قراءة هذا المجلد.</string>
+    <string name="ui_create_failed">تعذّر إنشاؤه هنا.</string>
 </resources>

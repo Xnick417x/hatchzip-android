@@ -34,6 +34,7 @@ class FileOperationService : Service() {
     private var lastNotifyMs = 0L
     private var lastOpId: Long? = null
     private var lastActiveCount = 0
+    private var lastStatus: OperationStatus? = null
     private val seenActiveIds = mutableSetOf<Long>()
     private val notifiedDoneIds = mutableSetOf<Long>()
 
@@ -74,11 +75,13 @@ class FileOperationService : Service() {
                             ?: list.firstOrNull { it.isActive }
                         val activeCount = list.count { it.isActive }
                         val now = System.currentTimeMillis()
-                        val changed = current?.id != lastOpId || activeCount != lastActiveCount
+                        // Waiting and running read differently, so that change shows at once.
+                        val changed = current?.id != lastOpId || activeCount != lastActiveCount || current?.status != lastStatus
                         if (changed || now - lastNotifyMs >= NOTIFY_INTERVAL_MS) {
                             lastNotifyMs = now
                             lastOpId = current?.id
                             lastActiveCount = activeCount
+                            lastStatus = current?.status
                             post(NOTIFICATION_ID, build(list))
                         }
                     }
@@ -98,7 +101,8 @@ class FileOperationService : Service() {
             } else {
                 getString(R.string.files_op_failed, title(this, op))
             }
-            val detail = op.destination ?: op.message.orEmpty()
+            // A failure says why; a success says where.
+            val detail = if (op.status == OperationStatus.DONE) op.destination ?: op.message.orEmpty() else op.message ?: op.destination.orEmpty()
             val n = NotificationCompat.Builder(this, ExtractionService.CHANNEL_RESULTS)
                 .setSmallIcon(io.github.xnick417x.hatch.engine.R.drawable.ic_stat_hatchzip)
                 .setContentTitle(doneTitle)
@@ -130,6 +134,7 @@ class FileOperationService : Service() {
         lastNotifyMs = 0L
         lastOpId = null
         lastActiveCount = 0
+        lastStatus = null
         releaseWakeLock()
         if (foreground) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

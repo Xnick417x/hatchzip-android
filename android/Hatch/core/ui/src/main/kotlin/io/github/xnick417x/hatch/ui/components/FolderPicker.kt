@@ -110,6 +110,10 @@ fun FolderPickerDialog(
     var creating by rememberSaveable { mutableStateOf(false) }
     var createError by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    val readFailed = stringResource(R.string.ui_folder_read_failed)
+    val createFailed = stringResource(R.string.ui_create_failed)
+    val nameEmpty = stringResource(R.string.ui_name_empty)
+    val nameSlash = stringResource(R.string.ui_name_slash)
     val scope = rememberCoroutineScope()
     val layout = rememberWindowLayout()
 
@@ -138,26 +142,26 @@ fun FolderPickerDialog(
                         start
                     },
                     onFailure = {
-                        error = it.message ?: "This folder couldn't be read."
+                        error = it.message ?: readFailed
                         return@LaunchedEffect
                     },
                 )
             }
             graph.network.list(currentNet, target, showHidden).fold(
                 onSuccess = { list -> netFolders = list.filter { it.isDirectory } },
-                onFailure = { error = it.message ?: "This folder couldn't be read." },
+                onFailure = { error = it.message ?: readFailed },
             )
         } else if (currentAppTree != null && currentAppDoc != null) {
             appFolders = null
             graph.appStorage.list(currentAppTree, currentAppDoc.first, showHidden).fold(
                 onSuccess = { list -> appFolders = list.filter { it.isDirectory } },
-                onFailure = { error = it.message ?: "This folder couldn't be read." },
+                onFailure = { error = it.message ?: readFailed },
             )
         } else {
             folders = null
             graph.files.list(path, showHidden).fold(
                 onSuccess = { list -> folders = list.filter { it.isDirectory }.sortedWith { a, b -> NaturalOrder.compare(a.name, b.name) } },
-                onFailure = { error = it.message ?: "This folder couldn't be read." },
+                onFailure = { error = it.message ?: readFailed },
             )
         }
     }
@@ -483,8 +487,8 @@ fun FolderPickerDialog(
                 if (inAppMode || inNetMode) {
                     val trimmed = name.trim()
                     when {
-                        trimmed.isEmpty() -> "Enter a name."
-                        trimmed.contains('/') -> "Names can't contain /."
+                        trimmed.isEmpty() -> nameEmpty
+                        trimmed.contains('/') -> nameSlash
                         else -> null
                     }
                 } else {
@@ -497,14 +501,14 @@ fun FolderPickerDialog(
                     scope.launch {
                         graph.network.createFolder(currentNet, activeNetPath, name).fold(
                             onSuccess = { reload++ },
-                            onFailure = { createError = it.message ?: "Couldn't create it here." },
+                            onFailure = { createError = it.message ?: createFailed },
                         )
                     }
                 } else if (inAppMode && currentAppTree != null && currentAppDoc != null) {
                     scope.launch {
                         graph.appStorage.createFolder(currentAppTree, currentAppDoc.first, name).fold(
                             onSuccess = { reload++ },
-                            onFailure = { createError = it.message ?: "Couldn't create it here." },
+                            onFailure = { createError = it.message ?: createFailed },
                         )
                     }
                 } else {
@@ -513,7 +517,7 @@ fun FolderPickerDialog(
                         graph.files.createFolder(parent, name)
                             .onSuccess { path = it.path }
                             .onFailure {
-                                createError = it.message ?: "Couldn't create it here."
+                                createError = it.message ?: createFailed
                                 reload++
                             }
                     }

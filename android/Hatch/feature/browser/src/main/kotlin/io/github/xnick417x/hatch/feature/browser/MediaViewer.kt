@@ -282,6 +282,14 @@ internal fun MediaViewer(
         (imageRotation.roundToInt() % 360) != 0
     val canEdit = remember(current.path, current.kind) { canEditMedia(context, current) }
 
+    // A slideshow keeps the screen on, and stops when Hatch goes to the background.
+    val slideView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(slideshow) {
+        slideView.keepScreenOn = slideshow
+        onDispose { slideView.keepScreenOn = false }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { slideshow = false }
+
     // Next photo every few seconds; stops at the last photo.
     LaunchedEffect(slideshow) {
         if (!slideshow) return@LaunchedEffect
@@ -849,6 +857,8 @@ private fun VideoPlayerPage(
     var videoHeight by remember(entry.path) { mutableIntStateOf(0) }
     var errorText by remember(entry.path, active) { mutableStateOf<String?>(null) }
     var touchTick by remember { mutableIntStateOf(0) }
+    // The player's listeners outlive this frame; they read the current Fit or Fill.
+    val fillNow by androidx.compose.runtime.rememberUpdatedState(fillScreen)
 
     // Fits or fills the video, sized as it will stand once turned.
     fun applyTextureMatrix(tv: TextureView?, vw: Int, vh: Int, fill: Boolean) {
@@ -989,21 +999,24 @@ private fun VideoPlayerPage(
                             releasePlayer()
                             val surface = Surface(st)
                             surfaceRef = surface
+                            // Held from the start, so a failed setup still releases it.
+                            val mp = MediaPlayer()
+                            player = mp
                             try {
-                                val mp = MediaPlayer().apply {
+                                mp.apply {
                                     setMediaSource(ctx, entry.path)
                                     setSurface(surface)
                                     setOnVideoSizeChangedListener { _, w, h ->
                                         videoWidth = w
                                         videoHeight = h
-                                        applyTextureMatrix(tv, w, h, fillScreen)
+                                        applyTextureMatrix(tv, w, h, fillNow)
                                     }
                                     setOnPreparedListener { ready ->
                                         prepared = true
                                         durationMs = ready.duration.toLong().coerceAtLeast(0L)
                                         videoWidth = ready.videoWidth
                                         videoHeight = ready.videoHeight
-                                        applyTextureMatrix(tv, videoWidth, videoHeight, fillScreen)
+                                        applyTextureMatrix(tv, videoWidth, videoHeight, fillNow)
                                         val vol = if (muted) 0f else 1f
                                         ready.setVolume(vol, vol)
                                         ready.isLooping = looping
@@ -1026,14 +1039,14 @@ private fun VideoPlayerPage(
                                     }
                                     prepareAsync()
                                 }
-                                player = mp
                             } catch (e: Exception) {
+                                releasePlayer()
                                 errorText = e.message ?: "Could not play this video."
                             }
                         }
 
                         override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
-                            applyTextureMatrix(tv, videoWidth, videoHeight, fillScreen)
+                            applyTextureMatrix(tv, videoWidth, videoHeight, fillNow)
                         }
 
                         override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {

@@ -361,6 +361,10 @@
     <string name="browser_network_hostkey_changed_title">సర్వర్ గుర్తింపు మారింది</string>
     <string name="browser_network_hostkey_changed_body">%1$s గుర్తింపు కీ మీరు విశ్వసించిన దానికి భిన్నంగా ఉంది. సర్వర్‌ను మళ్లీ ఇన్‌స్టాల్ చేయకపోతే లేదా మార్చకపోతే, ఎవరో కనెక్షన్‌ను అడ్డగిస్తూ ఉండవచ్చు.</string>
     <string name="browser_network_hostkey_type">కీ రకం: %1$s</string>
+    <string name="browser_network_hostkey_previous">ఇంతకు ముందు నమ్మినది:</string>
+    <string name="browser_network_cert_subject">ఎవరికి జారీ: %1$s</string>
+    <string name="browser_network_cert_issuer">జారీ చేసినవారు: %1$s</string>
+    <string name="browser_network_cert_until">చెల్లుబాటు: %1$s వరకు</string>
     <string name="browser_network_hostkey_trust">విశ్వసించండి</string>
     <string name="browser_network_hostkey_trust_new">కొత్త కీని విశ్వసించండి</string>
     <string name="browser_network_hostkey_cancel">రద్దు చేయండి</string>
@@ -493,4 +497,5 @@
     <string name="browser_network_ftp_address_auto">ఆటోమేటిక్</string>
     <string name="browser_pack_xapk_bad_name">ఫైల్ పేరులో / లేదా \\ ఉండకూడదు, మరియు చుక్కతో మొదలు కాకూడదు.</string>
     <string name="browser_media_save_rotation_failed">ఈ వీడియో రొటేషన్‌ను సేవ్ చేయడం సాధ్యం కాలేదు.</string>
+    <string name="browser_props_exact_bytes">%1$s బైట్‌లు</string>
 </resources>

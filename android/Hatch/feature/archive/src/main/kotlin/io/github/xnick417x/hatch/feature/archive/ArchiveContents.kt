@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -147,7 +147,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.folderItems(state: Ar
                     )
                 }
             }
-            items(entries, key = { "e:" + it.path }) { entry ->
+            // An archive may hold one path twice; the index keeps keys unique.
+            itemsIndexed(entries, key = { i, it -> "e:$i:" + it.path }) { _, entry ->
                 EntryRow(
                     entry = entry,
                     location = null,
@@ -189,7 +190,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchItems(search: S
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            items(results, key = { "r:" + it.path }) { entry ->
+            itemsIndexed(results, key = { i, it -> "r:$i:" + it.path }) { _, entry ->
                 val parent = entry.path.substringBeforeLast('/', "")
                 EntryRow(
                     entry = entry,

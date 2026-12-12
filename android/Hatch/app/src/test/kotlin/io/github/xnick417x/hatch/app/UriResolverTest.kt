@@ -30,5 +30,9 @@ class UriResolverTest {
         assertEquals("a_b.zip", UriResolver.safeName("a:b.zip"))
         assertEquals("archive", UriResolver.safeName("..."))
         assertEquals("hidden.zip", UriResolver.safeName(".hidden.zip"))
+        val long = UriResolver.safeName("a".repeat(300) + ".tar.gz")
+        assertEquals(200, long.length)
+        assertEquals(true, long.endsWith(".tar.gz"))
+        assertNull(UriResolver.externalDocumentPath("..:proc", "/storage/emulated/0"))
     }
 }

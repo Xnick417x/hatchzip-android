@@ -56,6 +56,7 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.xnick417x.hatch.files.FileKind
+import io.github.xnick417x.hatch.files.readCapped
 import io.github.xnick417x.hatch.ui.theme.FileTints
 import io.github.xnick417x.hatch.ui.theme.LocalResolvedTheme
 import java.io.File
@@ -201,7 +202,7 @@ fun QuickThumbnail(model: Any, kind: FileKind, modifier: Modifier = Modifier, si
     val context = LocalContext.current
     // A video frame is taken once and kept, so scrolling stays smooth.
     val shown by androidx.compose.runtime.produceState<Any?>(if (kind == FileKind.VIDEO) null else model, model, kind) {
-        if (kind == FileKind.VIDEO) value = withContext(Dispatchers.IO) { cachedVideoFrame(context, model) }
+        value = if (kind == FileKind.VIDEO) withContext(Dispatchers.IO) { cachedVideoFrame(context, model) } else model
     }
     val source = shown
     if (source == null) {
@@ -315,8 +316,8 @@ private fun loadBundleIcon(context: Context, path: String): ImageBitmap? = runCa
         val iconEntry = entries.firstOrNull { isBundleIconName(it.name, rootOnly = true) }
             ?: entries.firstOrNull { isBundleIconName(it.name, rootOnly = false) }
         if (iconEntry != null && iconEntry.size in 1..4_000_000L) {
-            val bytes = zip.getInputStream(iconEntry).use { it.readBytes() }
-            decodeScaledBitmap(bytes, 128)?.let { return@use it.asImageBitmap() }
+            val bytes = zip.getInputStream(iconEntry).use { it.readCapped(4_000_000) }
+            bytes?.let { decodeScaledBitmap(it, 128) }?.let { return@use it.asImageBitmap() }
         }
         val baseApk = entries.firstOrNull { it.name.substringAfterLast('/').equals("base.apk", ignoreCase = true) }
             ?: entries.firstOrNull { entry ->
@@ -327,9 +328,20 @@ private fun loadBundleIcon(context: Context, path: String): ImageBitmap? = runCa
         if (baseApk != null && baseApk.size in 1..120_000_000L) {
             val tmp = File.createTempFile("hatch_bundle_icon_", ".apk", context.cacheDir)
             try {
+                // Stops at the size limit, whatever the ZIP header says.
+                var total = 0L
                 zip.getInputStream(baseApk).use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                    tmp.outputStream().use { output ->
+                        val buf = ByteArray(64 * 1024)
+                        while (total <= 120_000_000L) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            output.write(buf, 0, n)
+                        }
+                    }
                 }
+                if (total > 120_000_000L) return@use null
                 return@use loadRawApkIcon(context, tmp.path)
             } finally {
                 tmp.delete()

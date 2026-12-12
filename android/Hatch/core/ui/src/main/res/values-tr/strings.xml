@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">Çık</string>
     <string name="ui_large_text_cant_encode">Bu dosya %1$s metnidir ve bu karakterlerin bazılarını içeremez.</string>
     <string name="ui_large_text_utf16">Bu UTF-16 metin dosyası burada açılamayacak kadar büyük. Başka bir uygulamayla açın.</string>
+    <string name="ui_name_empty">Bir ad girin.</string>
+    <string name="ui_name_slash">Adlar / içeremez.</string>
+    <string name="ui_folder_read_failed">Bu klasör okunamadı.</string>
+    <string name="ui_create_failed">Burada oluşturulamadı.</string>
 </resources>

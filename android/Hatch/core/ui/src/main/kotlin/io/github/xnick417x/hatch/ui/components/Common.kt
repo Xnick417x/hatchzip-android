@@ -103,8 +103,11 @@ fun DelayedLoadingPane(modifier: Modifier = Modifier, text: String? = null) {
         delay(400L)
         visible = true
     }
-    AnimatedVisibility(visible = visible, enter = fadeIn(tween(200)), modifier = modifier.fillMaxSize()) {
-        LoadingPane(text = text)
+    // Takes the full space even before it shows, so nothing around it resizes.
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = visible, enter = fadeIn(tween(200)), modifier = Modifier.fillMaxSize()) {
+            LoadingPane(text = text)
+        }
     }
 }
 

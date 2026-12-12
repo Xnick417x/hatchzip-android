@@ -81,8 +81,14 @@ class LocalFtpServer(
     fun start(): Result<LocalFtpStatus> = runCatching {
         if (!config.anonymous && (config.password.isEmpty() || config.passwordUnreadable)) error(NO_PASSWORD_MESSAGE)
         val ip = orderedAddresses().firstOrNull() ?: error(NO_NETWORK_MESSAGE)
-        bindTo(ip)
+        // Set first: the accept loop quits at once if it sees false.
         running = true
+        try {
+            bindTo(ip)
+        } catch (e: Exception) {
+            running = false
+            throw e
+        }
         val status = currentStatus()
         onStatus(status)
         executor.execute { watchNetwork() }
@@ -207,6 +213,10 @@ class LocalFtpServer(
         }
     }
 
+    // Same time for any wrong guess, so timing gives nothing away.
+    private fun samePassword(given: String, expected: String): Boolean =
+        java.security.MessageDigest.isEqual(given.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
+
     private fun refuse(client: Socket, reply: String) {
         runCatching {
             client.getOutputStream().write("$reply\r\n".toByteArray(Charsets.UTF_8))
@@ -286,6 +296,7 @@ class LocalFtpServer(
                 when (cmd) {
                     "USER" -> {
                         user = arg.trim()
+                        authed = false
                         if (config.anonymous) {
                             authed = true
                             send("230 Anonymous login ok")
@@ -297,7 +308,11 @@ class LocalFtpServer(
                         if (config.anonymous) {
                             authed = true
                             send("230 Login successful")
-                        } else if (config.password.isNotEmpty() && user == config.username && arg == config.password) {
+                        } else if ((lockedUntil[clientAddress] ?: 0L) > System.currentTimeMillis()) {
+                            // Connections opened before the lockout are held to it too.
+                            send("421 Too many failed logins, try again later")
+                            break
+                        } else if (config.password.isNotEmpty() && user == config.username && samePassword(arg, config.password)) {
                             authed = true
                             failuresByDevice.remove(clientAddress)
                             send("230 Login successful")
@@ -349,7 +364,7 @@ class LocalFtpServer(
                             continue
                         }
                         when (cmd) {
-                            "TYPE" -> send("200 Type set to ${arg.ifBlank { "I" }}")
+                            "TYPE" -> send("200 Type set to ${if (arg.trim().uppercase(Locale.ROOT).startsWith("A")) "A" else "I"}")
                             "PWD", "XPWD" -> send("257 \"${cwd.replace("\"", "\"\"")}\" is current directory")
                             "CWD" -> {
                                 val next = resolveVirtualPath(cwd, arg)
@@ -420,8 +435,9 @@ class LocalFtpServer(
                                 }
                             }
                             "LIST", "NLST", "MLSD" -> {
+                                // Clients may send several flags, like "-l -a"; none is a path.
                                 val targetArg = arg.trim().let { raw ->
-                                    if (cmd == "LIST" && raw.startsWith("-")) raw.substringAfter(' ', "") else raw
+                                    if (cmd != "LIST") raw else raw.split(' ').dropWhile { it.startsWith("-") || it.isEmpty() }.joinToString(" ")
                                 }
                                 val dir = resolveJailedFile(rootDir, resolveVirtualPath(cwd, targetArg))
                                 if (dir == null || !dir.isDirectory) {
@@ -441,7 +457,8 @@ class LocalFtpServer(
                                                     "MLSD" -> formatMlsdEntry(f, config.readOnly)
                                                     else -> formatListEntry(f)
                                                 }
-                                                out.write(row)
+                                                // A name with a line break would split the listing.
+                                                out.write(row.replace('\r', ' ').replace('\n', ' '))
                                                 out.write("\r\n")
                                             }
                                             out.flush()
@@ -508,16 +525,21 @@ class LocalFtpServer(
                                         send("550 Invalid path")
                                     } else {
                                         send("150 Ready to receive data")
+                                        // Received under a temp name: a broken upload leaves the old file whole.
+                                        val part = File(target.parentFile, ".${java.util.UUID.randomUUID()}.hatch-part")
                                         val ok = runCatching {
                                             target.parentFile?.mkdirs()
                                             val dataSocket = openDataSocket() ?: error("No data socket")
                                             dataSocket.use { data ->
-                                                BufferedOutputStream(FileOutputStream(target)).use { out ->
+                                                data.soTimeout = 180_000
+                                                BufferedOutputStream(FileOutputStream(part)).use { out ->
                                                     BufferedInputStream(data.getInputStream()).copyTo(out, 64 * 1024)
                                                     out.flush()
                                                 }
                                             }
+                                            if (!part.renameTo(target)) error("Could not save")
                                         }.isSuccess
+                                        if (part.exists()) part.delete()
                                         if (ok) send("226 Transfer complete") else send("426 Transfer failed")
                                     }
                                 }
@@ -528,7 +550,7 @@ class LocalFtpServer(
                                 } else {
                                     val next = resolveVirtualPath(cwd, arg)
                                     val target = resolveJailedFile(rootDir, next)
-                                    if (target != null && target.mkdirs()) send("257 \"$next\" created")
+                                    if (target != null && target.mkdirs()) send("257 \"${next.replace("\"", "\"\"")}\" created")
                                     else send("550 Could not create directory")
                                 }
                             }

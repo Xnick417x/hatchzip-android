@@ -86,8 +86,8 @@ fun TaskPromptHost() {
             onChooseAll = vm::chooseAll,
             onChoosePerFile = vm::choosePerFile,
             onChooseFile = vm::chooseFile,
-            onConfirm = vm::confirmReplace,
-            onCancel = vm::cancelReplace,
+            onConfirm = { vm.confirmReplace(prompt) },
+            onCancel = { vm.cancelReplace(prompt) },
         )
         null -> Unit
     }

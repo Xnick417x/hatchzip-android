@@ -45,7 +45,11 @@ class TrashRepository(private val volumes: VolumeRepository) {
         File(root, ".nomedia").let { if (!it.exists()) runCatching { it.createNewFile() } }
         val id = UUID.randomUUID().toString()
         val stored = File(files, id)
-        val size = if (file.isDirectory) file.walkTopDown().filter { it.isFile }.sumOf { it.length() } else file.length()
+        val size = if (file.isDirectory) {
+            file.walkTopDown().onEnter { !LocalOperationsRepository.isLink(it) }.filter { it.isFile }.sumOf { it.length() }
+        } else {
+            file.length()
+        }
         val item = TrashItem(id, file.name, file.path, stored.path, System.currentTimeMillis(), size, file.isDirectory)
         // Record written before the move, so no file goes unfindable.
         val record = File(info, "$id.json")
@@ -94,6 +98,8 @@ class TrashRepository(private val volumes: VolumeRepository) {
                 val trashFiles = runCatching { File(v.path, "$TRASH_DIR/files").canonicalFile }.getOrNull()
                 info.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
                     runCatching { json.decodeFromString(TrashItem.serializer(), f.readText()) }.getOrNull()
+                        // The id names its own record, so a crafted one can't point elsewhere.
+                        ?.takeIf { item -> item.id == f.name.removeSuffix(".json") }
                         // Emptying deletes only what really sits in the trash folder.
                         ?.takeIf { item -> runCatching { File(item.storedPath).parentFile?.canonicalFile }.getOrNull() == trashFiles }
                         ?.takeIf { File(it.storedPath).exists() }

@@ -69,4 +69,8 @@
     <string name="ui_large_text_discard_yes">나가기</string>
     <string name="ui_large_text_cant_encode">이 파일은 %1$s 텍스트이므로 일부 문자를 포함할 수 없습니다.</string>
     <string name="ui_large_text_utf16">이 UTF-16 텍스트 파일은 너무 커서 여기서 열 수 없습니다. 다른 앱으로 여세요.</string>
+    <string name="ui_name_empty">이름을 입력하세요.</string>
+    <string name="ui_name_slash">이름에 /를 사용할 수 없습니다.</string>
+    <string name="ui_folder_read_failed">이 폴더를 읽을 수 없습니다.</string>
+    <string name="ui_create_failed">여기에 만들 수 없습니다.</string>
 </resources>

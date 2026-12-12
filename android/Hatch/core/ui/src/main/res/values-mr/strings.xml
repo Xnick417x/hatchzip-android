@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">बाहेर पडा</string>
     <string name="ui_large_text_cant_encode">ही फाइल %1$s टेक्स्ट आहे, ज्यात यापैकी काही अक्षरे बसू शकत नाहीत.</string>
     <string name="ui_large_text_utf16">ही UTF-16 टेक्स्ट फाइल येथे उघडण्यासाठी खूप मोठी आहे. ती दुसऱ्या अ‍ॅपमध्ये उघडा.</string>
+    <string name="ui_name_empty">नाव टाका.</string>
+    <string name="ui_name_slash">नावांमध्ये / असू शकत नाही.</string>
+    <string name="ui_folder_read_failed">हे फोल्डर वाचता आले नाही.</string>
+    <string name="ui_create_failed">ते इथे तयार करता आले नाही.</string>
 </resources>

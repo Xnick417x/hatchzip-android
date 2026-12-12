@@ -10,6 +10,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -652,7 +653,8 @@ class LocalOperationsRepository(
 
     // Copies to a temp file and renames, so no half file is left.
     private suspend fun copyFile(ctx: RunContext, source: File, target: File, replace: Boolean): Boolean {
-        val tmp = File(target.parentFile, ".${target.name}.hatch-copy")
+        // A short unique name: long names fit, and two copies never share one.
+        val tmp = File(target.parentFile, ".${UUID.randomUUID()}.hatch-copy")
         val tmpKey = tmp.absolutePath
         activeTempFiles += tmpKey
         try {
@@ -741,13 +743,14 @@ class LocalOperationsRepository(
     // Deletes a link, never what it points to.
     private suspend fun deleteTree(ctx: RunContext, f: File) {
         ctx.checkCancelled()
-        if (f.isDirectory && !isLink(f)) {
+        val folder = f.isDirectory && !isLink(f)
+        if (folder) {
             f.listFiles()?.forEach { deleteTree(ctx, it) }
         }
         val gone = runCatching { Files.deleteIfExists(f.toPath()); true }.getOrDefault(false)
         if (!gone) ctx.error("${f.name}: it could not be deleted.")
         // A half-extracted archive's progress files go with it.
-        if (gone && !f.isDirectory) {
+        if (gone && !folder) {
             File(Archives.journalOf(f.path)).delete()
             File("${f.path}.hatchzip-tail").delete()
         }
@@ -839,6 +842,10 @@ class LocalOperationsRepository(
         val target = File(op.zipPath)
         if (target.isDirectory) throw IOException("${target.name} is a folder.")
         if (target.exists() && !op.overwrite) throw IOException("${target.name} already exists.")
+        // Deleting a folder that holds the new archive would delete the archive too.
+        if (op.deleteSource && sources.any { it.isDirectory && within(op.resultPath(), it.path) }) {
+            throw IOException("${target.name} is inside a folder that would be deleted.")
+        }
         val native = backend
         if (native != null && (op.format != ArchiveFormat.ZIP || !op.password.isNullOrEmpty() || op.level >= 0 || op.splitBytes != null)) {
             compressNative(ctx, op, native)
@@ -852,7 +859,7 @@ class LocalOperationsRepository(
         val plan = measure(sources)
         update(ctx.id) { it.copy(bytesTotal = plan.bytes, itemsTotal = plan.items) }
         target.parentFile?.let(::clearStaleCopies)
-        val tmp = File(target.parentFile, ".${target.name}.hatch-copy")
+        val tmp = File(target.parentFile, ".${UUID.randomUUID()}.hatch-copy")
         val tmpKey = tmp.absolutePath
         activeTempFiles += tmpKey
         try {
@@ -1011,10 +1018,13 @@ class LocalOperationsRepository(
 
         // Whether [path] is [root] or inside it, by path components.
         fun within(path: String, root: String): Boolean {
-            val p = File(path).absoluteFile.toPath().normalize()
-            val r = File(root).absoluteFile.toPath().normalize()
+            val p = File(sharedCase(path)).absoluteFile.toPath().normalize()
+            val r = File(sharedCase(root)).absoluteFile.toPath().normalize()
             return p.startsWith(r)
         }
+
+        // Shared storage and SD cards ignore case, so Photos and photos are one.
+        fun sharedCase(path: String): String = if (path.startsWith("/storage/")) path.lowercase(java.util.Locale.ROOT) else path
 
         fun sameVolume(a: File, b: File): Boolean = runCatching {
             val da = Files.readAttributes(a.toPath(), "unix:dev", LinkOption.NOFOLLOW_LINKS)["dev"]

@@ -288,7 +288,8 @@ class EngineTaskRepository(
             task.phase.isRunning -> {
                 val r = running[id] ?: return
                 r.stopRequested = true
-                update(id) { it.copy(phase = TaskPhase.PAUSING) }
+                // A task that just finished keeps its result.
+                update(id) { if (it.phase.isRunning) it.copy(phase = TaskPhase.PAUSING) else it }
                 if (r.nativeId >= 0) backend.stop(r.nativeId)
                 // A question waiting for an answer is answered with "gave up".
                 r.passwordAnswer?.complete(null)
@@ -536,12 +537,20 @@ class EngineTaskRepository(
             is EngineUpdate.Extracted -> {
                 r.sawTerminal = true
                 update(id) {
-                    it.copy(phase = TaskPhase.EXTRACTED, output = update.output, keepArchive = update.keep, resumable = false, finishedAt = now(), etaSeconds = null)
+                    it.copy(
+                        phase = TaskPhase.EXTRACTED,
+                        request = it.request.withoutPassword(),
+                        output = update.output,
+                        keepArchive = update.keep,
+                        resumable = false,
+                        finishedAt = now(),
+                        etaSeconds = null,
+                    )
                 }
             }
             is EngineUpdate.Tested -> {
                 r.sawTerminal = true
-                update(id) { it.copy(phase = TaskPhase.TESTED, entries = update.entries, finishedAt = now()) }
+                update(id) { it.copy(phase = TaskPhase.TESTED, request = it.request.withoutPassword(), entries = update.entries, finishedAt = now()) }
             }
             is EngineUpdate.Restored -> {
                 r.sawTerminal = true
@@ -695,11 +704,19 @@ class EngineTaskRepository(
 
     private fun now() = System.currentTimeMillis()
 
+    // A finished task needs no password, so it isn't kept in memory.
+    private fun TaskRequest.withoutPassword(): TaskRequest = when (this) {
+        is TaskRequest.Extract -> copy(password = null)
+        is TaskRequest.Test -> copy(password = null)
+        is TaskRequest.Restore -> this
+    }
+
     companion object {
         const val MAX_CONCURRENT_TASKS = 3
 
+        // Shared storage ignores case, so its paths compare without it.
         private fun normalizePath(path: String): String =
-            File(path).absolutePath.replace('\\', '/').trimEnd('/')
+            File(path).absolutePath.replace('\\', '/').trimEnd('/').let { if (it.startsWith("/storage/")) it.lowercase(java.util.Locale.ROOT) else it }
 
         private fun samePath(a: String, b: String): Boolean =
             normalizePath(a) == normalizePath(b)

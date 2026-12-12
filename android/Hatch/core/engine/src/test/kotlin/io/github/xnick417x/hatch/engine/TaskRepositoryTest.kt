@@ -143,7 +143,8 @@ class TaskRepositoryTest {
         repo.answerPassword(id, "secret")
         val done = repo.awaitDone(id)
         assertEquals(TaskPhase.EXTRACTED, done.phase)
-        assertEquals("secret", (done.request as TaskRequest.Extract).password)
+        // Finished: the password isn't kept in memory any longer.
+        assertNull((done.request as TaskRequest.Extract).password)
         assertNull(repo.prompt.value)
     }
 

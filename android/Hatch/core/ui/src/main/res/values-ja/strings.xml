@@ -69,4 +69,8 @@
     <string name="ui_large_text_discard_yes">閉じる</string>
     <string name="ui_large_text_cant_encode">このファイルは %1$s テキストのため、一部の文字を含められません。</string>
     <string name="ui_large_text_utf16">この UTF-16 テキスト ファイルは大きすぎて、ここでは開けません。別のアプリで開いてください。</string>
+    <string name="ui_name_empty">名前を入力してください。</string>
+    <string name="ui_name_slash">名前に / は使用できません。</string>
+    <string name="ui_folder_read_failed">このフォルダを読み込めませんでした。</string>
+    <string name="ui_create_failed">ここには作成できませんでした。</string>
 </resources>

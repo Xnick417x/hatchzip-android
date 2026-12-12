@@ -22,6 +22,7 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -173,6 +174,7 @@ object XapkInstaller {
                         s.openWrite(splitName, 0, sizeBytes).use { out ->
                             zip.getInputStream(zipEntry).use { input ->
                                 while (true) {
+                                    coroutineContext.ensureActive()
                                     val n = input.read(buf)
                                     if (n <= 0) break
                                     out.write(buf, 0, n)
@@ -182,7 +184,7 @@ object XapkInstaller {
                         }
                     }
                     if (obbsToCopy.isNotEmpty()) {
-                        stageObbs(zip, obbsToCopy, bundle.packageName, firstStep = apksToInstall.size, steps = steps, sessionId = sessionId)
+                        stageObbs(coroutineContext, zip, obbsToCopy, bundle.packageName, firstStep = apksToInstall.size, steps = steps, sessionId = sessionId)
                     }
                 }
                 _state.value = XapkInstallState.PendingConfirmation
@@ -197,6 +199,8 @@ object XapkInstaller {
         } catch (e: CancellationException) {
             if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
             discardStagedObbs(sessionId)
+            // Back to idle, or no install could start again.
+            _state.value = XapkInstallState.Idle
             throw e
         } catch (e: Exception) {
             if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
@@ -206,7 +210,7 @@ object XapkInstaller {
     }
 
     // Copied before commit: the receiver has only seconds afterwards.
-    private fun stageObbs(zip: ZipFile, obbs: List<BundleObbEntry>, pkg: String?, firstStep: Int, steps: Int, sessionId: Int) {
+    private fun stageObbs(job: kotlin.coroutines.CoroutineContext, zip: ZipFile, obbs: List<BundleObbEntry>, pkg: String?, firstStep: Int, steps: Int, sessionId: Int) {
         val externalRoot = Environment.getExternalStorageDirectory()
         val needed = obbs.sumOf { obb -> zip.getEntry(obb.entryPath)?.size?.coerceAtLeast(0L) ?: obb.sizeBytes }
         val free = runCatching { StatFs(externalRoot.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
@@ -236,6 +240,7 @@ object XapkInstaller {
             zip.getInputStream(entry).use { input ->
                 FileOutputStream(part).use { out ->
                     while (true) {
+                        job.ensureActive()
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
@@ -372,9 +377,9 @@ object XapkInstaller {
 
     private fun resolveObbTarget(externalRoot: File, obb: BundleObbEntry, pkg: String?): File {
         val clean = obb.installPath.replace('\\', '/').trimStart('/')
-        val folder = pkg?.takeIf { it.isNotBlank() } ?: "unknown"
+        val folder = pkg?.takeIf { PACKAGE_NAME.matches(it) } ?: throw IOException("The bundle's package name isn't valid.")
         // Only the bundle's own data folder, never another app's.
-        return if (clean.startsWith("Android/obb/$folder/") && !clean.contains("..") && clean.count { it == '/' } == 3) {
+        return if (clean.startsWith("Android/obb/$folder/") && !clean.contains("..") && clean.count { it == '/' } == 3 && !clean.endsWith("/")) {
             File(externalRoot, clean)
         } else {
             val name = obb.fileName.substringAfterLast('/').takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "main.obb"
@@ -383,6 +388,7 @@ object XapkInstaller {
     }
 
     private const val OBB_PART_SUFFIX = ".hatch-part"
+    private val PACKAGE_NAME = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
     private const val OBB_SPACE_MARGIN = 64L * 1024 * 1024
     internal const val ACTION_INSTALL_RESULT = "io.github.xnick417x.hatch.action.XAPK_INSTALL_RESULT"
     private const val EXTRA_SESSION_ID = "session_id"

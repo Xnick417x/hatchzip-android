@@ -65,6 +65,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.charset.Charset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -276,6 +277,9 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
         }
     }
     val pages = remember(path, version) { LruCache<Int, List<String>>(40) }
+    // One read per page, shared by every row that waits for it.
+    val pageLoads = remember(path, version) { HashMap<Int, kotlinx.coroutines.Deferred<List<String>>>() }
+    val readScope = rememberCoroutineScope()
     // Line-by-line editing; saving streams, so any size works.
     val canWrite by produceState(false, path) { value = editable && withContext(Dispatchers.IO) { file.canWrite() } }
     var editing by remember(path) { mutableStateOf(false) }
@@ -293,7 +297,7 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
         saving = true
         saveScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                val temp = File(file.parentFile, ".${file.name}.hatch-edit")
+                val temp = File(file.parentFile, ".${java.util.UUID.randomUUID()}.hatch-edit")
                 try {
                     runCatching {
                         idx.writeWithEdits(temp, snapshot)
@@ -336,9 +340,15 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
         }
     }
 
+    // Every way out goes through close, so unsaved edits are always asked about.
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        onDismissRequest = close,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
     ) {
         BackHandler { close() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -421,7 +431,9 @@ fun LargeTextViewer(path: String, editable: Boolean = false, onDismiss: () -> Un
                                 val page = line / PAGE
                                 val text by produceState(pages.get(page)?.getOrNull(line % PAGE), page) {
                                     if (value == null) {
-                                        val loaded = withContext(Dispatchers.IO) { idx.read(page * PAGE, PAGE) }
+                                        val load = pageLoads.getOrPut(page) { readScope.async(Dispatchers.IO) { idx.read(page * PAGE, PAGE) } }
+                                        val loaded = load.await()
+                                        pageLoads.remove(page)
                                         pages.put(page, loaded)
                                         value = loaded.getOrNull(line % PAGE)
                                     }

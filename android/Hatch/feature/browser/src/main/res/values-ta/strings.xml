@@ -361,6 +361,10 @@
     <string name="browser_network_hostkey_changed_title">சேவையகத்தின் அடையாளம் மாறியுள்ளது</string>
     <string name="browser_network_hostkey_changed_body">%1$s இன் அடையாள விசை நீங்கள் நம்பிய ஒன்றிலிருந்து வேறுபடுகிறது. சேவையகம் மீண்டும் நிறுவப்படவில்லை அல்லது மாற்றப்படவில்லை என்றால், யாரோ இணைப்பை இடைமறிக்கலாம்.</string>
     <string name="browser_network_hostkey_type">விசை வகை: %1$s</string>
+    <string name="browser_network_hostkey_previous">முன்பு நம்பியது:</string>
+    <string name="browser_network_cert_subject">வழங்கப்பட்டது: %1$s</string>
+    <string name="browser_network_cert_issuer">வழங்கியவர்: %1$s</string>
+    <string name="browser_network_cert_until">செல்லுபடி: %1$s வரை</string>
     <string name="browser_network_hostkey_trust">நம்பு</string>
     <string name="browser_network_hostkey_trust_new">புதிய விசையை நம்பு</string>
     <string name="browser_network_hostkey_cancel">ரத்துசெய்</string>
@@ -493,4 +497,5 @@
     <string name="browser_network_ftp_address_auto">தானியங்கு</string>
     <string name="browser_pack_xapk_bad_name">கோப்புப் பெயரில் / அல்லது \\ இருக்கக்கூடாது, புள்ளியுடனும் தொடங்கக்கூடாது.</string>
     <string name="browser_media_save_rotation_failed">இந்த வீடியோவின் சுழற்சியைச் சேமிக்க முடியவில்லை.</string>
+    <string name="browser_props_exact_bytes">%1$s பைட்டுகள்</string>
 </resources>

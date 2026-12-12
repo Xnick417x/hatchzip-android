@@ -56,7 +56,7 @@ internal fun <T> decodeReply(json: String, ok: (JsonElement) -> T): Result<T> = 
         val message = error["message"]?.jsonPrimitive?.content ?: "The engine failed."
         throw EngineException(ErrorKind.of(kind), message)
     }
-    ok(root["ok"] ?: JsonNull)
+    ok(root["ok"] ?: throw EngineException(ErrorKind.of("failed"), "The engine gave no answer."))
 }
 
 internal fun <T> decodeReply(json: String, strategy: DeserializationStrategy<T>): Result<T> =

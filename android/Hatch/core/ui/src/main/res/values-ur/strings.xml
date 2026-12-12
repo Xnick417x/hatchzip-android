@@ -70,4 +70,8 @@
     <string name="ui_large_text_discard_yes">چھوڑیں</string>
     <string name="ui_large_text_cant_encode">یہ فائل %1$s ٹیکسٹ ہے، جس میں ان میں سے کچھ حروف نہیں سما سکتے۔</string>
     <string name="ui_large_text_utf16">یہ UTF-16 ٹیکسٹ فائل یہاں کھولنے کے لیے بہت بڑی ہے۔ اسے کسی دوسری ایپ میں کھولیں۔</string>
+    <string name="ui_name_empty">نام درج کریں۔</string>
+    <string name="ui_name_slash">ناموں میں / نہیں ہو سکتا۔</string>
+    <string name="ui_folder_read_failed">یہ فولڈر پڑھا نہیں جا سکا۔</string>
+    <string name="ui_create_failed">اسے یہاں نہیں بنایا جا سکا۔</string>
 </resources>

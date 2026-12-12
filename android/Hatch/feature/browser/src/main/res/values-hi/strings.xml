@@ -361,6 +361,10 @@
     <string name="browser_network_hostkey_changed_title">सर्वर की पहचान बदल गई</string>
     <string name="browser_network_hostkey_changed_body">%1$s की पहचान कुंजी उससे अलग है जिस पर आपने भरोसा किया था। अगर सर्वर दोबारा इंस्टॉल या बदला नहीं गया, तो हो सकता है कोई कनेक्शन में दखल दे रहा हो।</string>
     <string name="browser_network_hostkey_type">कुंजी का प्रकार: %1$s</string>
+    <string name="browser_network_hostkey_previous">पहले भरोसा किया गया:</string>
+    <string name="browser_network_cert_subject">जारी किया गया: %1$s</string>
+    <string name="browser_network_cert_issuer">जारीकर्ता: %1$s</string>
+    <string name="browser_network_cert_until">मान्य: %1$s तक</string>
     <string name="browser_network_hostkey_trust">भरोसा करें</string>
     <string name="browser_network_hostkey_trust_new">नई कुंजी पर भरोसा करें</string>
     <string name="browser_network_hostkey_cancel">रद्द करें</string>
@@ -493,4 +497,5 @@
     <string name="browser_network_ftp_address_auto">अपने आप</string>
     <string name="browser_pack_xapk_bad_name">फ़ाइल के नाम में / या \\ नहीं हो सकता, और वह बिंदु से शुरू नहीं हो सकता।</string>
     <string name="browser_media_save_rotation_failed">इस वीडियो का रोटेशन सेव नहीं हो सका।</string>
+    <string name="browser_props_exact_bytes">%1$s बाइट</string>
 </resources>
