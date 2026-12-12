@@ -386,6 +386,7 @@ internal fun AppStoragePane(
         selection = if (docId in selection) selection - docId else selection + docId
     }
 
+    var lastReload by remember { mutableIntStateOf(0) }
     LaunchedEffect(treeUri, current?.first, showHidden, reloadKey) {
         val docId = current?.first
         val keepList = refreshing || rereading
@@ -402,8 +403,22 @@ internal fun AppStoragePane(
             loading = true
             error = null
         }
+        val listingKey = SafListings.key(treeUri, docId, showHidden)
+        // A folder seen before shows at once, then refreshes; not on a reload.
+        val remembered = if (!keepList && reloadKey == lastReload) SafListings.get(listingKey) else null
+        lastReload = reloadKey
+        if (remembered != null) {
+            items = remembered.sortedWith(sortComparator)
+            if (listedFor != docId) folderCounts = emptyMap()
+            listedFor = docId
+            folderSizes = remembered.filter { it.isDirectory }
+                .mapNotNull { e -> repo.cachedFolderSize(treeUri, e.documentId)?.let { e.documentId to it } }
+                .toMap()
+            loading = false
+        }
         repo.list(treeUri, docId, showHidden).fold(
             onSuccess = { listed ->
+                SafListings.put(listingKey, listed)
                 error = null
                 items = listed.sortedWith(sortComparator)
                 val ids = listed.mapTo(HashSet()) { it.documentId }
@@ -1931,3 +1946,21 @@ private fun SafThumb(item: SafItem, size: androidx.compose.ui.unit.Dp, selected:
 }
 
 private const val MAX_SAF_APK_ICON_BYTES = 300L * 1024 * 1024
+
+// App Storage folders seen this session, so Back to a parent shows at once.
+internal object SafListings {
+    private const val MAX = 40
+    private val listings = object : LinkedHashMap<String, List<SafItem>>(MAX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<SafItem>>) = size > MAX
+    }
+
+    fun key(tree: String, docId: String, hidden: Boolean) = "$tree|$hidden|$docId"
+
+    @Synchronized
+    fun get(key: String): List<SafItem>? = listings[key]
+
+    @Synchronized
+    fun put(key: String, items: List<SafItem>) {
+        listings[key] = items
+    }
+}

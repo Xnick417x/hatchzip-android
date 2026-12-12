@@ -37,21 +37,30 @@ abstract class WalkBase {
         )
     }
 
-    // Extract, Extract here, then the panel's own Extract button.
+    // Extract, Extract here, then the panel's own Extract once it is shown and ready.
     protected fun extractHere() {
         tap("Extract")
         tap("Extract here")
-        scrollTo("Extract")
-        val buttons = device.findObjects(By.text("Extract"))
-        if (buttons.isEmpty()) fail("No Extract button in the panel. On screen: ${screenTexts()}")
-        buttons.maxBy { it.visibleBounds.bottom }.click()
+        val until = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < until) {
+            runCatching { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f) }
+            val button = device.findObjects(By.text("Extract")).maxByOrNull { it.visibleBounds.bottom }
+            // The screen can redraw between finding the button and tapping it.
+            val tapped = runCatching { button != null && button.isEnabled && button.visibleBounds.height() > 0 && button.click() == Unit }
+            if (tapped.getOrDefault(false)) {
+                // The panel closes once the run starts; otherwise the tap was too early.
+                if (device.wait(Until.gone(By.text("Extract here")), 5_000)) return
+            }
+            Thread.sleep(1_000)
+        }
+        fail("The panel's Extract never started a run. On screen: ${screenTexts()}")
     }
 
     // Taps the lowest Continue until the archive is gone, then waits for it.
     protected fun continueUntilGone(archive: File, millis: Long) {
         val until = System.currentTimeMillis() + millis
         while (archive.exists() && System.currentTimeMillis() < until) {
-            device.findObjects(By.text("Continue")).maxByOrNull { it.visibleBounds.bottom }?.click()
+            runCatching { device.findObjects(By.text("Continue")).maxByOrNull { it.visibleBounds.bottom }?.click() }
             Thread.sleep(3_000)
         }
         if (archive.exists()) fail("The archive is still there. On screen: ${screenTexts()}")
